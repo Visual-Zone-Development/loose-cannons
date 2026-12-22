@@ -19,7 +19,7 @@ export const side = (k, off) => {
 
 let current = null
 let currentOf = null
-/** { signs, crates, traps, cut } for the current track. */
+/** { signs, crates, shields, traps, cut } for the current track. */
 export function course() {
   if (currentOf === trackId) return current
   currentOf = trackId
@@ -47,6 +47,9 @@ export function course() {
   })
   const crates = trackId === 'short' ? TEST_CRATES : Array.from({ length: Math.floor(N / 170) }, (_, i) => [90 + i * 170, i % 2 ? -66 : 66])
 
+  // Shields to drive over, few enough to race for, off the quick way round by turns.
+  const some = Math.max(2, Math.round(N / 600)), shields = Array.from({ length: some }, (_, i) => [Math.round(110 + (i * N) / some) % N, i % 2 ? -62 : 62])
+
   // Tyre stacks and oil barrels by turns, on whichever side has room.
   const traps = [], gap = N / Math.round(N / 118)
   for (let i = 0; i < Math.round(N / 118); i++)
@@ -59,7 +62,7 @@ export function course() {
       }
   // Hitting the bar at the way in opens both gates.
   traps.push({ kind: 'gate', k: ka, s: 0, x: cut.gates[0].x, y: cut.gates[0].y })
-  current = { signs, crates, traps, cut }
+  current = { signs, crates, shields, traps, cut }
   return current
 }
 

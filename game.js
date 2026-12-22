@@ -31,7 +31,7 @@ const settings = createSettings(ID, { rumble: true, engine: false })
 const audio = createAudio({ settings })
 const sounds = createCarSounds(audio)
 // custom: the player's own tuning, kept beside the three presets once they change a number.
-const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, mode: 'duel', aim: 'off', track: 'lakeside' })
+const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, mode: 'duel', aim: 'off', rush: true, track: 'lakeside' })
 
 /** The five numbers a player can change: label, lowest, highest, step. */
 const RANGES = { grip: ['Grip', 1, 14, 0.5], driftGrip: ['Grip in a drift', 0.5, 5, 0.1], turn: ['Turning', 2, 6, 0.1], accel: ['Acceleration', 250, 1200, 10], top: ['Top speed', 300, 800, 10] }
@@ -42,6 +42,7 @@ if (!PRESETS[save.data.preset] && !(save.data.preset === 'Custom' && save.data.c
 if (![0, 1, 2, 3].includes(save.data.rivals)) save.data.rivals = 3
 if (!MODES[save.data.mode]) save.data.mode = 'duel'
 if (!AIMS[save.data.aim]) save.data.aim = 'off'
+if (typeof save.data.rush !== 'boolean') save.data.rush = true
 
 const theme = createTheme({ accent: '#ffcf33', onAccent: '#241c00', info: '#4db8ff' })
 const ui = createUI({ fit, input, settings, theme, template: 'console', name: 'Top-Down Racer', tagline: 'Drive, drift and shoot. A test of what feels right.' })
@@ -54,7 +55,7 @@ const state = {
 if (!TRACKS[save.data.track]) save.data.track = 'lakeside'
 setTrack(save.data.track)
 /** The title shows the computer driving every car; Drive starts a fresh world with the player in the red one. */
-let world = newWorld({ mode: save.data.mode, rivals: 3 })
+let world = newWorld({ mode: save.data.mode, rivals: 3, rush: save.data.rush })
 let sim = world.cars[0].s
 let acc = 0
 let flash = ''
@@ -70,9 +71,9 @@ const quality = () => (bare ? 'bare' : settings.data.quality)
 const view = createView(stage, { quality: quality() })
 view.reset(sim)
 
-/** Each track has its own best laps; laps alone, laps in traffic and laps with shortcuts to open are kept apart. */
+/** Each track has its own best laps; laps alone, laps in traffic, with shortcuts to open and with fast straights are kept apart. */
 const onTrack = () => (save.data.track === 'short' ? '' : `${save.data.track}:`)
-const bestKey = () => `${onTrack()}${save.data.style}/${save.data.preset}${save.data.rivals ? '/rivals' : ''}${save.data.mode === 'traps' ? '/traps' : ''}`
+const bestKey = () => `${onTrack()}${save.data.style}/${save.data.preset}${save.data.rivals ? '/rivals' : ''}${save.data.mode === 'traps' ? '/traps' : ''}${save.data.rush ? '/fast' : ''}`
 const secs = (t) => (t ? t.toFixed(2) : '–')
 const say = (text, time = 1.6) => {
   flash = text
@@ -88,7 +89,7 @@ function showSetup() {
     else if (it.id === 'preset') {
       it.value = save.data.preset
       it.options = presetNames().map((value) => ({ value, label: value }))
-    } else if (['rivals', 'mode', 'aim'].includes(it.id)) it.value = save.data[it.id]
+    } else if (['rivals', 'mode', 'aim', 'rush'].includes(it.id)) it.value = save.data[it.id]
     else it.value = TUNING.car[it.id]
   }
 }
@@ -111,7 +112,7 @@ function setNumber(k, v) {
   save.data.custom = { ...TUNING.car }
   mixedLap = true
   // Every custom tuning shares one name, so an old one's best times no longer count.
-  for (const s in STYLES) for (const kind of ['', '/rivals', '/traps', '/rivals/traps']) for (const id in TRACKS) delete save.data.best[`${id === 'short' ? '' : `${id}:`}${s}/Custom${kind}`]
+  for (const key in save.data.best) if (key.includes('/Custom')) delete save.data.best[key]
   save.save()
   showSetup()
 }
@@ -119,6 +120,12 @@ function setRivalCount(n) {
   if (n !== save.data.rivals) mixedLap = true
   save.data.rivals = n
   setRivals(world, n)
+  save.save()
+  showSetup()
+}
+function setRush(on) {
+  if (on !== save.data.rush) mixedLap = true
+  save.data.rush = world.rush = on
   save.save()
   showSetup()
 }
@@ -203,6 +210,7 @@ const setupMenu = createMenu(
     styleItem({ secondary: true }),
     presetItem({ secondary: true }),
     ...Object.entries(RANGES).map(([id, [label, min, max, stepBy]]) => ({ id, label, type: 'range', value: TUNING.car[id], min, max, step: stepBy, secondary: true, onChange: (v) => setNumber(id, v) })),
+    { id: 'rush', label: 'Straights', type: 'choice', value: save.data.rush, options: [{ value: true, label: 'Fast' }, { value: false, label: 'Normal' }], secondary: true, onChange: setRush },
     { id: 'mode', label: 'Right stick', type: 'choice', value: save.data.mode, options: Object.entries(MODES).map(([value, label]) => ({ value, label })), secondary: true, onChange: setMode },
     { id: 'aim', label: 'Aim help', type: 'choice', value: save.data.aim, options: Object.entries(AIMS).map(([value, { label }]) => ({ value, label })), secondary: true, onChange: setAim },
     { id: 'rivals', label: 'Rivals', type: 'choice', value: save.data.rivals, options: [0, 1, 2, 3].map((value) => ({ value, label: value ? String(value) : 'None' })), secondary: true, onChange: setRivalCount },
@@ -230,7 +238,7 @@ const pauseButton = () => ({ x: fit.w - fit.safe.right - 88, y: fit.safe.top + 2
 const inside = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h
 
 function restart() {
-  world = newWorld({ rivals: save.data.rivals, mode: save.data.mode, aim: save.data.aim, seed: 1 + Math.floor(Math.random() * 1e9) })
+  world = newWorld({ rivals: save.data.rivals, mode: save.data.mode, aim: save.data.aim, rush: save.data.rush, seed: 1 + Math.floor(Math.random() * 1e9) })
   sim = world.cars[0].s
   view.reset(sim)
   acc = 0
@@ -248,7 +256,7 @@ function pause() {
   save.save()
 }
 function toTitle(focus = 'play') {
-  world = newWorld({ mode: save.data.mode, rivals: 3 })
+  world = newWorld({ mode: save.data.mode, rivals: 3, rush: save.data.rush })
   sim = world.cars[0].s
   acc = 0
   view.reset(sim)
@@ -375,7 +383,8 @@ function playerEvent(e) {
     buzz(0.4, 0.3, 120)
   }
   if (kind === 'shot' && who === me && b !== 'blaster' && world.mode !== 'guns') buzz(0.35, 0.25, 90)
-  if (kind === 'perk' && who === me) say(PERKS[b])
+  if (kind === 'perk' && who === me) say(b === 'ammo' && world.mode !== 'guns' ? `${TOOL_NAMES[world.mode]} ready` : PERKS[b])
+  if (kind === 'shield' && world.mode !== 'guns') say('Shield', 1)
   if (kind === 'block' && who === me) {
     say(e[4] ? 'Sent back' : 'Blocked', 1.1)
     buzz(e[4] ? 0.4 : 0.15, 0.5, e[4] ? 140 : 80)
@@ -385,7 +394,7 @@ function playerEvent(e) {
   if (kind === 'hurt') {
     view.shake(0.35)
     buzz(0.35, 0.4, 130)
-    if (me.shield === 0) say('Shields down', 1.4)
+    if (me.shield === 0) say(world.mode === 'guns' ? 'Shields down' : 'Shield gone', 1.4)
   }
   if (kind === 'out') {
     view.shake(0.8)

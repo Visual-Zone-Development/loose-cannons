@@ -5,7 +5,7 @@ import { FIGHT } from './combat.js'
 import { CUT_HALF, course } from './course.js'
 import { PITCH, buildScene } from './scene.js'
 import { TOOLS } from './tools.js'
-import { PAINT, THREE, ballGeometry, boltGeometry, box, createBomb, createBumper, createCar, createCrate, createGate, createMine, createOil, createRocket, createSign, createTrap, createTyre, ringMaterial, shieldRings, solid, toGeometry } from './models.js'
+import { PAINT, THREE, ballGeometry, boltGeometry, box, createBomb, createBumper, createCar, createCrate, createGate, createMine, createOil, createPad, createRocket, createSign, createTrap, createTyre, ringMaterial, shieldRings, solid, toGeometry } from './models.js'
 
 const TAU = Math.PI * 2
 const SPARK = ['#ffffff', '#4db8ff', '#ffb01f', '#e05cff']
@@ -108,7 +108,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     moving.add(c.group, ring, bumper)
     return { ...c, ring, bumper }
   })
-  const rings = shieldRings(FIGHT.shields)
+  const rings = shieldRings(FIGHT.shields), oneRing = shieldRings(1)
   const dashes = toGeometry(solid(Array.from({ length: 9 }, (_, i) => [box(13, 1.5, 4, 58 + i * 26, SHOT_Y, 0), '#ffffff']), true))
   const aimLine = new THREE.Mesh(dashes, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75, depthWrite: false }))
   aimLine.renderOrder = 3
@@ -117,6 +117,17 @@ export function createView(canvas, { quality = 'high' } = {}) {
   const boltPaint = [plain('#ffe36b'), ...PAINT.slice(1).map(([c]) => plain(new THREE.Color(c).lerp(new THREE.Color('#ffffff'), 0.45)))], pelletPaint = plain('#ffa85a'), ballPaint = plain('#a8ff66')
   const bolts = pool(moving, () => new THREE.Mesh(bolt, boltPaint[0])), pellets = pool(moving, () => new THREE.Mesh(pellet, pelletPaint)), balls = pool(moving, () => new THREE.Mesh(ball, ballPaint))
   const rockets = pool(moving, createRocket), mines = pool(moving, createMine), crates = pool(moving, createCrate)
+  const shieldsUp = pool(moving, () => {
+    const g = new THREE.Group(), { board } = createSign('shield')
+    board.scale.setScalar(0.8)
+    board.rotation.x = -(Math.PI / 2 - PITCH)
+    g.add(board, createPad())
+    g.userData = { board }
+    return g
+  })
+  // Wind streaming past a car that is flying down a straight or sits in another's slipstream.
+  const wind = pool(moving, () => new THREE.Mesh(box(70, 1.5, 2.6, 0, 0, 0), flat('#ffffff', 0.5)))
+  let gusts = []
   const signs = Object.fromEntries(['speed', 'shield', 'ammo'].map((perk) => [perk, pool(moving, () => {
     const g = new THREE.Group(), { board, post } = createSign(perk)
     g.add(board, post)
@@ -243,6 +254,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     markGeometry.setDrawRange(0, 0)
     lastMark = []
     parts = []
+    gusts = []
     trauma = 0
     cam.x = s.x
     cam.y = s.y
@@ -286,7 +298,9 @@ export function createView(canvas, { quality = 'high' } = {}) {
     ring.visible = world && !(car.spin > 0)
     if (ring.visible) {
       ring.position.set(x, 2, y)
-      ring.geometry = car.safe > 0 ? rings.safe : car.grace > 0 ? rings.hit[car.shield] : rings.rings[car.shield]
+      const set = world.mode === 'guns' ? rings : oneRing
+      ring.geometry = car.safe > 0 ? set.safe : car.grace > 0 ? set.hit[car.shield] : set.rings[car.shield]
+      if (set === oneRing && !car.shield && !(car.safe > 0)) ring.visible = false
       if (car.safe > 0 && car.safe % 0.3 > 0.2) ring.visible = false
     }
     bumper.visible = car.block > 0
@@ -326,6 +340,29 @@ export function createView(canvas, { quality = 'high' } = {}) {
       m.position.set(full[i].x, 2 + Math.sin(world.t * 2.4 + i) * 2 + 2, full[i].y)
       m.rotation.y = 0.35 + Math.sin(world.t * 1.2 + i) * 0.15
     })
+    const lying = world.pickups.filter((c) => !(c.down > 0))
+    shieldsUp(lying.length, (g, i) => {
+      g.position.set(lying[i].x, 2.6, lying[i].y)
+      g.userData.board.position.set(0, 34 + Math.sin(world.t * 3 + i) * 3, 0)
+    })
+    for (const { s, rush, tow } of world.cars) {
+      const push = Math.max(rush, tow)
+      if (!(dt > 0) || push < 0.35 || gusts.length > 40 || Math.random() > dt * 26 * push * tier.puffs) continue
+      const o = (Math.random() < 0.5 ? -1 : 1) * (22 + Math.random() * 34), f = 40 - Math.random() * 60, c = Math.cos(s.h), n = Math.sin(s.h)
+      gusts.push({ x: s.x + c * f - n * o, y: s.y + n * f + c * o, h: s.h, v: Math.hypot(s.vx, s.vy) * 0.35, t: 0.3 })
+    }
+    for (const q of gusts) {
+      q.t -= dt
+      q.x += Math.cos(q.h) * q.v * dt
+      q.y += Math.sin(q.h) * q.v * dt
+    }
+    gusts = gusts.filter((q) => q.t > 0)
+    wind(gusts.length, (m, i) => {
+      const q = gusts[i], f = q.t / 0.3
+      m.position.set(q.x, 14, q.y)
+      m.rotation.y = -q.h
+      m.scale.set(0.4 + f * 0.6, 1, Math.min(1, f * 2))
+    })
     powers(shots.power.length, (m, i) => {
       const b = shots.power[i]
       fly(m, b)
@@ -358,9 +395,9 @@ export function createView(canvas, { quality = 'high' } = {}) {
       const c = charges[car.id], on = car.charge > 0
       c.g.visible = on
       if (!on) return
-      const s = car.s, long = TOOLS.duel.speed * TOOLS.duel.life - 34, locked = car.lock !== null, blink = locked && (car.charge * 14) % 1 < 0.5
+      const s = car.s, long = TOOLS.duel.speed * TOOLS.duel.life - 34, locked = car.lock, blink = locked && (car.charge * 14) % 1 < 0.5
       c.g.position.set(cars[car.id].group.position.x, SHOT_Y, cars[car.id].group.position.z)
-      c.g.rotation.y = -(car.lock ?? s.aim)
+      c.g.rotation.y = -s.aim
       c.all.scale.x = long
       c.full.scale.x = c.core.scale.x = Math.max(1, long * Math.min(1, car.charge))
       // White and fat for the last quarter second: now.
@@ -469,7 +506,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     const [x, y] = pose(s)
     cam.x += (x + s.vx * C.ahead - cam.x) * K
     cam.y += (y + s.vy * C.ahead - cam.y) * K
-    cam.z += (1 - C.zoomOut * clamp(sp / 700, 0, 1) * (calm ? 0.5 : 1) - cam.z) * K * 0.6
+    cam.z += (1 - C.zoomOut * clamp(sp / 700, 0, 1.25) * (calm ? 0.5 : 1) - cam.z) * K * 0.6
     if (hold) Object.assign(cam, hold)
     trauma = Math.max(0, trauma - dt * 2.2)
     const m = calm || !(dt > 0) ? 0 : trauma * trauma * 14, ox = (Math.random() - 0.5) * m, oy = (Math.random() - 0.5) * m

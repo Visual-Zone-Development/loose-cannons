@@ -134,7 +134,7 @@ export function createCar(n) {
 
 /** Just outside the car's corners: close enough that cars side by side keep their rings apart. */
 const RING = 34
-/** The shield rings for 0 to 3 shields left, and the white one while nothing can hit the car. */
+/** The shield rings for 0 to `count` shields left, and the white one while nothing can hit the car. */
 export function shieldRings(count) {
   const arc = (r, i, n, c, y) => [new THREE.TorusGeometry(RING, r, 4, 14, TAU / n - (n > 1 ? 0.28 : 0)).rotateX(Math.PI / 2).rotateY(Math.PI / 2 - (i * TAU) / n - 0.14).scale(1, 0.5, 1).translate(0, y, 0), c]
   const rings = Array.from({ length: count + 1 }, (_, left) => {
@@ -179,6 +179,9 @@ export function createGate(long) {
 }
 /** Oil on the road, 1 across each way: a few overlapping pools and a rainbow streak. */
 export const createOil = () => mesh([[new THREE.CircleGeometry(0.9, 26).rotateX(-Math.PI / 2), '#1b1430'], [new THREE.CircleGeometry(0.45, 18).rotateX(-Math.PI / 2).translate(0.62, 0.05, 0.32), '#1b1430'], [new THREE.CircleGeometry(0.4, 18).rotateX(-Math.PI / 2).translate(-0.6, 0.05, -0.38), '#1b1430'], [new THREE.CircleGeometry(0.3, 18).rotateX(-Math.PI / 2).scale(1.3, 1, 0.5).translate(-0.2, 0.3, -0.25), '#6d5bb0']], { shadow: false, material: glow })
+
+/** What lies on the road under a shield to pick up. */
+export const createPad = () => mesh([[new THREE.RingGeometry(25, 31, 32).rotateX(-Math.PI / 2), '#7fe3ff'], [new THREE.CircleGeometry(25, 32).rotateX(-Math.PI / 2), '#2b6f9e']], { shadow: false, material: glow })
 
 const SIGN = { speed: ['#ff7a1f', '#a33d00', '#ffffff'], shield: ['#35b6ff', '#0d5f94', '#ffffff'], ammo: ['#ffcf33', '#9c7400', '#3a2b00'] }
 /** A perk's sign: board and post apart, the board facing the camera when leaned back by `lean`. */

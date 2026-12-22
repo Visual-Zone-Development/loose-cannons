@@ -2,7 +2,7 @@
 
 > Four tracks, up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.6.0*
+*Status: a test, not the game · Version: 0.7.0*
 
 There is no scoring and no race on purpose. Rivals exist so shields and weapons can be judged, and can be turned off to judge the car alone.
 
@@ -22,7 +22,8 @@ attacks. Driving skill comes first, items second. References: GeneRally and Circ
 | Players | Solo, shared screen, split screen, online | Open; camera and track size follow from it |
 | Track length | About 15, 40, 57 and 82 seconds a lap | Longer was asked for after 0.3.0; which length suits is open |
 | Race length | About 1, 3 or over 5 minutes | Open |
-| Hit strength | Lose some speed / spin for a second / wreck and respawn | Being tried: shields first, then a one-second spin |
+| Hit strength | Lose some speed / spin for a second / wreck and respawn | Being tried: a one-second spin, unless you carry a shield. Three shields that grew back (0.6.0) made most shots worthless |
+| Speed on straights | Fast / Normal, in Car setup | Being tried: Fast, after "a little slow especially in straightaways" |
 
 ## Controls
 | Controller | Point and go | Point to steer, Classic |
@@ -60,7 +61,7 @@ drive, so neither is listed, and the title screen says a controller or keyboard 
 track the handling was tuned on and never changes. Lakeside, Forest run and Grand tour are each a list of
 corners; the game spaces the points evenly, opens up any bend too tight to drive and places the signs,
 crates and trees. Tests check that a track never comes close enough to itself to touch and that rivals can
-lap it. Best laps are kept per track, and laps in Traps apart, because of the shortcut.
+lap it. Best laps are kept per track, and laps in Traps (because of the shortcut) and with fast straights apart.
 
 `course.js` places the signs, crates, traps and each track's shortcut (`CUTS`). A shortcut is a dirt lane
 between two gates, solid until someone shoots the gate open. A lap through it counts (tests drive each one
@@ -70,23 +71,34 @@ shut and open).
 Car setup → Right stick picks one of four versions; changing it starts the drive again. The first three are
 the answer to "it should take care to shoot someone else": one shot at a time, earned by driving well, and
 every attack is shown before it lands. Their numbers are `TOOLS` in `tools.js`, all first guesses.
-- **Duel:** hold fire for a second while a yellow line fills along the aim, for everyone to see. It locks
-  at three quarters and flashes white, then fires; letting go before that keeps the shot. It takes two shields and
-  passes over cars closer than 150, so it does nothing in a scrum. Block, swerve or shove to answer it.
+- **Duel:** hold fire for 0.8 s while a yellow line fills along the aim, for everyone to see. The aim is live until
+  the shot leaves (0.6.0 locked it early, which made hitting a matter of luck). The line flashes white for the last
+  quarter; letting go before that keeps the shot. It passes over cars closer than 130, so it does nothing in a scrum. Block, swerve or shove to answer it.
 - **Traps:** shots pass cars and set off what stands beside the road under a pink symbol: a stack that
   rolls tyres across, barrels that leave oil, and the gate to the shortcut (open six seconds).
-- **Lob:** a bomb that lands a second later. How far the stick is pushed (or where the mouse points) sets the
-  distance, and a red circle fills on the ground until it lands. Two shields, never your own.
+- **Lob:** a bomb that lands 0.8 s later. How far the stick is pushed (or where the mouse points) sets the
+  distance, and a red circle fills on the ground until it lands. It never hurts
+  whoever threw it. The white ring is for pointing at a car: the bomb keeps the thrower's speed, as below.
+- Power shots and lobs keep the speed of the car they leave, so pointing at a car that drives along with you hits it.
+- **Shields** lie on the road, two to six a track, and are back 16 s after someone takes one. A car starts with none and holds
+  one at most; it stops one hit and doesn't grow back. Without it any hit is a one-second spin. Rivals mostly
+  drive round them.
 - **Shove**, in all three: a barge at a car beside you, the way you aim. It breaks a charge; every 2 s.
 - **Guns** is how 0.5.1 played, to compare with. Crates and extra weapons are only here.
-- Shields, block and signs are in all four; in the first three an ammo sign gives a shot and shields
-  take 20 s to start coming back. Rivals in them attack far less often.
+- Block and signs are in all four; in the first three an ammo sign gives a shot, and there is no shield sign.
+  Rivals in them attack less often than with Guns, and leave a car alone for 15 seconds after it was hit.
 
 Looks chosen from mock-ups (2026-12-22): the filling line, a symbol above each trap, the red circle.
 
+**Speed and company** (`rush`, `tow`, `chase` in `FIGHT`; `quicker()` applies them on top of `sim.js`, whose numbers
+are unchanged). At full stick on a straight the car gains up to a third more speed, and loses it within a third of a
+second of turning, so bends drive as tuned. Close behind another car there is a little more: the slipstream. Rivals
+who drop behind drive faster until they are back; a test driver had nobody in range 90% of the time in 0.6.0 and
+about 10% now. Wind streaks show both. Car setup → Straights → Normal turns the lot off.
+
 `combat.js` holds the shared rules and Guns' numbers (`FIGHT`) and wraps the driving without changing it: with no rivals the
 car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned from play:
-- **Shields:** three. A hit takes one; at none, the next hit is a one-second spin, then full shields and
+- **Shields** (Guns): three. A hit takes one; at none, the next hit is a one-second spin, then full shields and
   two seconds untouchable. Unhurt for five seconds, they start to come back. A third of a second's
   grace after each hit stops one burst taking them all.
 - **Blaster** (always there in Guns): six shots, then a reload, which also
@@ -107,7 +119,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   and ease off when far ahead so there is always someone to fight.
 
 ## Look and sound
-- Shields are a small ring in three pieces close around every car, white while nothing can hit it. The two weapons
+- A shield is a small ring close around the car (in three pieces with Guns), white while nothing can hit it. The two weapons
   and their shots sit in the bottom right corner, under the block's recharge (chosen from three mock-ups, 2026-12-22).
 - Perk signs have a shape, a colour and a symbol each; a block is a striped bumper on an arm (chosen from
   three mock-ups each, 2026-12-22).
@@ -134,6 +146,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   Settings, so the handling is judged without them. No music.
 
 ## Changelog
+- 0.7.0: Live aim, one shield picked up off the road, fast straights, a slipstream and rivals who catch up.
 - 0.6.0: Duel, Traps and Lob, with a shove, beside the old guns; a shortcut on every track.
 - 0.5.1: Smaller shield rings.
 - 0.5.0: The race is drawn in 3D from a tilted camera, each track has its own setting, and a map shows the whole track.

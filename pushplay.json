@@ -3,8 +3,9 @@
   "id": "top-down-racer",
   "name": "Top-Down Racer",
   "description": "Throw a little red racer round four toy circuits, slide it through the bends for a boost and take on up to three rivals. Duel with charged shots everyone sees coming, set off traps beside the track, or lob bombs where they are about to be. This is a test build: try it all and tune the car until it feels right.",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "whatsNew": {
+    "0.7.0": "Faster straights, a slipstream behind other cars, and rivals who stay in the fight. Power shots and lobs go where you point, right up to the moment they leave. Shields are now picked up off the road, one at a time, so a hit counts",
     "0.6.0": "Three new ways to fight, to compare in Car setup: Duel, one charged shot that everyone sees coming; Traps, shoot tyre stacks, oil barrels and a gate to a shortcut; and Lob, a bomb thrown at a spot. Shove cars beside you, and drift for a boost to earn each shot",
     "0.5.1": "Smaller shield rings, so a pack of cars is easier to read",
     "0.5.0": "A whole new look: the race is now in 3D, with a sunny circuit, a dirt forest, a seaside and a dusk track, crowds and grandstands, and a map of the track in the corner",

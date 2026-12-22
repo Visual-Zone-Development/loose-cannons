@@ -6,15 +6,16 @@ import { along, side } from './course.js'
 import { DT, LIMIT, N, clamp, lerp, near, targets, wrap } from './sim.js'
 
 export const TOOLS = {
-  duel: { charge: 1, lock: 0.75, speed: 900, life: 1, arm: 150, harm: 2 },
+  duel: { charge: 0.8, lock: 0.75, speed: 1300, life: 0.7, arm: 130, size: 14 },
   traps: { speed: 1250, life: 0.6, size: 46, back: 12, tyres: 6, tyreLife: 8, tyreSize: 31, oilLife: 9, oil: [74, 46], slick: 0.75, gate: 6 },
-  lob: { nearest: 170, furthest: 640, flight: 1, blast: 80, shove: 260 },
+  lob: { nearest: 170, furthest: 640, flight: 0.8, blast: 95, shove: 260 },
+  mercy: 15, // rivals look for someone else for this long after a car was hit
   shove: { reach: 80, wide: 1, force: 330, lunge: 80, again: 2 }
 }
 /** What the go is called on screen. */
 export const TOOL_NAMES = { duel: 'Power shot', traps: 'Trap shot', lob: 'Lob' }
 
-/** Where a lob would land: as far as the stick is pushed, or where the mouse points (I.far). */
+/** The spot a lob is thrown at: as far as the stick is pushed, or where the mouse points (I.far). */
 function lobSpot(s, I) {
   const L = TOOLS.lob, m = Math.hypot(I.ax, I.ay), far = clamp(I.far ?? (s.aiming ? lerp(L.nearest, L.furthest, clamp((m - 0.3) / 0.65, 0, 1)) : 380), L.nearest, L.furthest)
   return { x: s.x + Math.cos(s.aim) * far, y: s.y + Math.sin(s.aim) * far }
@@ -36,7 +37,7 @@ function barge(w, car) {
     c.s.vx += Math.cos(a) * V.force
     c.s.vy += Math.sin(a) * V.force
     // It shakes a charge loose, which is the answer to someone lining you up from close by.
-    if (c.charge > 0) Object.assign(c, { charge: 0, lock: null })
+    if (c.charge > 0) Object.assign(c, { charge: 0, lock: false })
   }
   w.ev.push(['shove', car, hit, a])
 }
@@ -50,30 +51,34 @@ export function useTools(w, car, I) {
   car.spot = null
   if (car.id && !car.has && (car.ai.earn -= DT) <= 0) {
     car.has = true
-    car.ai.earn = 7 + chance(w) * 6
+    car.ai.earn = 5 + chance(w) * 5
   }
   if (I.extra && !car.extraHeld && car.shoveWait <= 0 && !busy) barge(w, car)
   car.extraHeld = Boolean(I.extra)
   if (fresh && !car.has && !busy) w.ev.push(['dry', car])
   if (busy || !car.has) {
     car.charge = 0
-    car.lock = null
+    car.lock = false
     return
   }
   if (w.mode === 'duel') {
     const D = TOOLS.duel
-    // Letting go before it locks keeps the shot; after that it is on its way.
-    if (car.charge > 0 && !I.fire && car.lock === null) car.charge = 0
+    // Letting go early keeps the shot; near the end it is on its way. The aim is live until it leaves.
+    if (car.charge > 0 && !I.fire && !car.lock) car.charge = 0
     if (!(car.charge > 0) && !fresh) return
     if (!(car.charge > 0)) w.ev.push(['charge', car])
     car.charge += DT / D.charge
-    if (car.lock === null && car.charge >= D.lock) {
-      car.lock = assisted(w, car, D.speed, D.speed * D.life)
+    if (!car.lock && car.charge >= D.lock) {
+      car.lock = true
       w.ev.push(['lock', car])
     }
     if (car.charge < 1) return
-    launch(w, car, 'power', car.lock, D.speed, D.life, { arm: D.arm, harm: D.harm })
-    Object.assign(car, { has: false, charge: 0, lock: null })
+    launch(w, car, 'power', assisted(w, car, D.speed, D.speed * D.life, true), D.speed, D.life, { arm: D.arm, size: D.size, speed: D.speed })
+    // It keeps the speed of the car it left, so pointing at a car that drives along with you is enough.
+    const b = w.shots.at(-1)
+    b.vx += s.vx
+    b.vy += s.vy
+    Object.assign(car, { has: false, charge: 0, lock: false })
     w.ev.push(['shot', car, 'power'])
   } else if (w.mode === 'traps') {
     if (!fresh) return
@@ -84,7 +89,9 @@ export function useTools(w, car, I) {
   } else {
     car.spot = lobSpot(s, I)
     if (!fresh) return
-    w.bombs.push({ by: car, fx: s.x, fy: s.y, ...car.spot, age: 0 })
+    // Like the power shot it keeps the car's speed: point at a car, and it comes down where that car is going.
+    const { flight } = TOOLS.lob
+    w.bombs.push({ by: car, fx: s.x, fy: s.y, x: car.spot.x + s.vx * flight, y: car.spot.y + s.vy * flight, age: 0 })
     Object.assign(car, { has: false, spot: null })
     w.ev.push(['shot', car, 'lob'])
   }
@@ -92,7 +99,7 @@ export function useTools(w, car, I) {
 
 /** Traps and signs don't move much, so a near miss is bent on to them. */
 function nudge(w, s) {
-  let best = 0.09, a = s.aim
+  let best = 0.14, a = s.aim
   for (const q of [...w.traps, ...targets]) {
     const to = Math.atan2(q.y - s.y, q.x - s.x), d = Math.abs(wrap(to - s.aim))
     if (!(q.down > 0) && d < best && Math.hypot(q.x - s.x, q.y - s.y) < 750) {
@@ -175,7 +182,7 @@ export function moveTools(w) {
       shove(c, b.x, b.y, L.shove)
       // The bumper soaks up the blast, whichever way it faces.
       if (c.block > 0) w.ev.push(['block', c, (c.s.x + b.x) / 2, (c.s.y + b.y) / 2, false])
-      else hurt(w, c, 2, b.by)
+      else hurt(w, c, 1, b.by)
     }
     for (const q of targets) if (!(q.down > 0) && Math.hypot(q.x - b.x, q.y - b.y) < L.blast * 0.8) knock(w, q, b.by)
   }
@@ -186,6 +193,9 @@ export function moveTools(w) {
 export function tactics(w, car, I, { k, lead, pace }) {
   const s = car.s, ai = car.ai, ahead = (i) => (i - k + N) % N
   const far = (c) => Math.hypot(c.s.x - s.x, c.s.y - s.y), others = w.cars.filter((c) => c !== car && fighting(c) && c.safe <= 0)
+  // Whoever is in front would otherwise take every shot.
+  const game = others.filter((c) => c.calm > TOOLS.mercy || w.t < TOOLS.mercy)
+  const pick = (list) => list[Math.floor(chance(w) * list.length)] ?? null
   const steer = (x, y, p = pace) => {
     const d = Math.atan2(y - s.y, x - s.x)
     I.mx = Math.cos(d) * p
@@ -234,19 +244,19 @@ export function tactics(w, car, I, { k, lead, pace }) {
       if (ai.watch === c) ai.watch = null
       continue
     }
-    const a = c.lock ?? c.s.aim, to = Math.atan2(s.y - c.s.y, s.x - c.s.x)
+    const a = c.s.aim, to = Math.atan2(s.y - c.s.y, s.x - c.s.x)
     if (Math.abs(wrap(to - a)) > 0.14 || far(c) > 900) continue
     if (ai.watch !== c) {
       ai.watch = c
       ai.answer = chance(w)
     }
-    if (ai.answer < 0.3) {
+    if (ai.answer < 0.15) {
       aim(c.s.x, c.s.y, 12)
       const arrives = (1 - c.charge) * TOOLS.duel.charge + far(c) / TOOLS.duel.speed
       if (arrives < FIGHT.block.time * 0.7) I.block = true
       return I
     }
-    if (ai.answer < 0.7 && c.lock !== null) ai.lane = clamp(ai.lane + (ai.lane > 0 ? -1 : 1) * 230 * DT, -66, 66)
+    if (ai.answer < 0.4 && c.lock) ai.lane = clamp(ai.lane + (ai.lane > 0 ? -1 : 1) * 230 * DT, -66, 66)
   }
 
   const close = others.find((c) => far(c) < TOOLS.shove.reach * 0.85)
@@ -264,12 +274,12 @@ export function tactics(w, car, I, { k, lead, pace }) {
   if (w.mode === 'duel') {
     if (!ai.plan || !fighting(ai.plan) || far(ai.plan) > 760) {
       if (car.charge > 0) return (rest(), (ai.plan = null), I)
-      ai.plan = others.filter((c) => far(c) > 230 && far(c) < 620).sort((a, b) => far(a) - far(b))[0] ?? null
-      ai.miss = (chance(w) - 0.5) * 0.12
+      ai.plan = pick(game.filter((c) => far(c) > 230 && far(c) < 620))
+      ai.miss = (chance(w) - 0.5) * 0.24
       return I
     }
-    const c = ai.plan, lag = far(c) / TOOLS.duel.speed + 0.2
-    const x = c.s.x + c.s.vx * lag, y = c.s.y + c.s.vy * lag, d = Math.atan2(y - s.y, x - s.x) + ai.miss
+    const c = ai.plan, lag = far(c) / TOOLS.duel.speed
+    const x = c.s.x + (c.s.vx - s.vx) * lag, y = c.s.y + (c.s.vy - s.vy) * lag, d = Math.atan2(y - s.y, x - s.x) + ai.miss
     const ready = aim(s.x + Math.cos(d) * 300, s.y + Math.sin(d) * 300, 6)
     I.fire = car.charge > 0 || ready
     if (car.charge > 1 - DT * 2) {
@@ -281,7 +291,7 @@ export function tactics(w, car, I, { k, lead, pace }) {
       if (q.down > 0 || Math.hypot(q.x - s.x, q.y - s.y) > 560) return false
       if (q.kind === 'gate') return ahead(q.k) > 10 && ahead(q.k) < 48
       if (q.kind) return ahead(q.k) > N - 40 && others.some((c) => (q.k - (c.s.k ?? 0) + N) % N < 45)
-      return (q.perk === 'shield' && car.shield < FIGHT.shields) || (q.perk === 'speed' && lead < 0)
+      return q.perk === 'speed' && lead < 0
     }
     if (!ai.plan || !wanted(ai.plan)) ai.plan = [...w.traps, ...targets].find(wanted) ?? null
     if (ai.plan && aim(ai.plan.x, ai.plan.y, 9)) {
@@ -290,15 +300,15 @@ export function tactics(w, car, I, { k, lead, pace }) {
       rest()
     }
   } else {
-    const c = others.filter((c) => far(c) > 200 && far(c) < 560).sort((a, b) => far(a) - far(b))[0]
+    const reach = game.filter((c) => far(c) > 200 && far(c) < 560), c = reach.includes(ai.plan) ? ai.plan : (ai.plan = pick(reach))
     if (!c) return I
-    const x = c.s.x + c.s.vx * 1.05, y = c.s.y + c.s.vy * 1.05
-    ai.off ??= [(chance(w) - 0.5) * 90, (chance(w) - 0.5) * 90]
+    const lag = TOOLS.lob.flight, x = c.s.x + (c.s.vx - s.vx) * lag, y = c.s.y + (c.s.vy - s.vy) * lag
+    ai.off ??= [(chance(w) - 0.5) * 150, (chance(w) - 0.5) * 150]
     const ready = aim(x + ai.off[0], y + ai.off[1], 9)
     I.far = Math.hypot(x + ai.off[0] - s.x, y + ai.off[1] - s.y)
     if (ready && I.far < TOOLS.lob.furthest) {
       I.fire = !car.fireHeld
-      ai.off = null
+      ai.off = ai.plan = null
       rest()
     }
   }
