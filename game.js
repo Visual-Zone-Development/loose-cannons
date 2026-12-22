@@ -10,7 +10,7 @@ import { createSettingsScreen } from './settings.js'
 import { createTheme, createUI, loadFonts } from './ui.js'
 import { TUNING, PRESETS, TRACKS, DT, H, S, W, clamp, setTrack, targets, trackId } from './sim.js'
 import { AIMS, EXTRAS, FIGHT, PERKS, RELOADS, cycleExtra, newWorld, setRivals, stepWorld } from './combat.js'
-import { createView } from './view.js'
+import { createView, noGraphicsChip } from './view.js'
 import { WEAPON_ICONS, drawPerk } from './icons.js'
 import { PAINT } from './models.js'
 import { createCarSounds } from './sound.js'
@@ -63,7 +63,10 @@ let mixedLap = false
 let rightClick = false
 // The sponsors' boards are painted with the menu's font.
 await loadFonts()
-const view = createView(stage, { quality: settings.data.quality })
+// ?graphics=high draws in full anyway, for pictures taken on a machine without a graphics chip.
+const bare = noGraphicsChip() && new URLSearchParams(location.search).get('graphics') !== 'high'
+const quality = () => (bare ? 'bare' : settings.data.quality)
+const view = createView(stage, { quality: quality() })
 view.reset(sim)
 
 /** Each track has its own best laps, and laps alone and laps in traffic are kept apart. */
@@ -413,7 +416,7 @@ function update(dt) {
 }
 
 // --- Drawing ---
-const drawOpts = () => ({ calm: settings.data.reducedShake, quality: settings.data.quality, world })
+const drawOpts = () => ({ calm: settings.data.reducedShake, quality: quality(), world })
 
 const PLATE = '#1e1730'
 /** A dark plate with words on it, as wide as `widest` would be. Returns its right edge. */

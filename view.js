@@ -11,8 +11,8 @@ const SHIELD = '#7fe3ff'
 /** Shots fly at this height, and aiming is worked out there. */
 const SHOT_Y = 16
 const FOV = 30
-/** What the Graphics setting changes: sharpness, shadow map (0 for none), share of the particles. */
-const QUALITY = { low: { pixels: 0.7, shadow: 0, puffs: 0.35 }, medium: { pixels: 0.85, shadow: 1024, puffs: 0.7 }, high: { pixels: 1, shadow: 2048, puffs: 1 } }
+/** What the Graphics setting changes: sharpness, shadow map (0 for none), share of the particles. bare is for a machine with no graphics chip. */
+const QUALITY = { bare: { pixels: 0.5, shadow: 0, puffs: 0.35 }, low: { pixels: 0.7, shadow: 0, puffs: 0.35 }, medium: { pixels: 0.85, shadow: 1024, puffs: 0.7 }, high: { pixels: 1, shadow: 2048, puffs: 1 } }
 const MOST_PUFFS = 320
 const MOST_MARKS = 2400
 
@@ -32,9 +32,17 @@ function pool(scene, make) {
   }
 }
 
-/** One camera on the track, drawing into canvas. quality: 'low', 'medium' or 'high'. */
+/** Whether the browser draws 3D on the processor alone: far too slow for more than the bare picture. */
+export function noGraphicsChip() {
+  const gl = document.createElement('canvas').getContext('webgl2'), info = gl?.getExtension('WEBGL_debug_renderer_info')
+  const name = gl ? String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : ''
+  gl?.getExtension('WEBGL_lose_context')?.loseContext()
+  return /swiftshader|llvmpipe|softpipe|basic render/i.test(name)
+}
+
+/** One camera on the track, drawing into canvas. quality: 'low', 'medium', 'high' or 'bare'. */
 export function createView(canvas, { quality = 'high' } = {}) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' })
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low' && quality !== 'bare', powerPreference: 'high-performance' })
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   renderer.toneMapping = THREE.ACESFilmicToneMapping

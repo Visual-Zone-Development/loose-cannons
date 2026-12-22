@@ -101,7 +101,9 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
 - **The camera's angle never changes the rules.** Sticks and mouse are turned from screen to track
   (`onTrack`, `toTrack`), so shots go where the thumb points on the screen. Signs stand where they cover the
   spot a shot must reach. Nothing tall may hide the road or a sign: `room()` in `scene.js` checks.
-- The Graphics setting changes sharpness, shadows and smoke. Shadows are off on Low.
+- The Graphics setting changes sharpness, shadows and smoke. Shadows are off on Low. With no graphics chip
+  (such as the build check's machine) the game draws a bare picture whatever the setting; `?graphics=high`
+  overrides that for taking pictures.
 - Menus: the kit's console template, accent `#ffcf33`. Cover title: Russo One.
 - Cover and hero (`art/`) are the game's own scene, closer up.
 - Short sounds for hits, boosts, shots and laps. Engine and tyre sounds are off until turned on in
