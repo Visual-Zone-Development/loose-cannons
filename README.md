@@ -4,8 +4,8 @@ A handling and weapons test for a top-down racer with kart elements: one track, 
 five weapons and a car you can tune, played on a Steam Deck through PushPlay. It is not the game yet; what it
 is for and what is still undecided is in [DESIGN.md](DESIGN.md).
 
-- `sim.js`: the handling numbers, the track and the physics step. `combat.js`: shields, weapons and
-  rivals. `view.js`: the drawing.
+- `sim.js`: the handling numbers, the track and the physics step. `combat.js`: shields, blocking, weapons,
+  perk signs and rivals. `view.js`: the drawing.
   `controls.js`: controller, keyboard and mouse. `game.js`: the screens.
 - `node --test` checks that the handling hasn't changed by accident, and the fighting rules.
 - Every push to `main` is built and published for PushPlay by the PushPlay workflow.

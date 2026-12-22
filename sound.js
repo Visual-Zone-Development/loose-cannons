@@ -53,7 +53,7 @@ export function createCarSounds(audio) {
       loop.tyres.gain.setTargetAtTime(sliding * 0.1, t, 0.04)
     },
     /** far: 0 for your own car, up to 1 for something at the edge of hearing. */
-    event([e, a, b], far = 0) {
+    event([e, a, b, , sentBack], far = 0) {
       const near = 1 - far
       if (near <= 0) return
       if (e === 'hurt') audio.tone({ freq: 1200, dur: 0.16, type: 'triangle', gain: 0.18 * near, slide: -700 })
@@ -67,6 +67,15 @@ export function createCarSounds(audio) {
       if (e === 'loaded') audio.tone({ freq: 740, dur: 0.06, type: 'triangle', gain: 0.1 })
       if (e === 'shield') audio.tone({ freq: 520, dur: 0.18, type: 'sine', gain: 0.12, slide: 400 })
       if (e === 'dry') audio.tone({ freq: 160, dur: 0.04, type: 'square', gain: 0.05 })
+      if (e === 'block') {
+        audio.tone({ freq: sentBack ? 1100 : 520, dur: sentBack ? 0.2 : 0.1, type: 'triangle', gain: 0.2 * near, slide: sentBack ? 500 : -120 })
+        audio.noise({ dur: 0.05, gain: 0.14 * near })
+      }
+      if (e === 'guard') audio.tone({ freq: 300, dur: 0.07, type: 'triangle', gain: 0.1 * near, slide: 200 })
+      if (e === 'perk') {
+        audio.tone({ freq: 660, dur: 0.09, type: 'triangle', gain: 0.16 * near })
+        audio.tone({ freq: 990, dur: 0.14, type: 'triangle', gain: 0.16 * near, delay: 0.08 })
+      }
       if (e === 'crate') audio.tone({ freq: 500, dur: 0.14, type: 'triangle', gain: 0.16, slide: 500 })
       if (e === 'wall') audio.noise({ dur: 0.12, gain: Math.min(0.25, a / 1600) })
       if (e === 'shot') {

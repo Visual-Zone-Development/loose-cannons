@@ -112,6 +112,42 @@ function groundAt(scale) {
   return ground
 }
 
+/** Each sign's colour, the dark edge under it, and the symbol's own colour. */
+const SIGN_PAINT = { speed: ['#ff7a1f', '#b34700', '#fff'], shield: ['#35b6ff', '#0d5f94', '#fff'], ammo: ['#ffcf33', '#9c7400', '#3a2b00'] }
+/** A perk's symbol, about 28 across, centred on 0,0. */
+export function drawPerk(g, perk, ink) {
+  g.fillStyle = g.strokeStyle = ink
+  g.lineJoin = g.lineCap = 'round'
+  if (perk === 'speed') {
+    g.lineWidth = 6
+    for (const o of [-7, 5]) {
+      g.beginPath()
+      g.moveTo(o - 4, -10)
+      g.lineTo(o + 6, 0)
+      g.lineTo(o - 4, 10)
+      g.stroke()
+    }
+  } else if (perk === 'shield') {
+    g.beginPath()
+    g.moveTo(0, -14)
+    g.lineTo(12, -9)
+    g.quadraticCurveTo(12, 8, 0, 15)
+    g.quadraticCurveTo(-12, 8, -12, -9)
+    g.closePath()
+    g.fill()
+  } else
+    for (const o of [-9, 0, 9]) {
+      g.beginPath()
+      g.moveTo(o - 3, 11)
+      g.lineTo(o - 3, -4)
+      g.quadraticCurveTo(o - 3, -11, o, -13)
+      g.quadraticCurveTo(o + 3, -11, o + 3, -4)
+      g.lineTo(o + 3, 11)
+      g.closePath()
+      g.fill()
+    }
+}
+
 /** A rocket pointing right, centred on 0,0: in flight and in the corner of the screen. */
 export function drawRocket(g) {
   g.fillStyle = '#e8eaee'
@@ -133,6 +169,8 @@ export function drawRocket(g) {
 export function createView({ vector = false, skidScale = 0.7 } = {}) {
   const cam = { x: 0, y: 0, z: 1 }
   let parts = []
+  /** Starbursts where a bumper met a shot. */
+  let sparks = []
   let trauma = 0
   /** Where each car's tyre marks last ended, by car. */
   let lastSk = []
@@ -240,6 +278,114 @@ export function createView({ vector = false, skidScale = 0.7 } = {}) {
     if (s.boost > 0) puff(rx - Math.cos(h) * 12, ry - Math.sin(h) * 12, -s.vx * 0.3, -s.vy * 0.3, 0.3, 10, SPARK[s.boostN])
   }
 
+  function drawTarget(q) {
+    const up = q.down > 0 ? 0.25 : 1
+    g.fillStyle = '#00000033'
+    g.beginPath()
+    g.ellipse(q.x + 6, q.y + 8, 26 * up + 4, 20 * up + 3, 0, 0, TAU)
+    g.fill()
+    const [a, b] = lift(q.x, q.y, 18 * up)
+    g.globalAlpha = q.down > 0 ? 0.45 : 1
+    for (const [r, c] of [[27, '#fff'], [21, '#d9301f'], [14, '#fff'], [7, '#d9301f']]) {
+      g.fillStyle = c
+      g.beginPath()
+      g.arc(a, b, r * (q.down > 0 ? 0.6 : 1), 0, TAU)
+      g.fill()
+    }
+    g.globalAlpha = 1
+  }
+  /** A sign standing by the track: its shape, colour and symbol all say what shooting it gives. */
+  function drawSign({ x, y, perk, down }) {
+    const [col, dark, ink] = SIGN_PAINT[perk], gone = down > 0
+    const [a, b] = lift(x, y, gone ? 2 : 12)
+    const shape = (o) => {
+      g.beginPath()
+      if (perk === 'speed') {
+        g.moveTo(-34 - o, -22 - o)
+        g.lineTo(10, -22 - o)
+        g.lineTo(36 + o * 1.4, 0)
+        g.lineTo(10, 22 + o)
+        g.lineTo(-34 - o, 22 + o)
+        g.lineTo(-18 - o, 0)
+        g.closePath()
+      } else if (perk === 'shield') {
+        g.moveTo(0, -34 - o)
+        g.lineTo(30 + o, -24 - o * 0.6)
+        g.quadraticCurveTo(30 + o, 18, 0, 36 + o * 1.2)
+        g.quadraticCurveTo(-30 - o, 18, -30 - o, -24 - o * 0.6)
+        g.closePath()
+      } else g.roundRect(-29 - o, -29 - o, 58 + o * 2, 58 + o * 2, 12)
+    }
+    g.save()
+    g.globalAlpha = gone ? 0.45 : 1
+    g.fillStyle = '#00000033'
+    g.beginPath()
+    g.ellipse(x + 8, y + 12, gone ? 22 : 34, gone ? 16 : 27, 0, 0, TAU)
+    g.fill()
+    g.translate(a, b)
+    if (gone) g.scale(0.6, 0.6)
+    g.translate(0, 6)
+    shape(3)
+    g.fillStyle = dark
+    g.fill()
+    g.translate(0, -6)
+    shape(3)
+    g.fillStyle = '#fff'
+    g.fill()
+    shape(-1.5)
+    g.fillStyle = col
+    g.fill()
+    if (perk === 'speed') g.translate(1, 0)
+    const k = perk === 'shield' ? 1.15 : 1.35
+    g.scale(k, k)
+    drawPerk(g, perk, ink)
+    g.restore()
+  }
+  /** The striped bumper on its arm, springing out towards where the car aims. */
+  function drawBumper(x, y, car) {
+    if (!(car.block > 0)) return
+    const age = FIGHT.block.time - car.block, out = Math.min(1, age / 0.06, car.block / 0.05 + 0.2)
+    const plate = (o) => {
+      g.beginPath()
+      g.moveTo(50 - o, -40 - o)
+      g.quadraticCurveTo(76 + o, 0, 50 - o, 40 + o)
+      g.lineTo(42 - o, 37 + o)
+      g.quadraticCurveTo(62 - o * 2, 0, 42 - o, -37 - o)
+      g.closePath()
+    }
+    g.save()
+    g.translate(x, y)
+    g.rotate(car.s.aim)
+    g.scale(0.5 + 0.5 * out, 0.5 + 0.5 * out)
+    g.fillStyle = '#1d1f24'
+    g.fillRect(10, -3, 44, 6)
+    plate(4)
+    g.fill()
+    plate(0)
+    // Bright while it can send a shot back.
+    g.fillStyle = age < FIGHT.block.perfect ? '#fff' : '#d5d8de'
+    g.fill()
+    g.clip()
+    g.fillStyle = age < FIGHT.block.perfect ? '#ff3b28' : '#b32a1c'
+    for (const i of [-32, 0, 32]) g.fillRect(30, i - 8, 50, 16)
+    g.restore()
+  }
+  function drawSpark(p, dt) {
+    p.t -= dt
+    if (p.t <= 0) return
+    const f = 1 - p.t / 0.22
+    g.lineCap = 'round'
+    g.lineWidth = 4
+    for (let i = 0; i < 9; i++) {
+      const q = p.a - 1.1 + i * 0.27, far = (i % 2 ? 20 : 32) * (p.big ? 1.5 : 1)
+      g.strokeStyle = i % 2 ? '#fff' : '#ffcf33'
+      g.beginPath()
+      g.moveTo(p.x + Math.cos(q) * lerp(9, far, f), p.y + Math.sin(q) * lerp(9, far, f))
+      g.lineTo(p.x + Math.cos(q) * far, p.y + Math.sin(q) * far)
+      g.stroke()
+    }
+    g.lineCap = 'butt'
+  }
   function drawCrate({ x, y, down }) {
     if (down > 0) return
     g.save()
@@ -342,7 +488,8 @@ export function createView({ vector = false, skidScale = 0.7 } = {}) {
   }
 
   /** What one simulation event looks like. Sound, rumble, laps and words are the game's. */
-  function event([e, a, b, c]) {
+  function event([e, a, b, c, d]) {
+    if (e === 'block') sparks.push({ x: b, y: c, a: a.s.aim, t: 0.22, big: d })
     if (e === 'wall') {
       trauma = Math.min(1, trauma + a / 900)
       for (let i = 0; i < 8; i++) puff(b, c, (Math.random() - 0.5) * 260, (Math.random() - 0.5) * 260, 0.35, 4, '#fff')
@@ -374,6 +521,7 @@ export function createView({ vector = false, skidScale = 0.7 } = {}) {
     skid.getContext('2d').clearRect(0, 0, W, H)
     lastSk = []
     parts = []
+    sparks = []
     trauma = 0
     cam.x = s.x
     cam.y = s.y
@@ -449,22 +597,8 @@ export function createView({ vector = false, skidScale = 0.7 } = {}) {
     }
     g.globalAlpha = 1
     parts = parts.filter((p) => p.t > 0)
-    for (const q of targets) {
-      const up = q.down > 0 ? 0.25 : 1
-      g.fillStyle = '#00000033'
-      g.beginPath()
-      g.ellipse(q.x + 6, q.y + 8, 26 * up + 4, 20 * up + 3, 0, 0, TAU)
-      g.fill()
-      const [a, b] = lift(q.x, q.y, 18 * up)
-      g.globalAlpha = q.down > 0 ? 0.45 : 1
-      for (const [r, c] of [[27, '#fff'], [21, '#d9301f'], [14, '#fff'], [7, '#d9301f']]) {
-        g.fillStyle = c
-        g.beginPath()
-        g.arc(a, b, r * (q.down > 0 ? 0.6 : 1), 0, TAU)
-        g.fill()
-      }
-      g.globalAlpha = 1
-    }
+    // The signs show their perks only in a world that gives them; the bare track has plain targets.
+    if (!world) targets.forEach(drawTarget)
     if (s.aiming) {
       g.strokeStyle = '#ffffffb0'
       g.lineWidth = 4
@@ -478,10 +612,15 @@ export function createView({ vector = false, skidScale = 0.7 } = {}) {
     for (const car of cars) {
       const q = car.s, p = pose(q)
       drawCar(p.x, p.y, p.h + (car.turn ?? 0), clamp(q.yaw * 0.16, -0.5, 0.5), q.aim + (car.turn ?? 0), PAINT[car.id])
-      if (world) drawShields(p.x, p.y, car)
+      if (world) {
+        drawShields(p.x, p.y, car)
+        drawBumper(p.x, p.y, car)
+      }
       if (world && dt > 0) for (const b of world.shots) if (b.kind === 'rocket' && b.by === car && Math.random() < 0.6) puff(b.x - Math.cos(b.a) * 26, b.y - Math.sin(b.a) * 26, 0, 0, 0.4, 7, '#ffffff')
     }
     ;(world ? world.shots : s.shots).forEach(drawShot)
+    for (const p of sparks) drawSpark(p, dt)
+    sparks = sparks.filter((p) => p.t > 0)
     for (const t of trees) {
       const cols = t.k < 0.5 ? ['#3f8a3a', '#54a548', '#6fbd58'] : ['#2f7a45', '#439455', '#5cab66']
       if (Math.abs(t.x - cam.x) > (vw / base) * 0.7 + 80 || Math.abs(t.y - cam.y) > (vh / base) * 0.7 + 80) continue
@@ -497,6 +636,7 @@ export function createView({ vector = false, skidScale = 0.7 } = {}) {
         g.fill()
       })
     }
+    if (world) targets.forEach(drawSign)
     g.restore()
   }
 

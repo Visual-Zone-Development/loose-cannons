@@ -1,4 +1,5 @@
-// The fighting rules: shields, the blaster, the four extra weapons, crates and the rival drivers.
+// The fighting rules: shields, blocking, the blaster, the four extra weapons, crates, the signs you
+// shoot for perks, and the rival drivers.
 // It wraps the driving in sim.js without changing it: every car is still moved by step(). Nothing
 // here draws or reads a controller, and all chance comes from the world's own seed.
 import { DT, H, LIMIT, PRESETS, S, START, TAU, TUNING, W, at, clamp, dirAt, lerp, near, newSim, noIn, step, targets, wrap } from './sim.js'
@@ -9,7 +10,11 @@ export const FIGHT = {
   regenAfter: 5, regenEvery: 4, // shields come back once nothing has hit you for a while
   grace: 0.35, // after losing a shield, so one burst can't strip them all at once
   spin: 1, safe: 2, startSafe: 2.5, // spun out, then untouchable
-  hitRadius: 27,
+  hitRadius: 27, // for blasts and mines
+  body: [29, 17], // for shots: half the car's length and width, and a little over
+  block: { time: 0.45, perfect: 0.18, again: 2, half: 0.85, reach: 62, scatterFrom: 110 },
+  signs: { size: 30, back: 6, boost: 1, slide: 0.9 },
+  dodge: { notice: 430, swerve: 0.55, block: 0.3, across: 62 },
   blaster: { clip: 6, gap: 0.24, reload: 1.1, topUpAfter: 2.5, rechargeAfter: 0.5, rechargeEvery: 0.35, perBoost: 2, speed: 1150, life: 0.8 },
   scatter: { shots: 4, gap: 0.6, pellets: 6, spread: 0.24, speed: 1050, life: 0.27, heavy: 4 },
   rocket: { shots: 3, gap: 0.8, speed: 520, topSpeed: 860, accel: 700, life: 1.5, blast: 95, shove: 300 },
@@ -22,6 +27,14 @@ export const FIGHT = {
 export const EXTRAS = { scatter: 'Scatter', rocket: 'Rocket', bouncer: 'Bouncer', mine: 'Mines' }
 /** How the blaster gets its shots back. */
 export const RELOADS = { reload: 'Reloads when empty', recharge: 'Slow recharge', drift: 'Drift to refill' }
+
+/** How far off a shot may be and still be bent to a car, or to a sign. */
+export const AIMS = { off: { label: 'Off', car: 0, sign: 0.06 }, light: { label: 'Light', car: 0.05, sign: 0.08 }, full: { label: 'Full', car: 0.14, sign: 0.14 } }
+/** What shooting a sign gives. */
+export const PERKS = { speed: 'Speed', shield: 'Shield back', ammo: 'Blaster full' }
+/** The signs in track order: [perk, how far it slides to and fro]. Speed is on the outside of bends, and moves. */
+const SIGNS = [['ammo', 0], ['speed', 60], ['shield', 0], ['ammo', 0], ['speed', 60], ['shield', 50], ['ammo', 0], ['speed', 60], ['shield', 0]]
+const SPOTS = targets.map(({ x, y }) => ({ x, y, h: dirAt(near(x, y)[0]) }))
 
 /** Crates sit near the edge of the road, away from the quick way round. */
 const CRATES = [[86, 66], [205, -66], [345, 66], [505, -66]]
@@ -42,18 +55,29 @@ function newCar(id, k = START, off = 0) {
     shield: FIGHT.shields, calm: 0, grace: 0, spin: 0, turn: 0, safe: FIGHT.startSafe,
     ammo: FIGHT.blaster.clip, gap: 0, reload: 0, rest: 0,
     extra: null, extraGap: 0,
+    block: 0, blockWait: 0, blockHeld: false,
     hits: 0, outs: 0,
-    ai: { lane: off, skill: [1, 0.97, 0.95, 0.92][id] ?? 0.95, burst: 0, wait: 2.5 + id * 0.7, aim: s.h, miss: 0 }
+    ai: { lane: off, skill: [1, 0.97, 0.95, 0.92][id] ?? 0.95, burst: 0, wait: 2.5 + id * 0.7, aim: s.h, miss: 0, dodge: 0, side: 0, guard: null, sign: null }
   }
 }
 const GRID = [null, [START + 9, -46], [START + 9, 46], [START + 18, 0]]
 
 /** rivals: how many computer cars, 0 to 3. reload: a key of RELOADS. */
-export function newWorld({ rivals = 0, reload = 'reload', seed = 7 } = {}) {
-  const w = { t: 0, reload, seed, volley: 0, cars: [newCar(0)], shots: [], mines: [], blasts: [], crates: CRATES.map(([k, off]) => ({ k, off, x: side(k, off)[0], y: side(k, off)[1], down: 0 })), ev: [] }
+export function newWorld({ rivals = 0, reload = 'reload', aim = 'off', seed = 7 } = {}) {
+  const w = { t: 0, reload, aim, seed, volley: 0, cars: [newCar(0)], shots: [], mines: [], blasts: [], crates: CRATES.map(([k, off]) => ({ k, off, x: side(k, off)[0], y: side(k, off)[1], down: 0 })), ev: [] }
   for (const t of targets) t.down = 0
+  placeSigns(0)
   setRivals(w, rivals)
   return w
+}
+/** The signs share sim.js's targets: each gets a perk here, and some slide along the barrier. */
+function placeSigns(t) {
+  targets.forEach((q, i) => {
+    const [perk, far] = SIGNS[i], { x, y, h } = SPOTS[i], d = Math.sin(t * FIGHT.signs.slide + i) * far
+    q.perk = perk
+    q.x = x + Math.cos(h) * d
+    q.y = y + Math.sin(h) * d
+  })
 }
 export function setRivals(w, n) {
   w.cars.length = Math.min(w.cars.length, n + 1)
@@ -110,31 +134,37 @@ function explode(w, x, y, { blast, shove: force }, by, direct) {
   for (const q of targets) if (!(q.down > 0) && Math.hypot(q.x - x, q.y - y) < blast + 20) knock(w, q, by)
 }
 function knock(w, q, by) {
-  q.down = TUNING.targetBack
-  if (by) by.hits++
+  q.down = FIGHT.signs.back
   w.ev.push(['hit', q.x, q.y, by])
+  if (!by) return
+  by.hits++
+  if (q.perk === 'speed') Object.assign(by.s, { boost: FIGHT.signs.boost, boostN: 2 })
+  if (q.perk === 'shield' && fighting(by)) by.shield = Math.min(FIGHT.shields, by.shield + 1)
+  if (q.perk === 'ammo') Object.assign(by, { ammo: FIGHT.blaster.clip, reload: 0 })
+  w.ev.push(['perk', by, q.perk])
 }
 
-/** Bend a shot slightly towards what it nearly points at, meeting a moving car where it will be. */
+/** Bend a shot slightly towards what it nearly points at, meeting a moving car where it will be. How much is the player's Aim help; rivals always get a light touch. */
 function assisted(w, car, speed, range) {
   const s = car.s
-  let best = TUNING.assist, a = s.aim
-  const look = (x, y) => {
+  const help = AIMS[car.id ? 'light' : w.aim]
+  let best = 1, a = s.aim
+  const look = (x, y, limit) => {
     const r = Math.hypot(x - s.x, y - s.y), to = Math.atan2(y - s.y, x - s.x), d = Math.abs(wrap(to - s.aim))
-    if (r < range && d < best) {
+    if (r < range && d < limit && d < best) {
       best = d
       a = to
     }
   }
-  for (const q of targets) if (!(q.down > 0)) look(q.x, q.y)
+  for (const q of targets) if (!(q.down > 0)) look(q.x, q.y, help.sign)
   for (const c of w.cars)
     if (c !== car && fighting(c)) {
       const t = Math.hypot(c.s.x - s.x, c.s.y - s.y) / speed
-      look(c.s.x + c.s.vx * t, c.s.y + c.s.vy * t)
+      look(c.s.x + c.s.vx * t, c.s.y + c.s.vy * t, help.car)
     }
   return a
 }
-const launch = (w, car, kind, a, speed, life, more) => w.shots.push({ kind, by: car, x: car.s.x + Math.cos(a) * 30, y: car.s.y + Math.sin(a) * 30, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, a, t: life, ...more })
+const launch = (w, car, kind, a, speed, life, more) => w.shots.push({ kind, by: car, x: car.s.x + Math.cos(a) * 30, y: car.s.y + Math.sin(a) * 30, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, a, t: life, life, ...more })
 
 function blaster(w, car, fire) {
   const B = FIGHT.blaster
@@ -194,6 +224,41 @@ function extra(w, car, fire) {
   if (--car.extra.n <= 0) car.extra = null
 }
 
+/** A press swings the bumper out towards where the car aims, for a moment; then it has to recharge. */
+function guard(w, car, press) {
+  const G = FIGHT.block, fresh = press && !car.blockHeld
+  car.blockHeld = press
+  if (car.block > 0) {
+    car.block = fighting(car) ? car.block - DT : 0
+    if (car.block <= 0) Object.assign(car, { block: 0, blockWait: G.again })
+  } else if (car.blockWait > 0) car.blockWait = Math.max(0, car.blockWait - DT)
+  else if (fresh && fighting(car)) {
+    car.block = G.time
+    w.ev.push(['guard', car])
+  }
+}
+/** Does the bumper of car c meet shot b? Scatter fired from close up gets through. */
+function meets(c, b) {
+  const G = FIGHT.block
+  if (!(c.block > 0) || (b.kind === 'scatter' && (b.life - b.t) * FIGHT.scatter.speed < G.scatterFrom)) return false
+  const dx = b.x - c.s.x, dy = b.y - c.s.y
+  return Math.hypot(dx, dy) < G.reach && dx * b.vx + dy * b.vy < 0 && Math.abs(wrap(Math.atan2(dy, dx) - c.s.aim)) < G.half
+}
+/** Stopped; or, when the bumper has only just swung out, sent back to whoever fired it. */
+function parry(w, c, b) {
+  const G = FIGHT.block, perfect = c.block > G.time - G.perfect, foe = b.by
+  w.ev.push(['block', c, b.x, b.y, perfect])
+  if (!perfect) return (b.t = -1)
+  const v = Math.hypot(b.vx, b.vy), t = Math.hypot(foe.s.x - b.x, foe.s.y - b.y) / v
+  b.a = Math.atan2(foe.s.y + foe.s.vy * t - b.y, foe.s.x + foe.s.vx * t - b.x)
+  Object.assign(b, { by: c, vx: Math.cos(b.a) * v, vy: Math.sin(b.a) * v, t: b.life, seen: null, volley: b.volley ? -b.volley : 0 })
+}
+/** Whether a point is on the car itself, seen from its own front and side. */
+function touches(s, x, y) {
+  const dx = x - s.x, dy = y - s.y, c = Math.cos(s.h), n = Math.sin(s.h)
+  return Math.abs(dx * c + dy * n) < FIGHT.body[0] && Math.abs(dy * c - dx * n) < FIGHT.body[1]
+}
+
 function moveShots(w) {
   for (const b of w.shots) {
     if (b.kind === 'rocket') {
@@ -218,7 +283,12 @@ function moveShots(w) {
       }
     }
     for (const c of w.cars) {
-      if (c === b.by || !(b.t > 0) || c.spin > 0 || Math.hypot(c.s.x - b.x, c.s.y - b.y) > FIGHT.hitRadius) continue
+      if (c === b.by || !(b.t > 0) || c.spin > 0) continue
+      if (meets(c, b)) {
+        parry(w, c, b)
+        continue
+      }
+      if (!touches(c.s, b.x, b.y)) continue
       b.t = -1
       if (b.kind === 'rocket') explode(w, b.x, b.y, FIGHT.rocket, b.by, c)
       else if (b.kind === 'scatter') {
@@ -230,7 +300,7 @@ function moveShots(w) {
       } else hurt(w, c, 1, b.by)
     }
     for (const q of targets)
-      if (b.t > 0 && !(q.down > 0) && Math.hypot(q.x - b.x, q.y - b.y) < 30) {
+      if (b.t > 0 && !(q.down > 0) && Math.hypot(q.x - b.x, q.y - b.y) < FIGHT.signs.size) {
         b.t = -1
         if (b.kind === 'rocket') explode(w, b.x, b.y, FIGHT.rocket, b.by)
         else knock(w, q, b.by)
@@ -290,6 +360,26 @@ export function rival(w, car) {
     if (Math.abs(off - ai.lane) < 48) lane = off > 0 ? off - 62 : off + 62
   }
   ai.lane += clamp(lane - ai.lane, -70 * DT, 70 * DT)
+  // See a shot coming: swerve, block it, or miss it, decided once a shot.
+  for (const b of w.shots) {
+    if (b.by === car || b.seen?.[car.id]) continue
+    const dx = s.x - b.x, dy = s.y - b.y, r = Math.hypot(dx, dy), bv = Math.hypot(b.vx, b.vy)
+    if (r > FIGHT.dodge.notice || (dx * b.vx + dy * b.vy) / (r * bv) < 0.9) continue
+    b.seen = { ...b.seen, [car.id]: true }
+    const roll = chance(w)
+    if (roll < FIGHT.dodge.block && car.blockWait <= 0) {
+      ai.guard = b
+      ai.early = 0.05 + chance(w) * 0.27 // some of these are good enough to send it back
+    }
+    else if (roll < FIGHT.dodge.block + FIGHT.dodge.swerve) {
+      // Out of its path: to whichever side of its line the car already is.
+      const across = b.vx * dy - b.vy * dx, along = b.vx * Math.cos(s.h) + b.vy * Math.sin(s.h)
+      ai.side = Math.sign(across * (along || 1)) || 1
+      ai.dodge = 0.5
+    }
+  }
+  ai.dodge -= DT
+  if (ai.dodge > 0) ai.lane = clamp(ai.lane + ai.side * 260 * DT, -FIGHT.dodge.across, FIGHT.dodge.across)
   const [x, y] = side(k + 13 + Math.round(v * 0.013), ai.lane), d = Math.atan2(y - s.y, x - s.x)
   const bend = Math.abs(wrap(dirAt(k + 34) - dirAt(k + 4)))
   let pace = clamp(1.06 - bend * 0.36, 0.45, 1) * ai.skill
@@ -305,6 +395,18 @@ export function rival(w, car) {
   I.mx = Math.cos(d) * pace
   I.my = Math.sin(d) * pace
 
+  if (ai.guard) {
+    const b = ai.guard, r = Math.hypot(b.x - s.x, b.y - s.y)
+    if (!(b.t > 0) || b.by === car || r > FIGHT.dodge.notice * 1.3) ai.guard = null
+    else {
+      ai.aim = Math.atan2(b.y - s.y, b.x - s.x)
+      I.ax = Math.cos(ai.aim)
+      I.ay = Math.sin(ai.aim)
+      I.block = r < FIGHT.block.reach + Math.hypot(b.vx, b.vy) * ai.early
+      return I
+    }
+  }
+
   let foe = null, range = 470
   for (const c of w.cars) {
     const r = Math.hypot(c.s.x - s.x, c.s.y - s.y)
@@ -313,9 +415,16 @@ export function rival(w, car) {
       foe = c
     }
   }
-  if (!foe) return I
+  // A sign worth having goes first: a shield when hurt, shots when low, speed when behind.
+  if (ai.wait <= 0 && ai.burst <= 0) {
+    const wants = { shield: car.shield < FIGHT.shields, ammo: car.ammo <= 2, speed: lead < 0 }
+    ai.sign = chance(w) < 0.5 ? targets.find((q) => !(q.down > 0) && wants[q.perk] && Math.hypot(q.x - s.x, q.y - s.y) < 420) : null
+  }
+  const sign = ai.sign && !(ai.sign.down > 0) && Math.hypot(ai.sign.x - s.x, ai.sign.y - s.y) < 520 ? ai.sign : null
+  if (!foe && !sign) return I
   const t = range / 1000
-  ai.aim += wrap(Math.atan2(foe.s.y + foe.s.vy * t - s.y, foe.s.x + foe.s.vx * t - s.x) + ai.miss - ai.aim) * Math.min(1, DT * 7)
+  const to = sign ? Math.atan2(sign.y - s.y, sign.x - s.x) + ai.miss * 0.3 : Math.atan2(foe.s.y + foe.s.vy * t - s.y, foe.s.x + foe.s.vx * t - s.x) + ai.miss
+  ai.aim += wrap(to - ai.aim) * Math.min(1, DT * 7)
   I.ax = Math.cos(ai.aim)
   I.ay = Math.sin(ai.aim)
   ai.wait -= DT
@@ -339,11 +448,12 @@ export function rival(w, car) {
 
 /**
  * One fixed step of 1/120 s for everything. I: the player's controls as sim.js takes them, plus
- * `extra` for the second weapon; null lets the computer drive the player's car too (the title).
+ * `extra` for the second weapon and `block` for the bumper; null lets the computer drive the player's car too (the title).
  */
 export function stepWorld(w, I, style, tuning) {
   w.t += DT
   const down = targets.map((q) => q.down)
+  placeSigns(w.t)
   for (const car of w.cars) {
     const mine = car.id === 0 && I
     const J = fighting(car) ? (mine ? I : rival(w, car)) : { ...noIn(), brake: 0.35 }
@@ -366,8 +476,10 @@ export function stepWorld(w, I, style, tuning) {
       w.ev.push([e[0], ...e.slice(1), car])
     }
     s.ev.length = 0
-    blaster(w, car, Boolean(J.fire))
-    extra(w, car, Boolean(J.extra))
+    guard(w, car, Boolean(J.block))
+    // The bumper is in the way: no shooting while it is out.
+    blaster(w, car, Boolean(J.fire) && !(car.block > 0))
+    extra(w, car, Boolean(J.extra) && !(car.block > 0))
     for (const c of w.crates)
       if (!(c.down > 0) && Math.hypot(c.x - s.x, c.y - s.y) < FIGHT.crate.radius) {
         c.down = FIGHT.crate.back

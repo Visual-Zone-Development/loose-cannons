@@ -9,8 +9,8 @@ import { createSave, createSettings } from './save.js'
 import { createSettingsScreen } from './settings.js'
 import { createTheme, createUI } from './ui.js'
 import { TAU, TUNING, PRESETS, DT, clamp, targets } from './sim.js'
-import { EXTRAS, FIGHT, RELOADS, cycleExtra, newWorld, setRivals, stepWorld } from './combat.js'
-import { createView, drawRocket } from './view.js'
+import { AIMS, EXTRAS, FIGHT, PERKS, RELOADS, cycleExtra, newWorld, setRivals, stepWorld } from './combat.js'
+import { createView, drawPerk, drawRocket } from './view.js'
 import { createCarSounds } from './sound.js'
 import { STYLES, controlLine, controlNames, readPad, readKeys, rumble } from './controls.js'
 
@@ -25,7 +25,7 @@ const settings = createSettings(ID, { rumble: true, engine: false })
 const audio = createAudio({ settings })
 const sounds = createCarSounds(audio)
 // custom: the player's own tuning, kept beside the three presets once they change a number.
-const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, reload: 'reload' })
+const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, reload: 'reload', aim: 'off' })
 
 /** The five numbers a player can change: label, lowest, highest, step. */
 const RANGES = { grip: ['Grip', 1, 14, 0.5], driftGrip: ['Grip in a drift', 0.5, 5, 0.1], turn: ['Turning', 2, 6, 0.1], accel: ['Acceleration', 250, 1200, 10], top: ['Top speed', 300, 800, 10] }
@@ -35,6 +35,7 @@ if (!isTuning(save.data.custom)) save.data.custom = null
 if (!PRESETS[save.data.preset] && !(save.data.preset === 'Custom' && save.data.custom)) save.data.preset = 'Balanced'
 if (![0, 1, 2, 3].includes(save.data.rivals)) save.data.rivals = 3
 if (!RELOADS[save.data.reload]) save.data.reload = 'reload'
+if (!AIMS[save.data.aim]) save.data.aim = 'off'
 
 const theme = createTheme({ accent: '#ffcf33', onAccent: '#241c00', info: '#4db8ff' })
 const ui = createUI({ fit, input, settings, theme, template: 'console', name: 'Top-Down Racer', tagline: 'Drive, drift and shoot. A test of what feels right.' })
@@ -52,6 +53,7 @@ let flash = ''
 let flashT = 0
 /** The handling changed during this lap, so its time belongs to no single setup. */
 let mixedLap = false
+let rightClick = false
 const view = createView()
 const demo = createView()
 demo.reset(sim)
@@ -73,7 +75,7 @@ function showSetup() {
     else if (it.id === 'preset') {
       it.value = save.data.preset
       it.options = presetNames().map((value) => ({ value, label: value }))
-    } else if (it.id === 'rivals' || it.id === 'reload') it.value = save.data[it.id]
+    } else if (['rivals', 'reload', 'aim'].includes(it.id)) it.value = save.data[it.id]
     else it.value = TUNING.car[it.id]
   }
 }
@@ -112,6 +114,11 @@ function setReload(k) {
   world.reload = k
   save.save()
   showSetup()
+}
+function setAim(k) {
+  save.data.aim = k
+  world.aim = k
+  save.save()
 }
 const next = (list, now) => list[(list.indexOf(now) + 1) % list.length]
 function cycleStyle() {
@@ -167,6 +174,7 @@ const setupMenu = createMenu(
     presetItem({ secondary: true }),
     ...Object.entries(RANGES).map(([id, [label, min, max, stepBy]]) => ({ id, label, type: 'range', value: TUNING.car[id], min, max, step: stepBy, secondary: true, onChange: (v) => setNumber(id, v) })),
     { id: 'reload', label: 'Blaster', type: 'choice', value: save.data.reload, options: Object.entries(RELOADS).map(([value, label]) => ({ value, label })), secondary: true, onChange: setReload },
+    { id: 'aim', label: 'Aim help', type: 'choice', value: save.data.aim, options: Object.entries(AIMS).map(([value, { label }]) => ({ value, label })), secondary: true, onChange: setAim },
     { id: 'rivals', label: 'Rivals', type: 'choice', value: save.data.rivals, options: [0, 1, 2, 3].map((value) => ({ value, label: value ? String(value) : 'None' })), secondary: true, onChange: setRivalCount },
     { id: 'back', label: 'Back', secondary: true }
   ],
@@ -192,7 +200,7 @@ const pauseButton = () => ({ x: fit.w - fit.safe.right - 88, y: fit.safe.top + 2
 const inside = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h
 
 function restart() {
-  world = newWorld({ rivals: save.data.rivals, reload: save.data.reload, seed: 1 + Math.floor(Math.random() * 1e9) })
+  world = newWorld({ rivals: save.data.rivals, reload: save.data.reload, aim: save.data.aim, seed: 1 + Math.floor(Math.random() * 1e9) })
   sim = world.cars[0].s
   view.reset(sim)
   acc = 0
@@ -274,8 +282,13 @@ function play(dt) {
   if (pads.some((p) => p.released('select'))) restart()
   flashT -= dt
   const style = save.data.style
+  // A right click arrives for one frame only; keep it until a physics step has seen it.
+  if (input.mode === 'mouse' && input.pressed('b')) rightClick = true
   const I = input.mode === 'gamepad' ? readPad(style) : readKeys(style, view.toScreen(sim.x, sim.y), onButton)
+  if (rightClick) I.block = true
+  const t = world.t
   advance(dt, I, style, TUNING.car)
+  if (world.t !== t) rightClick = false
   for (const e of world.ev) playerEvent(e)
   world.ev.length = 0
 }
@@ -302,7 +315,7 @@ function playerEvent(e) {
   // The rest shows wherever it happens; its sound fades with distance.
   view.event(e)
   const who = typeof a === 'object' ? a : null
-  if (['loaded', 'shield', 'dry', 'crate'].includes(kind) && who !== me) return
+  if (['loaded', 'shield', 'dry', 'crate', 'guard'].includes(kind) && who !== me) return
   const [x, y] = who ? [who.s.x, who.s.y] : kind === 'bump' ? [b, c] : [a, b]
   const far = who === me ? 0 : away(x, y)
   sounds.event(kind === 'shot' ? [kind, a, b] : e, far)
@@ -315,6 +328,11 @@ function playerEvent(e) {
     buzz(0.25, 0.2, 80)
   }
   if (kind === 'dry' && world.reload === 'drift') say('Empty. Drift for a boost to refill', 2)
+  if (kind === 'perk' && who === me) say(PERKS[b])
+  if (kind === 'block' && who === me) {
+    say(e[4] ? 'Sent back' : 'Blocked', 1.1)
+    buzz(e[4] ? 0.4 : 0.15, 0.5, e[4] ? 140 : 80)
+  }
   if (kind === 'crate') say(EXTRAS[me.extra.kind])
   if (who !== me) return
   if (kind === 'hurt') {
@@ -454,15 +472,15 @@ const icons = {
   }
 }
 
-/** Bottom right: the blaster and its shots, and under it the extra weapon. Each says the button that fires it. */
+/** Bottom right: the block recharging, the blaster and its shots, and the extra weapon. Each says its button. */
 function drawWeapons() {
   const me = world.cars[0], k = ui.px(24) / 24, names = controlNames(save.data.style)
-  const tags = [input.mode === 'gamepad' ? names.fire : 'Click', names.extra]
+  const tags = [names.block, input.mode === 'gamepad' ? names.fire : 'Click', names.extra]
   ctx.font = ui.font('body', 700, 18)
   const tagW = Math.max(...tags.map((t) => ctx.measureText(t).width)) + 18
   const clip = FIGHT.blaster.clip, h = 50 * k, w = tagW + 206 * k, x = fit.w - fit.safe.right - 32 - w
   const row = (i, draw) => {
-    const y = fit.h - fit.safe.bottom - 32 - h - (1 - i) * (h + 10), mid = y + h / 2
+    const y = fit.h - fit.safe.bottom - 32 - h - (2 - i) * (h + 10), mid = y + h / 2
     ctx.fillStyle = '#1d1f24'
     ctx.beginPath()
     ctx.roundRect(x, y, w, h, 12)
@@ -488,6 +506,22 @@ function drawWeapons() {
     ctx.restore()
   }
   row(0, (left, mid) => {
+    const ready = me.block > 0 ? me.block / FIGHT.block.time : 1 - me.blockWait / FIGHT.block.again
+    ctx.save()
+    ctx.translate(left + 27 * k, mid)
+    ctx.scale(k * 0.85, k * 0.85)
+    drawPerk(ctx, 'shield', ready >= 1 ? '#7fe3ff' : '#8b93a3')
+    ctx.restore()
+    ctx.fillStyle = '#5a5f6a'
+    ctx.beginPath()
+    ctx.roundRect(left + 56 * k, mid - 8 * k, 119 * k, 16 * k, 6)
+    ctx.fill()
+    ctx.fillStyle = me.block > 0 ? '#fff' : ready >= 1 ? '#7fe3ff' : '#4d93ab'
+    ctx.beginPath()
+    ctx.roundRect(left + 56 * k, mid - 8 * k, Math.max(8, 119 * ready) * k, 16 * k, 6)
+    ctx.fill()
+  })
+  row(1, (left, mid) => {
     icon('blaster', left, mid)
     // While it reloads the shots fill back up, dimmed until they can be fired.
     const loading = me.reload > 0, filled = loading ? Math.floor((1 - me.reload / FIGHT.blaster.reload) * clip + 0.01) : me.ammo
@@ -498,7 +532,7 @@ function drawWeapons() {
       ctx.fill()
     }
   })
-  row(1, (left, mid) => {
+  row(2, (left, mid) => {
     ctx.fillStyle = '#fff'
     ctx.textAlign = 'left'
     if (me.extra) {
@@ -532,6 +566,7 @@ function drawSetup() {
     ctx.fillText('Car setup', x, y)
     y += ui.px(40) + 24
   }
+  y = Math.max(0, Math.min(y, fit.h - setupMenu.height - 8))
   setupMenu.place({ x: 0, y, width: w, padX: x })
   setupMenu.draw(ctx, { ui })
 }

@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DT, LIMIT, PRESETS, near, newSim, noIn, step, targets } from '../sim.js'
-import { EXTRAS, FIGHT, cycleExtra, giveExtra, hurt, newWorld, stepWorld } from '../combat.js'
+import { EXTRAS, FIGHT, PERKS, cycleExtra, giveExtra, hurt, newWorld, stepWorld } from '../combat.js'
 
 const CAR = PRESETS.Balanced
 /** Run the world for some seconds with the player holding I, and return what happened. */
@@ -15,10 +15,13 @@ function run(w, seconds, I = noIn()) {
   return ev
 }
 const shots = (ev) => ev.filter((e) => e[0] === 'shot').length
-/** The player and one parked rival straight ahead, neither protected. */
-function duel(reload) {
-  const w = newWorld({ rivals: 1, reload })
+/** The player and one rival straight ahead, neither protected. The rival has just blocked, and doesn't swerve. */
+function duel(aim = 'full') {
+  const w = newWorld({ rivals: 1, aim })
   const [me, foe] = w.cars
+  foe.blockWait = foe.ai.wait = 99
+  foe.ai.dodge = -99
+  FIGHT.dodge.notice = 0
   me.safe = foe.safe = 0
   Object.assign(foe.s, { x: me.s.x + 200, y: me.s.y, px: me.s.x + 200, py: me.s.y, h: me.s.h })
   return { w, me, foe }
@@ -152,6 +155,88 @@ test('an extra weapon runs out, and the d-pad steps through all four', () => {
   run(w, FIGHT.rocket.gap * 3 + 0.2, { ...ahead, extra: true })
   assert.equal(me.extra, null)
 })
+/** One shot of a kind, flying at the player from straight ahead, that will arrive in t seconds. */
+function incoming(w, me, foe, t, kind = 'blaster', more = {}) {
+  const v = 1000, x = me.s.x + 60 + v * t
+  w.shots.push({ kind, by: foe, x, y: me.s.y, vx: -v, vy: 0, a: Math.PI, t: 0.7, life: 0.8, ...more })
+}
+test('a block stops a shot, and one timed late sends it back at whoever fired', () => {
+  for (const [t, perfect] of [[0.3, false], [0.08, true]]) {
+    const { w, me, foe } = duel()
+    incoming(w, me, foe, t)
+    const ev = run(w, t + 0.05, { ...ahead, block: true })
+    const met = ev.find((e) => e[0] === 'block')
+    assert.ok(met, `met at ${t}`)
+    assert.equal(met[4], perfect)
+    assert.equal(me.shield, 3)
+    assert.equal(w.shots.filter((b) => b.by === me && b.vx > 0).length, perfect ? 1 : 0)
+  }
+})
+test('a block only covers the way it faces', () => {
+  const { w, me, foe } = duel()
+  incoming(w, me, foe, 0.08)
+  run(w, 0.2, { ...noIn(), ax: -1, block: true })
+  assert.equal(me.shield, 2)
+})
+test('holding the button blocks once, and it has to recharge before the next', () => {
+  const w = newWorld()
+  const held = run(w, FIGHT.block.time + FIGHT.block.again + 1, { ...ahead, block: true })
+  assert.equal(held.filter((e) => e[0] === 'guard').length, 1)
+  run(w, DT)
+  run(w, DT, { ...ahead, block: true })
+  assert.ok(w.cars[0].block > 0)
+  run(w, FIGHT.block.time)
+  assert.equal(run(w, 1, { ...ahead, block: true }).filter((e) => e[0] === 'guard').length, 0)
+})
+test('you cannot shoot while blocking', () => {
+  const w = newWorld()
+  assert.equal(shots(run(w, FIGHT.block.time - 0.05, { ...ahead, block: true, fire: true })), 0)
+})
+test('scatter from close up gets through a block, from further off it does not', () => {
+  for (const [t, left] of [[0.79, 2], [0.62, 3]]) {
+    const { w, me, foe } = duel()
+    incoming(w, me, foe, 0.02, 'scatter', { t, volley: 5 })
+    run(w, 0.15, { ...ahead, block: true })
+    assert.equal(me.shield, left)
+  }
+})
+test('a blocked rocket hurts nobody', () => {
+  const { w, me, foe } = duel()
+  incoming(w, me, foe, 0.3, 'rocket')
+  run(w, 0.5, { ...ahead, block: true })
+  assert.equal(me.shield, 3)
+})
+
+test('shooting a sign gives its perk', () => {
+  for (const perk of Object.keys(PERKS)) {
+    const w = newWorld(), me = w.cars[0], q = targets.find((c) => c.perk === perk)
+    Object.assign(me, { shield: 1, ammo: 0 })
+    w.shots.push({ kind: 'blaster', by: me, x: q.x, y: q.y, vx: 1, vy: 0, a: 0, t: 0.5, life: 0.8 })
+    run(w, DT)
+    assert.ok(q.down > 0)
+    if (perk === 'speed') assert.ok(me.s.boost > 0)
+    assert.equal(me.shield, perk === 'shield' ? 2 : 1)
+    assert.equal(me.ammo, perk === 'ammo' ? FIGHT.blaster.clip : 0)
+  }
+})
+test('sliding signs stay outside the barrier', () => {
+  const w = newWorld()
+  for (let i = 0; i < 900; i++) {
+    stepWorld(w, noIn(), 'go', CAR)
+    for (const q of targets) assert.ok(near(q.x, q.y)[1] > LIMIT + 20)
+  }
+})
+test('aim help bends a near miss onto a car only when it is on', () => {
+  const left = ['off', 'full'].map((aim) => {
+    const { w, foe } = duel(aim)
+    const I = { ...noIn(), ax: Math.cos(0.12), ay: Math.sin(0.12) }
+    stepWorld(w, { ...I, fire: true }, 'go', CAR)
+    for (let i = 0; i < 60; i++) stepWorld(w, I, 'go', CAR)
+    return foe.shield
+  })
+  assert.deepEqual(left, [3, 2])
+})
+
 test('driving over a crate gives an extra weapon', () => {
   const w = newWorld(), me = w.cars[0], c = w.crates[0]
   Object.assign(me.s, { x: c.x, y: c.y })

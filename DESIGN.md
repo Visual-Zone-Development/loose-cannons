@@ -2,7 +2,7 @@
 
 > One track, up to three rivals, five weapons. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.2.0*
+*Status: a test, not the game · Version: 0.3.0*
 
 There is no scoring and no race on purpose. Rivals exist so shields and weapons can be judged, and can be turned off to judge the car alone.
 
@@ -16,6 +16,7 @@ attacks. Driving skill comes first, items second. References: GeneRally and Circ
 | Steering style | Point and go / Point to steer / Classic | **Point and go**: it felt good on the Deck. The others stay in the menu for now |
 | Handling | Grippy / Balanced / Slidey, or custom numbers | Open: this test is to choose it |
 | Weapons | Scatter, rocket, bouncer, mines | Open: which ones stay |
+| Aim help against cars | Off / Light / Full | Off to start with: shooting was too easy with it. Being tried |
 | How the blaster refills | Reloads when empty / slow recharge / drift to refill | Open: this test is to choose it |
 | Players | Solo, shared screen, split screen, online | Open; camera and track size follow from it |
 | Race length | About 1, 3 or over 5 minutes | Open |
@@ -27,7 +28,8 @@ attacks. Driving skill comes first, items second. References: GeneRally and Circ
 | Left stick | Steers and sets speed | Picks the direction / turns the car |
 | RT | Fire | Accelerate (analogue) |
 | LT | Drift | Brake (analogue) |
-| LB | Brake | Drift |
+| LB | Block (pulling the stick back hard brakes) | Drift |
+| Left stick click | – | Block |
 | RB | Fire the extra weapon | Fire |
 | Right stick click | – | Fire the extra weapon |
 | D-pad | Pick an extra weapon | same |
@@ -36,7 +38,7 @@ attacks. Driving skill comes first, items second. References: GeneRally and Circ
 | View / Start | Back to the start line / pause | same |
 
 Keyboard: WASD or arrows, Shift drifts, F or click fires, the mouse aims, Space accelerates (Point to
-steer), 1 2 3 pick the steering, H the next handling, E fires the extra weapon, Q picks one, R the start line, Esc pauses. Without a mouse the
+steer), 1 2 3 pick the steering, H the next handling, E fires the extra weapon, Q picks one, C or a right click blocks, R the start line, Esc pauses. Without a mouse the
 car fires straight ahead.
 
 **Inputs:** `gamepad` and `keyboard` each play everything alone. A mouse only aims and touch can't
@@ -62,12 +64,23 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
 - **Extra weapons**, from crates off the racing line or freely from the d-pad while this is a test:
   scatter (one shield, two up close), rocket (two shields, a shove, half as much to cars nearby),
   bouncer (ricochets off the barrier), mines (dropped behind, or tossed where you aim; two shields).
-- **Rivals** follow the road in drifting lanes, fire in short bursts with a wobble at whoever is nearest,
+- **Aiming:** shots at cars go exactly where you aim (Car setup → Aim help: Off, Light, Full; Full is what
+  0.2.0 had). Signs keep a little help. A shot has to touch the car itself, not a circle round it.
+- **Block:** a bumper swings out where you aim for 0.45 s, then recharges for 2 s. It stops anything but
+  mines and scatter fired from close up, and sends back what it meets in its first 0.18 s. No shooting
+  while it is out, and holding the button blocks only once.
+- **Signs** beside the track give whoever shoots them a perk: speed (a one-second boost), shield (one
+  back) or ammo (a full blaster). They return after six seconds. Speed signs stand on the outside of
+  bends and slide, so the best perk is the hardest shot. Crates stay the thing you drive to.
+- **Rivals** swerve from or block shots they see coming, and shoot signs they need. They follow the road
+  in drifting lanes, fire in short bursts with a wobble at whoever is nearest,
   and ease off when far ahead so there is always someone to fight.
 
 ## Look and sound
 - Shields are a ring in three pieces around every car, white while nothing can hit it. The two weapons
-  and their shots sit in the bottom right corner (chosen from three mock-ups, 2026-12-22).
+  and their shots sit in the bottom right corner, under the block's recharge (chosen from three mock-ups, 2026-12-22).
+- Perk signs have a shape, a colour and a symbol each; a block is a striped bumper on an arm (chosen from
+  three mock-ups each, 2026-12-22).
 - Bright toy circuit: grass `#86c95c`, asphalt `#5a5e68`, kerbs `#d9301f` and white, car `#ef4330`,
   sparks blue, orange, purple by drift stage. Drawn in canvas 2D, no image files.
 - Menus: the kit's console template, accent `#ffcf33`. Cover title: Russo One.
@@ -76,5 +89,6 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   Settings, so the handling is judged without them. No music.
 
 ## Changelog
+- 0.3.0: No aim help against cars, a timed block, signs that give perks, and rivals who swerve, block and go for the signs.
 - 0.2.0: Rivals, shields, the blaster's reload, and four extra weapons.
 - 0.1.0: The test track, playable on a controller through PushPlay.
