@@ -2,7 +2,7 @@
 
 > Four tracks, up to three rivals, five weapons. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.5.0*
+*Status: a test, not the game · Version: 0.5.1*
 
 There is no scoring and no race on purpose. Rivals exist so shields and weapons can be judged, and can be turned off to judge the car alone.
 
@@ -85,7 +85,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   and ease off when far ahead so there is always someone to fight.
 
 ## Look and sound
-- Shields are a ring in three pieces around every car, white while nothing can hit it. The two weapons
+- Shields are a small ring in three pieces close around every car, white while nothing can hit it. The two weapons
   and their shots sit in the bottom right corner, under the block's recharge (chosen from three mock-ups, 2026-12-22).
 - Perk signs have a shape, a colour and a symbol each; a block is a striped bumper on an arm (chosen from
   three mock-ups each, 2026-12-22).
@@ -110,6 +110,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   Settings, so the handling is judged without them. No music.
 
 ## Changelog
+- 0.5.1: Smaller shield rings.
 - 0.5.0: The race is drawn in 3D from a tilted camera, each track has its own setting, and a map shows the whole track.
 - 0.4.0: Three longer tracks, picked on the title.
 - 0.3.0: No aim help against cars, a timed block, signs that give perks, and rivals who swerve, block and go for the signs.

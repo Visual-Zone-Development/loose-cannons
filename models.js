@@ -132,16 +132,18 @@ export function createCar(n) {
   return { group, top, gun, front }
 }
 
+/** Just outside the car's corners: close enough that cars side by side keep their rings apart. */
+const RING = 34
 /** The shield rings for 0 to 3 shields left, and the white one while nothing can hit the car. */
 export function shieldRings(count) {
-  const arc = (r, i, n, c, y) => [new THREE.TorusGeometry(46, r, 4, 14, TAU / n - (n > 1 ? 0.28 : 0)).rotateX(Math.PI / 2).rotateY(Math.PI / 2 - (i * TAU) / n - 0.14).scale(1, 0.5, 1).translate(0, y, 0), c]
+  const arc = (r, i, n, c, y) => [new THREE.TorusGeometry(RING, r, 4, 14, TAU / n - (n > 1 ? 0.28 : 0)).rotateX(Math.PI / 2).rotateY(Math.PI / 2 - (i * TAU) / n - 0.14).scale(1, 0.5, 1).translate(0, y, 0), c]
   const rings = Array.from({ length: count + 1 }, (_, left) => {
     const parts = []
-    for (let i = 0; i < count; i++) parts.push(...(i < left ? [arc(4.6, i, count, '#0b3a5c', 3), arc(2.8, i, count, '#7fe3ff', 6)] : [arc(2.6, i, count, '#4a4068', 3)]))
+    for (let i = 0; i < count; i++) parts.push(...(i < left ? [arc(3, i, count, '#0b3a5c', 2), arc(1.9, i, count, '#7fe3ff', 4)] : [arc(1.6, i, count, '#4a4068', 3)]))
     return toGeometry(solid(parts, true))
   })
-  const all = (c) => toGeometry(solid([arc(4.4, 0, 1, '#4a4068', 3), arc(3, 0, 1, c, 6)], true))
-  return { rings, safe: all('#ffffff'), hit: rings.map((_, left) => toGeometry(solid(Array.from({ length: count }, (_, i) => arc(i < left ? 4.4 : 2.6, i, count, i < left ? '#ffffff' : '#4a4068', 5)), true))) }
+  const all = (c) => toGeometry(solid([arc(2.9, 0, 1, '#4a4068', 2), arc(1.9, 0, 1, c, 4)], true))
+  return { rings, safe: all('#ffffff'), hit: rings.map((_, left) => toGeometry(solid(Array.from({ length: count }, (_, i) => arc(i < left ? 3 : 1.6, i, count, i < left ? '#ffffff' : '#4a4068', 5)), true))) }
 }
 export const ringMaterial = glow
 
