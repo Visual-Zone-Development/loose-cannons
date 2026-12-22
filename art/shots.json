@@ -6,7 +6,7 @@
         "press": "a"
       },
       {
-        "wait": 300
+        "wait": 200
       },
       {
         "stick": "left",
@@ -24,13 +24,45 @@
         "stick": "left",
         "x": 0.2,
         "y": -0.98,
-        "ms": 650
+        "ms": 500
+      },
+      {
+        "press": "right"
+      },
+      {
+        "press": "right"
       },
       {
         "stick": "left",
-        "x": -0.7,
-        "y": -0.7,
-        "ms": 350
+        "x": -0.5,
+        "y": -0.85,
+        "ms": 250
+      },
+      {
+        "press": "rb"
+      },
+      {
+        "snap": true
+      }
+    ]
+  },
+  {
+    "name": "the-chase",
+    "steps": [
+      {
+        "press": "a"
+      },
+      {
+        "wait": 100
+      },
+      {
+        "stick": "left",
+        "x": 1,
+        "y": 0,
+        "ms": 2300
+      },
+      {
+        "press": "rt"
       },
       {
         "snap": true
@@ -65,10 +97,13 @@
         "press": "a"
       },
       {
-        "press": "down"
+        "press": "up"
       },
       {
-        "press": "down"
+        "press": "up"
+      },
+      {
+        "press": "up"
       },
       {
         "snap": true

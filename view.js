@@ -2,9 +2,19 @@
 // the camera. The drawing is the design page's, unchanged; it only learned to draw into any
 // rectangle, so the game, the title screen and the cover art all show the same track.
 import { TAU, clamp, wrap, lerp, TUNING, W, H, S, at, dirAt, START, near, LIMIT, rnd, targets } from './sim.js'
+import { FIGHT } from './combat.js'
 
 const GRASS = '#86c95c'
 const SPARK = ['#fff', '#4db8ff', '#ffb01f', '#e05cff']
+/** Each car's paint: sides, top, cabin roof, tail lights. The player is the red one. */
+export const PAINT = [
+  ['#a81f13', '#ef4330', '#ff6652', '#8a130b'],
+  ['#1c4f96', '#2f7de1', '#69a8f2', '#123765'],
+  ['#a87a08', '#f2b51d', '#ffd766', '#6e4f04'],
+  ['#5a2a86', '#8b45c9', '#b581e6', '#3c1a5c']
+]
+const SHIELD = '#7fe3ff'
+const SHIELD_EDGE = '#0b3a5c'
 
 const outline = () => {
   const p = new Path2D()
@@ -102,6 +112,20 @@ function groundAt(scale) {
   return ground
 }
 
+/** A rocket pointing right, centred on 0,0: in flight and in the corner of the screen. */
+export function drawRocket(g) {
+  g.fillStyle = '#e8eaee'
+  g.beginPath()
+  g.roundRect(-18, -6.5, 32, 13, 6)
+  g.fill()
+  g.fillStyle = '#ff5a47'
+  g.beginPath()
+  g.moveTo(8, -6.5)
+  g.quadraticCurveTo(24, 0, 8, 6.5)
+  g.fill()
+  g.fillRect(-20, -11, 8, 22)
+}
+
 /**
  * One camera on the track, with its own tyre marks and particles.
  * vector: paint the ground as shapes every time (for big still pictures); skidScale: sharpness of the marks.
@@ -110,7 +134,8 @@ export function createView({ vector = false, skidScale = 0.7 } = {}) {
   const cam = { x: 0, y: 0, z: 1 }
   let parts = []
   let trauma = 0
-  let lastSk = null
+  /** Where each car's tyre marks last ended, by car. */
+  let lastSk = []
   let vw = 1, vh = 1, base = 1, ox0 = 0, oy0 = 0
   const skid = layerCanvas(skidScale)
   let g = null
@@ -133,7 +158,9 @@ export function createView({ vector = false, skidScale = 0.7 } = {}) {
     f()
     g.restore()
   }
-  function drawCar(x, y, h, steer, aim) {
+  /** The car is a stack of slices, for height. Rivals use every other slice: nobody sees the difference, and four cars stay cheap. */
+  function drawCar(x, y, h, steer, aim, paint = PAINT[0]) {
+    const [body, top, roof, tail] = paint, slices = paint === PAINT[0] ? 1 : 2
     g.fillStyle = '#00000038'
     g.save()
     g.translate(x + 7, y + 9)
@@ -150,9 +177,9 @@ export function createView({ vector = false, skidScale = 0.7 } = {}) {
         g.restore()
       }
     })
-    for (let z = 4; z <= 11; z++)
+    for (let z = 3 + slices; z <= 11; z += slices)
       layer(x, y, h, z, () => {
-        g.fillStyle = z < 11 ? '#a81f13' : '#ef4330'
+        g.fillStyle = z < 11 ? body : top
         rr(-27, -14, 54, 28, 9)
       })
     layer(x, y, h, 11, () => {
@@ -161,13 +188,13 @@ export function createView({ vector = false, skidScale = 0.7 } = {}) {
       g.fillStyle = '#ffe9a8'
       rr(21, -12, 5, 7, 2)
       rr(21, 5, 5, 7, 2)
-      g.fillStyle = '#8a130b'
+      g.fillStyle = tail
       rr(-27, -11, 4, 6, 1)
       rr(-27, 5, 4, 6, 1)
     })
-    for (let z = 12; z <= 18; z++)
+    for (let z = 12; z <= 18; z += slices)
       layer(x, y, h, z, () => {
-        g.fillStyle = z < 18 ? '#22303d' : '#ff6652'
+        g.fillStyle = z < 18 ? '#22303d' : roof
         rr(-15, -11, z < 18 ? 27 : 22, 22, 6)
       })
     layer(x, y, h, 18, () => {
@@ -185,6 +212,135 @@ export function createView({ vector = false, skidScale = 0.7 } = {}) {
     })
   }
 
+  /** One car's tyre marks, dust, drift sparks and boost flame. */
+  function trail(s, { x, y, h }, id, dt, low) {
+    if (!(dt > 0)) return
+    const sp = Math.hypot(s.vx, s.vy), last = lastSk[id]
+    const rx = x - Math.cos(h) * 18, ry = y - Math.sin(h) * 18, pn = [-Math.sin(h) * 15, Math.cos(h) * 15], marks = !s.grass && sp > 90 && (s.drift || s.slip > 0.22)
+    if (marks && last) {
+      const q = skid.getContext('2d')
+      q.strokeStyle = '#15161a50'
+      q.lineWidth = 8
+      for (const o of [-1, 1]) {
+        q.beginPath()
+        q.moveTo(last[0] + last[2] * o, last[1] + last[3] * o)
+        q.lineTo(rx + pn[0] * o, ry + pn[1] * o)
+        q.stroke()
+      }
+    }
+    lastSk[id] = marks ? [rx, ry, ...pn] : null
+    if (low && Math.random() < 0.5) return
+    const o = Math.random() < 0.5 ? -1 : 1, a = rx + pn[0] * o, b = ry + pn[1] * o
+    if (s.grass && sp > 80) puff(a, b, -s.vx * 0.15, -s.vy * 0.15, 0.45, 7, '#a98b52')
+    else if (marks) puff(a, b, -s.vx * 0.1, -s.vy * 0.1, 0.5, 8, '#ffffff')
+    if (s.drift && s.charge > 0) {
+      const n = TUNING.stages.filter((q) => s.charge >= q).length
+      if (n) puff(a, b, -s.vx * 0.3 + (Math.random() - 0.5) * 160, -s.vy * 0.3 + (Math.random() - 0.5) * 160, 0.25, 4.5, SPARK[n])
+    }
+    if (s.boost > 0) puff(rx - Math.cos(h) * 12, ry - Math.sin(h) * 12, -s.vx * 0.3, -s.vy * 0.3, 0.3, 10, SPARK[s.boostN])
+  }
+
+  function drawCrate({ x, y, down }) {
+    if (down > 0) return
+    g.save()
+    g.translate(x, y)
+    g.fillStyle = '#00000033'
+    rr(-15, -11, 38, 38, 7)
+    g.rotate(0.12)
+    g.fillStyle = '#8b5a24'
+    rr(-19, -19, 38, 38, 7)
+    g.fillStyle = '#d79a4a'
+    rr(-16, -18, 32, 32, 5)
+    g.fillStyle = '#fff'
+    rr(-2.5, -13, 5, 16, 2.5)
+    rr(-2.5, 6, 5, 5, 2.5)
+    g.restore()
+  }
+  function drawMine(m) {
+    const f = Math.min(1, m.age / FIGHT.mine.flight), x = lerp(m.fx, m.x, f), y = lerp(m.fy, m.y, f), z = Math.sin(f * Math.PI) * 45
+    g.fillStyle = '#00000040'
+    g.beginPath()
+    g.arc(x + 4, y + 5, 15, 0, TAU)
+    g.fill()
+    g.fillStyle = '#1d1f24'
+    for (let i = 0; i < 8; i++) {
+      g.beginPath()
+      g.arc(x + Math.cos((i * TAU) / 8) * 14, y - z + Math.sin((i * TAU) / 8) * 14, 4, 0, TAU)
+      g.fill()
+    }
+    g.beginPath()
+    g.arc(x, y - z, 14, 0, TAU)
+    g.fill()
+    g.fillStyle = m.age < FIGHT.mine.arm || m.age % 0.6 < 0.35 ? '#ff4b3a' : '#7a1d15'
+    g.beginPath()
+    g.arc(x, y - z, 5.5, 0, TAU)
+    g.fill()
+  }
+  /** Three pieces of ring, one per shield; a white ring while nothing can hit the car. */
+  function drawShields(x, y, car) {
+    if (car.spin > 0) return
+    const R = 45
+    if (car.safe > 0) {
+      g.strokeStyle = car.safe % 0.3 < 0.2 ? '#ffffffd0' : '#ffffff50'
+      g.lineWidth = 6
+      g.beginPath()
+      g.arc(x, y, R, 0, TAU)
+      g.stroke()
+      return
+    }
+    g.lineCap = 'round'
+    for (let i = 0; i < FIGHT.shields; i++) {
+      const on = i < car.shield, a = -Math.PI / 2 + (i * TAU) / FIGHT.shields + 0.14, b = a + TAU / FIGHT.shields - 0.28
+      g.beginPath()
+      g.arc(x, y, R, a, b)
+      g.strokeStyle = on ? SHIELD_EDGE : '#0b3a5c55'
+      g.lineWidth = 10
+      g.stroke()
+      if (!on) continue
+      g.strokeStyle = car.grace > 0 ? '#fff' : SHIELD
+      g.lineWidth = 6
+      g.stroke()
+    }
+    g.lineCap = 'butt'
+  }
+  function drawShot(b) {
+    if (b.kind === 'rocket') {
+      g.save()
+      g.translate(b.x, b.y)
+      g.rotate(b.a)
+      g.fillStyle = '#ffb01f'
+      g.beginPath()
+      g.arc(-24, 0, 6 + Math.random() * 3, 0, TAU)
+      g.fill()
+      drawRocket(g)
+      g.restore()
+      return
+    }
+    if (b.kind === 'bouncer') {
+      g.fillStyle = '#1f5c12'
+      g.beginPath()
+      g.arc(b.x, b.y, 10, 0, TAU)
+      g.fill()
+      g.fillStyle = '#9dff5a'
+      g.beginPath()
+      g.arc(b.x, b.y, 7.5, 0, TAU)
+      g.fill()
+      return
+    }
+    const small = b.kind === 'scatter'
+    g.lineCap = 'round'
+    g.strokeStyle = b.by?.id ? PAINT[b.by.id][1] : small ? '#ff8a3a' : '#ffcf33'
+    g.lineWidth = small ? 7 : 9
+    g.beginPath()
+    g.moveTo(b.x - b.vx * 0.02, b.y - b.vy * 0.02)
+    g.lineTo(b.x, b.y)
+    g.stroke()
+    g.strokeStyle = '#fff'
+    g.lineWidth = small ? 3 : 4
+    g.stroke()
+    g.lineCap = 'butt'
+  }
+
   /** What one simulation event looks like. Sound, rumble, laps and words are the game's. */
   function event([e, a, b, c]) {
     if (e === 'wall') {
@@ -197,12 +353,26 @@ export function createView({ vector = false, skidScale = 0.7 } = {}) {
         puff(a, b, Math.cos(q) * 240, Math.sin(q) * 240, 0.4, 6, i % 2 ? '#ffcf33' : '#d9301f')
       }
     if (e === 'boost') trauma = Math.min(1, trauma + 0.12 * a)
+    if (e === 'ping') for (let i = 0; i < 4; i++) puff(a, b, (Math.random() - 0.5) * 200, (Math.random() - 0.5) * 200, 0.25, 3, '#9dff5a')
+    if (e === 'crate') for (let i = 0; i < 10; i++) puff(b, c, (Math.random() - 0.5) * 300, (Math.random() - 0.5) * 300, 0.4, 6, i % 2 ? '#d79a4a' : '#fff')
+    if (e === 'boom')
+      for (let i = 0; i < 18; i++) {
+        const q = (i / 18) * TAU, v = 120 + Math.random() * 220
+        puff(a, b, Math.cos(q) * v, Math.sin(q) * v, 0.55, 11, ['#ffb01f', '#ff5a2a', '#fff', '#5a5e68'][i % 4])
+      }
+    if (e === 'hurt' || e === 'out')
+      for (let i = 0; i < (e === 'out' ? 16 : 8); i++) {
+        const q = Math.random() * TAU
+        puff(a.s.x, a.s.y, a.s.vx * 0.5 + Math.cos(q) * 260, a.s.vy * 0.5 + Math.sin(q) * 260, 0.35, 5, e === 'out' ? '#fff' : SHIELD)
+      }
   }
 
   /** Clean track, camera on the car. */
+  const shake = (much) => (trauma = Math.min(1, trauma + much))
+
   function reset(s) {
     skid.getContext('2d').clearRect(0, 0, W, H)
-    lastSk = null
+    lastSk = []
     parts = []
     trauma = 0
     cam.x = s.x
@@ -212,16 +382,16 @@ export function createView({ vector = false, skidScale = 0.7 } = {}) {
   /**
    * Draw the car s into rect. dt 0 holds everything still (paused); al is how far between the last
    * two physics steps this frame falls. calm: no shake, less zoom. low: fewer extras for a slow device.
-   * hold: { x, y, z } fixes the camera, for still pictures.
+   * hold: { x, y, z } fixes the camera, for still pictures. world: the fight from combat.js that s is part of.
    */
-  function draw(ctx, rect, s, dt, al, { calm = false, low = false, hold = null } = {}) {
+  function draw(ctx, rect, s, dt, al, { calm = false, low = false, hold = null, world = null } = {}) {
     g = ctx
     vw = rect.w
     vh = rect.h
     ox0 = rect.x
     oy0 = rect.y
     base = Math.sqrt((vw * vh) / (1250 * 700))
-    const x = lerp(s.px, s.x, al), y = lerp(s.py, s.y, al), h = s.ph + wrap(s.h - s.ph) * al, sp = Math.hypot(s.vx, s.vy), C = TUNING.camera, K = 1 - Math.exp(-C.smooth * dt)
+    const x = lerp(s.px, s.x, al), y = lerp(s.py, s.y, al), sp = Math.hypot(s.vx, s.vy), C = TUNING.camera, K = 1 - Math.exp(-C.smooth * dt)
     const hw = vw / 2 / base, hh = vh / 2 / base
     const tx = clamp(x + s.vx * C.ahead, Math.min(hw, W / 2), Math.max(W - hw, W / 2)), ty = clamp(y + s.vy * C.ahead, Math.min(hh, H / 2), Math.max(H - hh, H / 2))
     cam.x += (tx - cam.x) * K
@@ -247,32 +417,23 @@ export function createView({ vector = false, skidScale = 0.7 } = {}) {
     g.translate(-cam.x - ox, -cam.y - oy)
     if (vector) paintGround(g)
     else g.drawImage(groundAt(low ? 1 : 1.4), 0, 0, W, H)
+    const cars = world ? world.cars : [{ s, id: 0 }]
+    const pose = (q) => ({ x: lerp(q.px, q.x, al), y: lerp(q.py, q.y, al), h: q.ph + wrap(q.h - q.ph) * al })
     /* tyre marks */
-    const rx = x - Math.cos(h) * 18, ry = y - Math.sin(h) * 18, pn = [-Math.sin(h) * 15, Math.cos(h) * 15], marks = !s.grass && sp > 90 && (s.drift || s.slip > 0.22)
-    if (dt > 0) {
-      if (marks && lastSk) {
-        const q = skid.getContext('2d')
-        q.strokeStyle = '#15161a50'
-        q.lineWidth = 8
-        for (const o of [-1, 1]) {
-          q.beginPath()
-          q.moveTo(lastSk[0] + lastSk[2] * o, lastSk[1] + lastSk[3] * o)
-          q.lineTo(rx + pn[0] * o, ry + pn[1] * o)
-          q.stroke()
-        }
-      }
-      lastSk = marks ? [rx, ry, ...pn] : null
-    }
+    for (const car of cars) trail(car.s, pose(car.s), car.id, dt, low)
     g.drawImage(skid, 0, 0, W, H)
-    if (dt > 0 && !(low && Math.random() < 0.5)) {
-      const o = Math.random() < 0.5 ? -1 : 1, a = rx + pn[0] * o, b = ry + pn[1] * o
-      if (s.grass && sp > 80) puff(a, b, -s.vx * 0.15, -s.vy * 0.15, 0.45, 7, '#a98b52')
-      else if (marks) puff(a, b, -s.vx * 0.1, -s.vy * 0.1, 0.5, 8, '#ffffff')
-      if (s.drift && s.charge > 0) {
-        const n = TUNING.stages.filter((q) => s.charge >= q).length
-        if (n) puff(a, b, -s.vx * 0.3 + (Math.random() - 0.5) * 160, -s.vy * 0.3 + (Math.random() - 0.5) * 160, 0.25, 4.5, SPARK[n])
+    if (world) {
+      world.crates.forEach(drawCrate)
+      world.mines.forEach(drawMine)
+      for (const b of world.blasts) {
+        const f = 1 - b.t / b.m
+        g.globalAlpha = 0.55 * (1 - f)
+        g.fillStyle = '#ffcf33'
+        g.beginPath()
+        g.arc(b.x, b.y, b.r * (0.4 + 0.6 * Math.sqrt(f)), 0, TAU)
+        g.fill()
+        g.globalAlpha = 1
       }
-      if (s.boost > 0) puff(rx - Math.cos(h) * 12, ry - Math.sin(h) * 12, -s.vx * 0.3, -s.vy * 0.3, 0.3, 10, SPARK[s.boostN])
     }
     for (const p of parts) {
       p.t -= dt
@@ -314,20 +475,13 @@ export function createView({ vector = false, skidScale = 0.7 } = {}) {
       g.stroke()
       g.setLineDash([])
     }
-    drawCar(x, y, h, clamp(s.yaw * 0.16, -0.5, 0.5), s.aim)
-    g.lineCap = 'round'
-    for (const b of s.shots) {
-      g.strokeStyle = '#ffcf33'
-      g.lineWidth = 9
-      g.beginPath()
-      g.moveTo(b.x - b.vx * 0.02, b.y - b.vy * 0.02)
-      g.lineTo(b.x, b.y)
-      g.stroke()
-      g.strokeStyle = '#fff'
-      g.lineWidth = 4
-      g.stroke()
+    for (const car of cars) {
+      const q = car.s, p = pose(q)
+      drawCar(p.x, p.y, p.h + (car.turn ?? 0), clamp(q.yaw * 0.16, -0.5, 0.5), q.aim + (car.turn ?? 0), PAINT[car.id])
+      if (world) drawShields(p.x, p.y, car)
+      if (world && dt > 0) for (const b of world.shots) if (b.kind === 'rocket' && b.by === car && Math.random() < 0.6) puff(b.x - Math.cos(b.a) * 26, b.y - Math.sin(b.a) * 26, 0, 0, 0.4, 7, '#ffffff')
     }
-    g.lineCap = 'butt'
+    ;(world ? world.shots : s.shots).forEach(drawShot)
     for (const t of trees) {
       const cols = t.k < 0.5 ? ['#3f8a3a', '#54a548', '#6fbd58'] : ['#2f7a45', '#439455', '#5cab66']
       if (Math.abs(t.x - cam.x) > (vw / base) * 0.7 + 80 || Math.abs(t.y - cam.y) > (vh / base) * 0.7 + 80) continue
@@ -350,6 +504,7 @@ export function createView({ vector = false, skidScale = 0.7 } = {}) {
     cam,
     draw,
     event,
+    shake,
     reset,
     /** Where a point on the track shows on the screen, in the units of the rect it was drawn into. */
     toScreen: (x, y) => [(x - cam.x) * cam.z * base + ox0 + vw / 2, (y - cam.y) * cam.z * base + oy0 + vh / 2]

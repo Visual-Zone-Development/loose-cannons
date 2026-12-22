@@ -1,6 +1,6 @@
-// Top-Down Racer: a handling test. One track, one car, three ways to steer and the numbers behind
-// the handling, all changeable from a controller. The physics is sim.js, the drawing view.js, the
-// controls controls.js; this file is the screens around them.
+// Top-Down Racer: a handling and weapons test. One track, up to three rivals, three ways to steer,
+// and the numbers behind the handling, all changeable from a controller. The driving is sim.js, the
+// fighting combat.js, the drawing view.js, the controls controls.js; this file is the screens.
 import { input } from './input.js'
 import { createMenu } from './menu.js'
 import { fitCanvas } from './fit.js'
@@ -8,10 +8,11 @@ import { createAudio } from './audio.js'
 import { createSave, createSettings } from './save.js'
 import { createSettingsScreen } from './settings.js'
 import { createTheme, createUI } from './ui.js'
-import { TUNING, PRESETS, DT, clamp, newSim, step, pilot, targets } from './sim.js'
-import { createView } from './view.js'
+import { TAU, TUNING, PRESETS, DT, clamp, targets } from './sim.js'
+import { EXTRAS, FIGHT, RELOADS, cycleExtra, newWorld, setRivals, stepWorld } from './combat.js'
+import { createView, drawRocket } from './view.js'
 import { createCarSounds } from './sound.js'
-import { STYLES, controlLine, readPad, readKeys, rumble } from './controls.js'
+import { STYLES, controlLine, controlNames, readPad, readKeys, rumble } from './controls.js'
 
 /** The id in pushplay.json: saves are kept under it, so it never changes. */
 const ID = 'top-down-racer'
@@ -24,7 +25,7 @@ const settings = createSettings(ID, { rumble: true, engine: false })
 const audio = createAudio({ settings })
 const sounds = createCarSounds(audio)
 // custom: the player's own tuning, kept beside the three presets once they change a number.
-const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {} })
+const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, reload: 'reload' })
 
 /** The five numbers a player can change: label, lowest, highest, step. */
 const RANGES = { grip: ['Grip', 1, 14, 0.5], driftGrip: ['Grip in a drift', 0.5, 5, 0.1], turn: ['Turning', 2, 6, 0.1], accel: ['Acceleration', 250, 1200, 10], top: ['Top speed', 300, 800, 10] }
@@ -32,16 +33,20 @@ const isTuning = (t) => Boolean(t) && Object.keys(RANGES).every((k) => Number.is
 if (!STYLES[save.data.style]) save.data.style = 'go'
 if (!isTuning(save.data.custom)) save.data.custom = null
 if (!PRESETS[save.data.preset] && !(save.data.preset === 'Custom' && save.data.custom)) save.data.preset = 'Balanced'
+if (![0, 1, 2, 3].includes(save.data.rivals)) save.data.rivals = 3
+if (!RELOADS[save.data.reload]) save.data.reload = 'reload'
 
 const theme = createTheme({ accent: '#ffcf33', onAccent: '#241c00', info: '#4db8ff' })
-const ui = createUI({ fit, input, settings, theme, template: 'console', name: 'Top-Down Racer', tagline: 'A handling test: one car, one track. Find the steering that feels right.' })
+const ui = createUI({ fit, input, settings, theme, template: 'console', name: 'Top-Down Racer', tagline: 'Drive, drift and shoot. A test of what feels right.' })
 
 const state = {
   screen: 'title', // title | playing | paused | settings
   from: 'title', // where Settings returns to
   setup: false // the Car setup panel, over the pause screen
 }
-let sim = newSim()
+/** The title shows the computer driving every car; Drive starts a fresh world with the player in the red one. */
+let world = newWorld({ rivals: 3 })
+let sim = world.cars[0].s
 let acc = 0
 let flash = ''
 let flashT = 0
@@ -51,7 +56,8 @@ const view = createView()
 const demo = createView()
 demo.reset(sim)
 
-const bestKey = () => `${save.data.style}/${save.data.preset}`
+/** Laps alone and laps in traffic are kept apart. */
+const bestKey = () => `${save.data.style}/${save.data.preset}${save.data.rivals ? '/rivals' : ''}`
 const secs = (t) => (t ? t.toFixed(2) : '–')
 const say = (text, time = 1.6) => {
   flash = text
@@ -67,7 +73,8 @@ function showSetup() {
     else if (it.id === 'preset') {
       it.value = save.data.preset
       it.options = presetNames().map((value) => ({ value, label: value }))
-    } else it.value = TUNING.car[it.id]
+    } else if (it.id === 'rivals' || it.id === 'reload') it.value = save.data[it.id]
+    else it.value = TUNING.car[it.id]
   }
 }
 function setStyle(k) {
@@ -89,7 +96,20 @@ function setNumber(k, v) {
   save.data.custom = { ...TUNING.car }
   mixedLap = true
   // Every custom tuning shares one name, so an old one's best times no longer count.
-  for (const s in STYLES) delete save.data.best[`${s}/Custom`]
+  for (const s in STYLES) for (const kind of ['', '/rivals']) delete save.data.best[`${s}/Custom${kind}`]
+  save.save()
+  showSetup()
+}
+function setRivalCount(n) {
+  if (n !== save.data.rivals) mixedLap = true
+  save.data.rivals = n
+  setRivals(world, n)
+  save.save()
+  showSetup()
+}
+function setReload(k) {
+  save.data.reload = k
+  world.reload = k
   save.save()
   showSetup()
 }
@@ -146,6 +166,8 @@ const setupMenu = createMenu(
     styleItem({ secondary: true }),
     presetItem({ secondary: true }),
     ...Object.entries(RANGES).map(([id, [label, min, max, stepBy]]) => ({ id, label, type: 'range', value: TUNING.car[id], min, max, step: stepBy, secondary: true, onChange: (v) => setNumber(id, v) })),
+    { id: 'reload', label: 'Blaster', type: 'choice', value: save.data.reload, options: Object.entries(RELOADS).map(([value, label]) => ({ value, label })), secondary: true, onChange: setReload },
+    { id: 'rivals', label: 'Rivals', type: 'choice', value: save.data.rivals, options: [0, 1, 2, 3].map((value) => ({ value, label: value ? String(value) : 'None' })), secondary: true, onChange: setRivalCount },
     { id: 'back', label: 'Back', secondary: true }
   ],
   { style: 'console' }
@@ -160,7 +182,7 @@ const settingsScreen = createSettingsScreen({
   style: 'console',
   name: 'Top-Down Racer',
   extra: [
-    { id: 'rumble', label: 'Rumble', type: 'toggle', value: true, section: 'Controller', description: 'A light buzz when you hit a wall or get a boost.' },
+    { id: 'rumble', label: 'Rumble', type: 'toggle', value: true, section: 'Controller', description: 'A light buzz for walls, boosts and hits.' },
     { id: 'engine', label: 'Engine and tyre sounds', type: 'toggle', value: false, section: 'Sound', description: 'Off at first, so you judge the handling by feel alone.' }
   ]
 })
@@ -170,8 +192,8 @@ const pauseButton = () => ({ x: fit.w - fit.safe.right - 88, y: fit.safe.top + 2
 const inside = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h
 
 function restart() {
-  sim = newSim()
-  for (const t of targets) t.down = 0
+  world = newWorld({ rivals: save.data.rivals, reload: save.data.reload, seed: 1 + Math.floor(Math.random() * 1e9) })
+  sim = world.cars[0].s
   view.reset(sim)
   acc = 0
   mixedLap = false
@@ -188,7 +210,9 @@ function pause() {
   save.save()
 }
 function toTitle() {
-  restart()
+  world = newWorld({ rivals: 3 })
+  sim = world.cars[0].s
+  acc = 0
   demo.reset(sim)
   titleMenu.select('play')
   state.screen = 'title'
@@ -210,6 +234,7 @@ addEventListener('keydown', (e) => {
     say(`${STYLES[save.data.style]}: ${controlLine(save.data.style)}`, 4)
   }
   if (e.code === 'KeyH') cyclePreset()
+  if (e.code === 'KeyQ') cycleExtra(world.cars[0])
   if (e.code === 'KeyR') restart()
 })
 
@@ -218,7 +243,7 @@ function advance(dt, I, style, car) {
   acc += dt
   let n = 0
   while (acc >= DT && n++ < 14) {
-    step(sim, I ?? pilot(sim), style, car)
+    stepWorld(world, I, style, car)
     acc -= DT
   }
   if (n > 14) acc = 0
@@ -243,31 +268,73 @@ function play(dt) {
   const pads = input.pads.filter((p) => p.connected)
   if (pads.some((p) => p.pressed('y'))) cycleStyle()
   if (pads.some((p) => p.pressed('x'))) cyclePreset()
+  if (pads.some((p) => p.pressed('right') || p.pressed('down'))) cycleExtra(world.cars[0], 1)
+  if (pads.some((p) => p.pressed('left') || p.pressed('up'))) cycleExtra(world.cars[0], -1)
   // On letting go, so holding View with Start for the launcher's menu doesn't end the lap.
   if (pads.some((p) => p.released('select'))) restart()
   flashT -= dt
   const style = save.data.style
   const I = input.mode === 'gamepad' ? readPad(style) : readKeys(style, view.toScreen(sim.x, sim.y), onButton)
   advance(dt, I, style, TUNING.car)
-  for (const e of sim.ev) {
+  for (const e of world.ev) playerEvent(e)
+  world.ev.length = 0
+}
+
+const buzz = (...how) => settings.data.rumble && input.mode === 'gamepad' && rumble(...how)
+/** How far off something happened: 0 beside you, 1 or more out of earshot. */
+const away = (x, y) => Math.hypot(x - sim.x, y - sim.y) / 1100
+
+/** Show, sound and buzz one thing that happened, by whether it happened to the player. */
+function playerEvent(e) {
+  const me = world.cars[0], [kind, a, b, c] = e
+  if (kind === 'wall' || kind === 'boost' || kind === 'lap') {
+    if (e.at(-1) !== me) return
     view.event(e)
     sounds.event(e)
-    if (e[0] === 'boost') say(['', 'Boost', 'Big boost', 'Full boost'][e[1]])
-    if (e[0] === 'lap') finishLap(e[1])
-    if (settings.data.rumble && input.mode === 'gamepad') {
-      if (e[0] === 'wall') rumble(clamp(e[1] / 700, 0.15, 0.6), 0.2, 110)
-      if (e[0] === 'boost') rumble(0.1, 0.2 + e[1] * 0.12, 120 + e[1] * 40)
+    if (kind === 'boost') {
+      say(['', 'Boost', 'Big boost', 'Full boost'][a])
+      buzz(0.1, 0.2 + a * 0.12, 120 + a * 40)
     }
+    if (kind === 'lap') finishLap(a)
+    if (kind === 'wall') buzz(clamp(a / 700, 0.15, 0.6), 0.2, 110)
+    return
   }
-  sim.ev.length = 0
+  // The rest shows wherever it happens; its sound fades with distance.
+  view.event(e)
+  const who = typeof a === 'object' ? a : null
+  if (['loaded', 'shield', 'dry', 'crate'].includes(kind) && who !== me) return
+  const [x, y] = who ? [who.s.x, who.s.y] : kind === 'bump' ? [b, c] : [a, b]
+  const far = who === me ? 0 : away(x, y)
+  sounds.event(kind === 'shot' ? [kind, a, b] : e, far)
+  if (kind === 'boom' && far < 0.3) {
+    view.shake(0.5 * (1 - far / 0.3))
+    buzz(0.4, 0.3, 140)
+  }
+  if (kind === 'bump' && e.slice(4).includes(me)) {
+    view.shake(Math.min(0.3, a / 1500))
+    buzz(0.25, 0.2, 80)
+  }
+  if (kind === 'dry' && world.reload === 'drift') say('Empty. Drift for a boost to refill', 2)
+  if (kind === 'crate') say(EXTRAS[me.extra.kind])
+  if (who !== me) return
+  if (kind === 'hurt') {
+    view.shake(0.35)
+    buzz(0.35, 0.4, 130)
+    if (me.shield === 0) say('Shields down', 1.4)
+  }
+  if (kind === 'out') {
+    view.shake(0.8)
+    buzz(0.7, 0.6, 320)
+    say('Spun out')
+  }
 }
 
 function update(dt) {
   switch (state.screen) {
     case 'title': {
       advance(dt, null, 'go', PRESETS.Balanced)
-      for (const e of sim.ev) demo.event(e)
-      sim.ev.length = 0
+      for (const e of world.ev) if (e[0] !== 'wall' && e[0] !== 'boost') demo.event(e)
+      world.ev.length = 0
       const choice = titleMenu.update(input, dt)
       if (choice === 'play') drive()
       if (choice === 'settings') openSettings('title')
@@ -300,7 +367,7 @@ function update(dt) {
 }
 
 // --- Drawing ---
-const drawOpts = () => ({ calm: settings.data.reducedShake, low: settings.data.quality === 'low' })
+const drawOpts = () => ({ calm: settings.data.reducedShake, low: settings.data.quality === 'low', world })
 
 /** A dark plate with words on it, as wide as `widest` would be. Returns its right edge. */
 function plate(text, x, y, { align = 'left', widest = text, size = 24 } = {}) {
@@ -325,11 +392,126 @@ function drawHud() {
   let x = s.left + 32
   x = plate(`Lap ${sim.lap.toFixed(2)}`, x, y, { widest: 'Lap 00.00' }) + 10
   x = plate(`Best ${secs(save.data.best[bestKey()])}`, x, y, { widest: 'Best 00.00' }) + 10
-  plate(`Targets ${sim.hits}`, x, y)
+  plate(`Hits ${world.cars[0].hits}`, x, y)
   const row = y + ui.px(24) + 28
   plate(`${STYLES[save.data.style]} · ${save.data.preset}`, s.left + 32, row)
+  drawWeapons()
   if (flashT > 0) plate(flash, fit.w / 2, row + ui.px(24) + 34, { align: 'center' })
   ui.pauseButton(ctx, pauseButton())
+}
+
+const icons = {
+  blaster(g) {
+    g.fillStyle = '#fff'
+    g.beginPath()
+    g.roundRect(-12, -8, 16, 16, 8)
+    g.fill()
+    g.fillRect(0, -3.5, 19, 7)
+    g.fillStyle = '#ffcf33'
+    g.beginPath()
+    g.arc(-4, 0, 4, 0, TAU)
+    g.fill()
+  },
+  rocket: drawRocket,
+  scatter(g) {
+    g.strokeStyle = '#ff8a3a'
+    g.lineWidth = 5
+    g.lineCap = 'round'
+    for (const a of [-0.45, 0, 0.45]) {
+      g.beginPath()
+      g.moveTo(-14 + Math.cos(a) * 8, Math.sin(a) * 8)
+      g.lineTo(-14 + Math.cos(a) * 28, Math.sin(a) * 28)
+      g.stroke()
+    }
+  },
+  bouncer(g) {
+    g.strokeStyle = '#9dff5a'
+    g.lineWidth = 3
+    g.beginPath()
+    g.moveTo(-17, -9)
+    g.lineTo(-4, 10)
+    g.lineTo(6, -4)
+    g.stroke()
+    g.fillStyle = '#9dff5a'
+    g.beginPath()
+    g.arc(9, -7, 7.5, 0, TAU)
+    g.fill()
+  },
+  mine(g) {
+    g.fillStyle = '#c9cfdb'
+    for (let i = 0; i < 8; i++) {
+      g.beginPath()
+      g.arc(Math.cos((i * TAU) / 8) * 13, Math.sin((i * TAU) / 8) * 13, 3.5, 0, TAU)
+      g.fill()
+    }
+    g.beginPath()
+    g.arc(0, 0, 12, 0, TAU)
+    g.fill()
+    g.fillStyle = '#ff4b3a'
+    g.beginPath()
+    g.arc(0, 0, 5, 0, TAU)
+    g.fill()
+  }
+}
+
+/** Bottom right: the blaster and its shots, and under it the extra weapon. Each says the button that fires it. */
+function drawWeapons() {
+  const me = world.cars[0], k = ui.px(24) / 24, names = controlNames(save.data.style)
+  const tags = [input.mode === 'gamepad' ? names.fire : 'Click', names.extra]
+  ctx.font = ui.font('body', 700, 18)
+  const tagW = Math.max(...tags.map((t) => ctx.measureText(t).width)) + 18
+  const clip = FIGHT.blaster.clip, h = 50 * k, w = tagW + 206 * k, x = fit.w - fit.safe.right - 32 - w
+  const row = (i, draw) => {
+    const y = fit.h - fit.safe.bottom - 32 - h - (1 - i) * (h + 10), mid = y + h / 2
+    ctx.fillStyle = '#1d1f24'
+    ctx.beginPath()
+    ctx.roundRect(x, y, w, h, 12)
+    ctx.fill()
+    ctx.fillStyle = '#eef0f5'
+    ctx.beginPath()
+    ctx.roundRect(x + 12 * k, mid - 14 * k, tagW, 28 * k, 8)
+    ctx.fill()
+    ctx.fillStyle = '#1d1f24'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.font = ui.font('body', 700, 18)
+    ctx.fillText(tags[i], x + 12 * k + tagW / 2, mid + 1)
+    draw(x + 12 * k + tagW, mid)
+  }
+  const icon = (name, ix, mid, tilt = -0.6) => {
+    ctx.save()
+    const size = name === 'rocket' ? 0.8 : 0.95
+    ctx.translate(ix + 29 * k, mid)
+    ctx.scale(k * size, k * size)
+    ctx.rotate(tilt)
+    icons[name](ctx)
+    ctx.restore()
+  }
+  row(0, (left, mid) => {
+    icon('blaster', left, mid)
+    // While it reloads the shots fill back up, dimmed until they can be fired.
+    const loading = me.reload > 0, filled = loading ? Math.floor((1 - me.reload / FIGHT.blaster.reload) * clip + 0.01) : me.ammo
+    for (let i = 0; i < clip; i++) {
+      ctx.fillStyle = i < filled ? (loading ? '#a58a33' : '#ffcf33') : '#5a5f6a'
+      ctx.beginPath()
+      ctx.roundRect(left + (56 + i * 21) * k, mid - 11 * k, 14 * k, 22 * k, 3)
+      ctx.fill()
+    }
+  })
+  row(1, (left, mid) => {
+    ctx.fillStyle = '#fff'
+    ctx.textAlign = 'left'
+    if (me.extra) {
+      icon(me.extra.kind, left, mid, me.extra.kind === 'rocket' ? -0.6 : 0)
+      ctx.fillStyle = '#fff'
+      ctx.font = ui.font('body', 600, 24)
+      ctx.fillText(`${EXTRAS[me.extra.kind]} ${me.extra.n}`, left + 56 * k, mid + 1)
+    } else {
+      ctx.fillStyle = '#c9cfdb'
+      ctx.font = ui.font('body', 500, 22)
+      ctx.fillText(`${input.mode === 'gamepad' ? input.dpadLabel() : 'Q'} or crate`, left + 16 * k, mid + 1)
+    }
+  })
 }
 
 /** Every value, big enough to read out: the one place to look when telling someone your setup. */
@@ -342,11 +524,14 @@ function drawSetup() {
   const x = fit.safe.left + 48
   let y = fit.safe.top + 32
   ctx.textAlign = 'left'
-  ctx.textBaseline = 'top'
-  ctx.font = ui.font('display', 700, 40)
-  ctx.fillStyle = theme.text
-  ctx.fillText('Car setup', x, y)
-  y += ui.px(40) + 24
+  // The largest text needs the heading's room for the rows.
+  if (settings.data.textScale < 1.5) {
+    ctx.textBaseline = 'top'
+    ctx.font = ui.font('display', 700, 40)
+    ctx.fillStyle = theme.text
+    ctx.fillText('Car setup', x, y)
+    y += ui.px(40) + 24
+  }
   setupMenu.place({ x: 0, y, width: w, padX: x })
   setupMenu.draw(ctx, { ui })
 }
@@ -377,7 +562,7 @@ function draw(dt) {
         stats: text > 1.25 ? [] : [
           { label: 'Last lap', value: secs(sim.last) },
           { label: 'Best', value: secs(save.data.best[bestKey()]), accent: true },
-          { label: 'Targets', value: sim.hits }
+          { label: 'Hits', value: world.cars[0].hits }
         ]
       })
     }
@@ -399,7 +584,7 @@ function drawDebug() {
 }
 
 // The check presses Start and expects state.screen 'paused', and finds the menus here.
-window.__game = { state, TUNING, save, settings, titleMenu, pauseMenu, setupMenu, get pauseButton() { return pauseButton() }, get sim() { return sim }, targets }
+window.__game = { state, TUNING, save, settings, titleMenu, pauseMenu, setupMenu, get pauseButton() { return pauseButton() }, get sim() { return sim }, get world() { return world }, targets }
 
 let last = performance.now()
 function frame(now) {

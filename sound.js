@@ -52,10 +52,29 @@ export function createCarSounds(audio) {
       const sliding = !s.grass && speed > 90 ? Math.min(1, Math.max(0, s.slip - 0.15) * 1.8) : 0
       loop.tyres.gain.setTargetAtTime(sliding * 0.1, t, 0.04)
     },
-    event([e, a]) {
+    /** far: 0 for your own car, up to 1 for something at the edge of hearing. */
+    event([e, a, b], far = 0) {
+      const near = 1 - far
+      if (near <= 0) return
+      if (e === 'hurt') audio.tone({ freq: 1200, dur: 0.16, type: 'triangle', gain: 0.18 * near, slide: -700 })
+      if (e === 'out') {
+        audio.noise({ dur: 0.35, gain: 0.22 * near })
+        audio.tone({ freq: 420, dur: 0.5, type: 'triangle', gain: 0.2 * near, slide: -330 })
+      }
+      if (e === 'boom') audio.noise({ dur: 0.45, gain: 0.26 * near })
+      if (e === 'ping') audio.tone({ freq: 1500, dur: 0.05, type: 'triangle', gain: 0.07 * near })
+      if (e === 'bump') audio.noise({ dur: 0.08, gain: Math.min(0.18, a / 2200) * near })
+      if (e === 'loaded') audio.tone({ freq: 740, dur: 0.06, type: 'triangle', gain: 0.1 })
+      if (e === 'shield') audio.tone({ freq: 520, dur: 0.18, type: 'sine', gain: 0.12, slide: 400 })
+      if (e === 'dry') audio.tone({ freq: 160, dur: 0.04, type: 'square', gain: 0.05 })
+      if (e === 'crate') audio.tone({ freq: 500, dur: 0.14, type: 'triangle', gain: 0.16, slide: 500 })
       if (e === 'wall') audio.noise({ dur: 0.12, gain: Math.min(0.25, a / 1600) })
-      if (e === 'shot') audio.tone({ freq: 620, dur: 0.07, type: 'triangle', gain: 0.1, slide: -260 })
-      if (e === 'hit') audio.tone({ freq: 880, dur: 0.12, type: 'triangle', gain: 0.16, slide: 260 })
+      if (e === 'shot') {
+        if (b === 'rocket') audio.noise({ dur: 0.3, gain: 0.14 * near })
+        else if (b === 'scatter') audio.noise({ dur: 0.14, gain: 0.22 * near })
+        else audio.tone({ freq: b === 'bouncer' ? 420 : b === 'mine' ? 240 : 620, dur: 0.07, type: 'triangle', gain: 0.1 * near, slide: b === 'bouncer' ? 260 : -160 })
+      }
+      if (e === 'hit') audio.tone({ freq: 880, dur: 0.12, type: 'triangle', gain: 0.16 * near, slide: 260 })
       if (e === 'boost') audio.tone({ freq: 200 + a * 60, dur: 0.22 + a * 0.06, type: 'triangle', gain: 0.18, slide: 380 })
       if (e === 'lap') {
         audio.tone({ freq: 660, dur: 0.1, type: 'triangle', gain: 0.16 })
