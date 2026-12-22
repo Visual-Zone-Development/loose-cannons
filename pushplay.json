@@ -2,9 +2,10 @@
   "$schema": "https://raw.githubusercontent.com/Visual-Zone-Development/pushplay-kit/v1/schema/manifest.schema.json",
   "id": "top-down-racer",
   "name": "Top-Down Racer",
-  "description": "Throw a little red racer round four toy circuits, slide it through the bends for a boost and shoot it out with up to three rivals. Knock their shots back, and shoot the signs for speed, shields and ammo. This is a test build: try it all and tune the car until it feels right.",
-  "version": "0.5.1",
+  "description": "Throw a little red racer round four toy circuits, slide it through the bends for a boost and take on up to three rivals. Duel with charged shots everyone sees coming, set off traps beside the track, or lob bombs where they are about to be. This is a test build: try it all and tune the car until it feels right.",
+  "version": "0.6.0",
   "whatsNew": {
+    "0.6.0": "Three new ways to fight, to compare in Car setup: Duel, one charged shot that everyone sees coming; Traps, shoot tyre stacks, oil barrels and a gate to a shortcut; and Lob, a bomb thrown at a spot. Shove cars beside you, and drift for a boost to earn each shot",
     "0.5.1": "Smaller shield rings, so a pack of cars is easier to read",
     "0.5.0": "A whole new look: the race is now in 3D, with a sunny circuit, a dirt forest, a seaside and a dusk track, crowds and grandstands, and a map of the track in the corner",
     "0.4.0": "Three longer tracks: Lakeside, Forest run and Grand tour, from about 40 seconds to nearly a minute and a half a lap. Pick one on the title screen",
@@ -19,9 +20,9 @@
     "cover": "art/cover.html",
     "hero": "art/hero.html",
     "screenshots": [
-      "art/screenshots/first-bend.png",
-      "art/screenshots/the-chase.png",
-      "art/screenshots/car-setup.png"
+      "art/screenshots/duel.png",
+      "art/screenshots/traps.png",
+      "art/screenshots/lob.png"
     ]
   },
   "howToPlay": [
@@ -41,22 +42,22 @@
       "keyboard": "Mouse"
     },
     {
-      "action": "Fire the blaster",
+      "action": "Power shot (hold), trap shot or lob",
       "gamepad": "R2",
       "keyboard": "Click or F"
     },
     {
-      "action": "Fire the extra weapon",
+      "action": "Shove, or the extra weapon with Guns",
       "gamepad": "R1",
       "keyboard": "E"
     },
     {
-      "action": "Pick an extra weapon",
+      "action": "Pick an extra weapon (Guns)",
       "gamepad": "DPAD",
       "keyboard": "Q"
     },
     {
-      "action": "Block (late sends the shot back)",
+      "action": "Block",
       "gamepad": "L1",
       "keyboard": "C or right-click"
     },

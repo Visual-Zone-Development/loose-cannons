@@ -2,8 +2,10 @@
 // itself is scene.js and the models models.js. Nothing here changes the game; it only looks at it.
 import { TUNING, clamp, lerp, targets, trackId, wrap } from './sim.js'
 import { FIGHT } from './combat.js'
+import { CUT_HALF, course } from './course.js'
 import { PITCH, buildScene } from './scene.js'
-import { PAINT, THREE, ballGeometry, boltGeometry, box, createBumper, createCar, createCrate, createMine, createRocket, createSign, ringMaterial, shieldRings, solid, toGeometry } from './models.js'
+import { TOOLS } from './tools.js'
+import { PAINT, THREE, ballGeometry, boltGeometry, box, createBomb, createBumper, createCar, createCrate, createGate, createMine, createOil, createRocket, createSign, createTrap, createTyre, ringMaterial, shieldRings, solid, toGeometry } from './models.js'
 
 const TAU = Math.PI * 2
 const SPARK = ['#ffffff', '#4db8ff', '#ffb01f', '#e05cff']
@@ -38,6 +40,52 @@ export function noGraphicsChip() {
   const name = gl ? String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : ''
   gl?.getExtension('WEBGL_lose_context')?.loseContext()
   return /swiftshader|llvmpipe|softpipe|basic render/i.test(name)
+}
+
+/** Traps are pink, and nothing else is. */
+const PINK = '#ff4fa0'
+/** The symbol over a trap: a tyre, a drop of oil, or a gate, on a pink card pointing down at it. */
+function trapCard(kind) {
+  const c = document.createElement('canvas')
+  c.width = c.height = 128
+  const g = c.getContext('2d')
+  g.fillStyle = '#fff'
+  g.beginPath()
+  g.moveTo(64, 126)
+  g.lineTo(44, 98)
+  g.lineTo(84, 98)
+  g.fill()
+  g.beginPath()
+  g.roundRect(8, 4, 112, 98, 26)
+  g.fill()
+  g.fillStyle = PINK
+  g.beginPath()
+  g.roundRect(16, 12, 96, 82, 19)
+  g.fill()
+  g.strokeStyle = g.fillStyle = '#fff'
+  g.lineCap = 'round'
+  g.beginPath()
+  if (kind === 'tyres') {
+    g.lineWidth = 15
+    g.arc(64, 53, 22, 0, TAU)
+    g.stroke()
+  } else if (kind === 'oil') {
+    g.moveTo(64, 20)
+    g.bezierCurveTo(74, 40, 88, 48, 86, 66)
+    g.bezierCurveTo(83, 90, 45, 90, 42, 66)
+    g.bezierCurveTo(40, 48, 54, 40, 64, 20)
+    g.fill()
+  } else {
+    g.lineWidth = 11
+    g.moveTo(34, 76)
+    g.lineTo(34, 32)
+    g.moveTo(34, 54)
+    g.lineTo(92, 28)
+    g.stroke()
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  return new THREE.SpriteMaterial({ map: t, toneMapped: false, depthTest: false, transparent: true })
 }
 
 /** One camera on the track, drawing into canvas. quality: 'low', 'medium', 'high' or 'bare'. */
@@ -75,6 +123,61 @@ export function createView(canvas, { quality = 'high' } = {}) {
     g.userData = { board, post }
     return g
   })]))
+  const flat = (color, opacity) => new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false, toneMapped: false })
+  const ringOf = (r0, r1) => new THREE.RingGeometry(r0, r1, 48).rotateX(-Math.PI / 2)
+  // A charge line for each car: where the shot will go, filling up until it does. The same yellow for
+  // everyone, so it always means danger; the ball of light on the car says whose it is.
+  const lineBar = (wide, high) => box(1, high, wide, 0.5, 0, 0), glowBall = ballGeometry(1)
+  const charges = PAINT.map(() => {
+    const g = new THREE.Group(), bright = '#ffcf33'
+    const all = new THREE.Mesh(lineBar(6, 1), flat(bright, 0.45)), full = new THREE.Mesh(lineBar(13, 1.5), flat(bright, 0.95)), core = new THREE.Mesh(lineBar(4.5, 2.5), flat('#ffffff', 1)), ball = new THREE.Mesh(glowBall, flat('#fff3c0', 0.95)), halo = new THREE.Mesh(glowBall, flat(bright, 0.45))
+    for (const m of [all, full, core, ball, halo]) {
+      m.position.x = 34
+      m.renderOrder = 4
+      g.add(m)
+    }
+    ball.position.y = halo.position.y = 8
+    g.visible = false
+    moving.add(g)
+    return { g, all, full, core, ball, halo }
+  })
+  const powers = pool(moving, () => {
+    const g = new THREE.Group()
+    g.add(new THREE.Mesh(ballGeometry(11), plain('#fff3c0')), new THREE.Mesh(ballGeometry(17), flat('#ffc21f', 0.5)))
+    return g
+  })
+  // Traps, what they leave, and bombs with the circle where each will land.
+  const cards = Object.fromEntries(['tyres', 'oil', 'gate'].map((k) => [k, trapCard(k)]))
+  const symbols = pool(moving, () => {
+    const m = new THREE.Sprite(cards.oil)
+    m.scale.set(62, 62, 1)
+    m.renderOrder = 6
+    return m
+  })
+  const stacks = pool(moving, createTrap.tyres), barrels = pool(moving, createTrap.oil), oils = pool(moving, createOil), bombs = pool(moving, createBomb)
+  let tyreCount = 0
+  const tyres = pool(moving, () => createTyre(tyreCount++))
+  const B = TOOLS.lob.blast, rim = ringOf(B - 6, B), edge = ringOf(B + 2, B + 5), disc = new THREE.CircleGeometry(B, 48).rotateX(-Math.PI / 2)
+  const landings = pool(moving, () => {
+    const g = new THREE.Group(), fill = new THREE.Mesh(disc, flat('#e8402f', 0.5))
+    g.add(new THREE.Mesh(disc, flat('#e8402f', 0.2)), fill, new THREE.Mesh(rim, flat('#e8402f', 1)), new THREE.Mesh(edge, flat('#ffffff', 1)))
+    fill.position.y = 0.4
+    for (const m of g.children) m.renderOrder = 3
+    g.userData.fill = fill
+    return g
+  })
+  const aimRing = new THREE.Mesh(ringOf(B - 4, B), flat('#ffffff', 0.85))
+  aimRing.renderOrder = 3
+  aimRing.visible = false
+  moving.add(aimRing)
+  const gates = [0, 1].map(() => {
+    const g = new THREE.Group(), { bar, post } = createGate(CUT_HALF * 2), far = post.clone()
+    far.position.x = CUT_HALF * 2 + 4
+    g.add(bar, post, far)
+    moving.add(g)
+    return { g, bar }
+  })
+  let ajar = 0
   const blastBall = ballGeometry(1)
   const blasts = pool(moving, () => new THREE.Mesh(blastBall, new THREE.MeshBasicMaterial({ color: '#ffcf55', transparent: true, depthWrite: false })))
   const puffs = new THREE.InstancedMesh(ballGeometry(1), new THREE.MeshLambertMaterial({ emissive: '#ffffff', emissiveIntensity: 0.25, transparent: true, opacity: 0.88 }), MOST_PUFFS)
@@ -116,6 +219,12 @@ export function createView(canvas, { quality = 'high' } = {}) {
     if (e === 'ping') burst(4, a, b, 140, 0.25, 4, ['#9dff5a', '#ffffff'])
     if (e === 'crate') burst(10, b, c, 200, 0.45, 7, ['#d79a4a', '#fff4e6'])
     if (e === 'boom') burst(24, a, b, 260, 0.65, 15, ['#ffb01f', '#ff5a2a', '#fff1d0', '#5a5068'])
+    if (e === 'trap') burst(16, a, b, 220, 0.5, 8, d === 'oil' ? ['#1b1430', '#6d5bb0', PINK] : [PINK, '#ffffff', '#e23a28'], 26)
+    if (e === 'ready') burst(7, a.s.x, a.s.y, 90, 0.35, 4, ['#ffcf33', '#ffffff'], 34)
+    if (e === 'shove') for (let i = 0; i < 9; i++) {
+      const q = c + (Math.random() - 0.5) * 1.3
+      puff(a.s.x + Math.cos(q) * 30, a.s.y + Math.sin(q) * 30, Math.cos(q) * 260, Math.sin(q) * 260, 0.28, b ? 8 : 6, b ? '#ffffff' : '#e8dfe6', 12, 20)
+    }
     if (e === 'block') burst(d ? 16 : 9, b, c, d ? 300 : 200, 0.28, 5, ['#ffcf33', '#ffffff'], 18)
     if (e === 'hurt' || e === 'out') burst(e === 'out' ? 16 : 9, a.s.x, a.s.y, 240, 0.4, 6, e === 'out' ? ['#ffffff', '#cfd4e6'] : [SHIELD, '#ffffff'])
   }
@@ -129,6 +238,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
       place.scene.add(moving)
       tier = null
     }
+    ajar = 0
     markCount = 0
     markGeometry.setDrawRange(0, 0)
     lastMark = []
@@ -189,8 +299,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
   }
 
   function drawWorld(world, dt) {
-    const shots = { blaster: [], scatter: [], rocket: [], bouncer: [] }
-    for (const b of world.shots) shots[b.kind].push(b)
+    const shots = { blaster: [], scatter: [], rocket: [], bouncer: [], power: [] }
+    for (const b of world.shots) (shots[b.kind] ?? shots.blaster).push(b)
     const fly = (m, b) => {
       m.position.set(b.x, SHOT_Y, b.y)
       m.rotation.y = -Math.atan2(b.vy, b.vx)
@@ -216,6 +326,12 @@ export function createView(canvas, { quality = 'high' } = {}) {
       m.position.set(full[i].x, 2 + Math.sin(world.t * 2.4 + i) * 2 + 2, full[i].y)
       m.rotation.y = 0.35 + Math.sin(world.t * 1.2 + i) * 0.15
     })
+    powers(shots.power.length, (m, i) => {
+      const b = shots.power[i]
+      fly(m, b)
+      if (dt > 0 && Math.random() < dt * 90) puff(b.x, b.y, 0, 0, 0.35, 9, Math.random() < 0.5 ? '#ffc21f' : '#fff3c0', SHOT_Y, 0)
+    })
+    drawTools(world, dt)
     for (const perk in signs) {
       const mine = targets.filter((q) => q.perk === perk)
       signs[perk](mine.length, (g, i) => {
@@ -234,6 +350,72 @@ export function createView(canvas, { quality = 'high' } = {}) {
       m.position.set(b.x, 10, b.y)
       m.scale.setScalar(b.r * (0.35 + 0.65 * Math.sqrt(f)))
       m.material.opacity = 0.7 * (1 - f)
+    })
+  }
+
+  function drawTools(world, dt) {
+    world.cars.forEach((car) => {
+      const c = charges[car.id], on = car.charge > 0
+      c.g.visible = on
+      if (!on) return
+      const s = car.s, long = TOOLS.duel.speed * TOOLS.duel.life - 34, locked = car.lock !== null, blink = locked && (car.charge * 14) % 1 < 0.5
+      c.g.position.set(cars[car.id].group.position.x, SHOT_Y, cars[car.id].group.position.z)
+      c.g.rotation.y = -(car.lock ?? s.aim)
+      c.all.scale.x = long
+      c.full.scale.x = c.core.scale.x = Math.max(1, long * Math.min(1, car.charge))
+      // White and fat for the last quarter second: now.
+      c.full.scale.z = locked ? 1.5 : 1
+      c.core.scale.z = blink ? 3.6 : locked ? 1.6 : 1
+      c.ball.scale.setScalar(4 + car.charge * 7)
+      c.halo.scale.setScalar(6 + car.charge * 12)
+    })
+    for (const c of charges.slice(world.cars.length)) c.g.visible = false
+
+    const set = world.mode === 'traps' ? world.traps.filter((q) => !(q.down > 0)) : [], of = (k) => set.filter((q) => q.kind === k)
+    for (const [show, list] of [[stacks, of('tyres')], [barrels, of('oil')]]) show(list.length, (m, i) => {
+      m.position.set(list[i].x, 0, list[i].y)
+      m.scale.setScalar(1.05)
+    })
+    symbols(set.length, (m, i) => {
+      const q = set[i]
+      m.material = cards[q.kind]
+      m.position.set(q.x, (q.kind === 'tyres' ? 104 : 92) + Math.sin(world.t * 3 + i) * 3, q.y)
+    })
+    const lying = (k) => world.hazards.filter((z) => z.kind === k && z.age >= 0), T = TOOLS.traps, loose = lying('tyre'), pools = lying('oil')
+    tyres(loose.length, (m, i) => {
+      const z = loose[i], f = Math.min(1, z.age / 0.45), out = Math.min(1, (z.life - z.age) * 3)
+      m.position.set(lerp(z.fx, z.x, f), 9 + Math.sin(f * Math.PI) * 60, lerp(z.fy, z.y, f))
+      m.rotation.set(f * TAU, i, 0)
+      m.scale.setScalar(1.15 * out)
+    })
+    oils(pools.length, (m, i) => {
+      const z = pools[i], f = Math.min(1, z.age / 0.45, (z.life - z.age) * 2)
+      m.position.set(z.x, 3.9, z.y)
+      m.rotation.y = -z.h
+      m.scale.set(T.oil[0] * f, 1, T.oil[1] * f)
+    })
+    bombs(world.bombs.length, (m, i) => {
+      const b = world.bombs[i], f = b.age / TOOLS.lob.flight
+      m.position.set(lerp(b.fx, b.x, f), 14 + Math.sin(f * Math.PI) * 150, lerp(b.fy, b.y, f))
+      m.rotation.set(f * 5, 0, f * 3)
+    })
+    landings(world.bombs.length, (g, i) => {
+      const b = world.bombs[i]
+      g.position.set(b.x, 4.6, b.y)
+      g.userData.fill.scale.setScalar(Math.max(0.05, b.age / TOOLS.lob.flight))
+    })
+    const spot = world.cars[0].spot
+    aimRing.visible = Boolean(spot)
+    if (spot) aimRing.position.set(spot.x, 4.6, spot.y)
+
+    ajar += ((world.gate > 0 ? 1 : 0) - ajar) * Math.min(1, dt * 9)
+    const { cut } = course()
+    gates.forEach(({ g, bar }, i) => {
+      // Hung on the lane's left post, swinging into the lane.
+      const q = cut.gates[i]
+      g.position.set(q.x + cut.uy * CUT_HALF, 0, q.y - cut.ux * CUT_HALF)
+      g.rotation.y = -(cut.turn + Math.PI / 2)
+      bar.rotation.y = ajar * 1.75 * (i ? -1 : 1)
     })
   }
 
@@ -298,7 +480,9 @@ export function createView(canvas, { quality = 'high' } = {}) {
       drawCar(car.id, car, cx, cy, ch, world)
       if (dt > 0) trail(car.s, cx, cy, ch, i, dt)
     })
-    aimLine.visible = Boolean(s.aiming) && !(world && world.cars[0].spin > 0)
+    // The charge line or the landing ring says it better, when there is one.
+    const me = world?.cars[0]
+    aimLine.visible = Boolean(s.aiming) && !(me && (me.spin > 0 || me.charge > 0 || me.spot))
     aimLine.position.set(x, 0, y)
     aimLine.rotation.y = -s.aim
     if (world) drawWorld(world, dt)

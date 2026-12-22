@@ -160,6 +160,26 @@ export const createCrate = () => mesh([[box(32, 32, 32, 0, 16, 0), '#f2b062'], .
 export const boltGeometry = () => new THREE.CapsuleGeometry(3.6, 26, 2, 7).rotateZ(Math.PI / 2)
 export const ballGeometry = (r) => new THREE.IcosahedronGeometry(r, 1)
 
+export const createBomb = () => mesh([[new THREE.IcosahedronGeometry(15, 1), DARK], [cyl(5, 6, 8, 8, 0, 16, 0), '#ffcf33'], [new THREE.IcosahedronGeometry(4, 0).translate(0, 23, 0), '#ff7a1f']])
+const RUBBER = ['#f4efe6', '#e23a28']
+export const createTyre = (i) => {
+  const m = mesh([[new THREE.TorusGeometry(12, 6.6, 6, 10).rotateX(Math.PI / 2), RUBBER[i % 2]]], { plain: false })
+  return m
+}
+/** The standing traps: a pair of tyre stacks, and a pair of oil barrels. */
+export const createTrap = {
+  tyres: () => mesh([-17, 17].flatMap((x, j) => Array.from({ length: 5 - j }, (_, i) => [new THREE.TorusGeometry(12, 6.6, 5, 9).rotateX(Math.PI / 2).translate(x, 7 + i * 11, j * 5), RUBBER[(i + j) % 2]])), { plain: false }),
+  oil: () => mesh([-17, 17].flatMap((x) => [[cyl(15, 15, 38, 10, x, 19, 0), '#35406b'], [cyl(15.8, 15.8, 4, 10, x, 10, 0), '#ffcf33'], [cyl(15.8, 15.8, 4, 10, x, 29, 0), '#ffcf33'], [cyl(12, 12, 2, 10, x, 38.6, 0), '#4a5a8c']]), { plain: false })
+}
+/** A gate's bar, hinged at 0,0 and `long` across, with the post it hangs from. */
+export function createGate(long) {
+  const bar = [], n = Math.round(long / 15)
+  for (let i = 0; i < n; i++) bar.push([box(long / n, 13, 5, ((i + 0.5) * long) / n, 32, 0), i % 2 ? '#fff4ee' : '#e23a28'], [box(long / n, 8, 5, ((i + 0.5) * long) / n, 14, 0), i % 2 ? '#e23a28' : '#fff4ee'])
+  return { bar: mesh(bar), post: mesh([[box(9, 46, 11, 0, 23, 0), DARK]]) }
+}
+/** Oil on the road, 1 across each way: a few overlapping pools and a rainbow streak. */
+export const createOil = () => mesh([[new THREE.CircleGeometry(0.9, 26).rotateX(-Math.PI / 2), '#1b1430'], [new THREE.CircleGeometry(0.45, 18).rotateX(-Math.PI / 2).translate(0.62, 0.05, 0.32), '#1b1430'], [new THREE.CircleGeometry(0.4, 18).rotateX(-Math.PI / 2).translate(-0.6, 0.05, -0.38), '#1b1430'], [new THREE.CircleGeometry(0.3, 18).rotateX(-Math.PI / 2).scale(1.3, 1, 0.5).translate(-0.2, 0.3, -0.25), '#6d5bb0']], { shadow: false, material: glow })
+
 const SIGN = { speed: ['#ff7a1f', '#a33d00', '#ffffff'], shield: ['#35b6ff', '#0d5f94', '#ffffff'], ammo: ['#ffcf33', '#9c7400', '#3a2b00'] }
 /** A perk's sign: board and post apart, the board facing the camera when leaned back by `lean`. */
 export function createSign(perk) {

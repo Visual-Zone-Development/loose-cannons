@@ -71,6 +71,16 @@ export function createCarSounds(audio) {
         audio.tone({ freq: sentBack ? 1100 : 520, dur: sentBack ? 0.2 : 0.1, type: 'triangle', gain: 0.2 * near, slide: sentBack ? 500 : -120 })
         audio.noise({ dur: 0.05, gain: 0.14 * near })
       }
+      if (e === 'ready') {
+        audio.tone({ freq: 587, dur: 0.07, type: 'triangle', gain: 0.13 * near })
+        audio.tone({ freq: 880, dur: 0.1, type: 'triangle', gain: 0.13 * near, delay: 0.06 })
+      }
+      // A rising whine while a shot charges, a tick as it locks: the ear gets the warning too.
+      if (e === 'charge') audio.tone({ freq: 220, dur: 0.75, type: 'sawtooth', gain: 0.055 * near, slide: 520 })
+      if (e === 'lock') audio.tone({ freq: 1320, dur: 0.2, type: 'square', gain: 0.07 * near })
+      if (e === 'shove') audio.noise({ dur: 0.12, gain: (b ? 0.24 : 0.1) * near })
+      if (e === 'trap') audio.noise({ dur: 0.3, gain: 0.2 * near })
+      if (e === 'slip') audio.tone({ freq: 700, dur: 0.45, type: 'sine', gain: 0.12 * near, slide: -420 })
       if (e === 'guard') audio.tone({ freq: 300, dur: 0.07, type: 'triangle', gain: 0.1 * near, slide: 200 })
       if (e === 'perk') {
         audio.tone({ freq: 660, dur: 0.09, type: 'triangle', gain: 0.16 * near })
@@ -80,6 +90,10 @@ export function createCarSounds(audio) {
       if (e === 'wall') audio.noise({ dur: 0.12, gain: Math.min(0.25, a / 1600) })
       if (e === 'shot') {
         if (b === 'rocket') audio.noise({ dur: 0.3, gain: 0.14 * near })
+        else if (b === 'power') {
+          audio.noise({ dur: 0.25, gain: 0.2 * near })
+          audio.tone({ freq: 300, dur: 0.3, type: 'triangle', gain: 0.2 * near, slide: -200 })
+        } else if (b === 'lob') audio.tone({ freq: 260, dur: 0.35, type: 'sine', gain: 0.18 * near, slide: 380 })
         else if (b === 'scatter') audio.noise({ dur: 0.14, gain: 0.22 * near })
         else audio.tone({ freq: b === 'bouncer' ? 420 : b === 'mine' ? 240 : 620, dur: 0.07, type: 'triangle', gain: 0.1 * near, slide: b === 'bouncer' ? 260 : -160 })
       }

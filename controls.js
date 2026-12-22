@@ -1,5 +1,6 @@
 // Turns a controller, or a keyboard with a mouse, into what the car understands: { mx, my, thr,
-// brake, drift, ax, ay, fire, extra, block }. The controller is read straight from the browser because the
+// brake, drift, ax, ay, far, fire, extra, block }. extra is
+// the second weapon among the guns and the shove everywhere else; far is how far off the mouse points. The controller is read straight from the browser because the
 // triggers are analogue here and input.js only says pressed or not. Menus, pausing and the X / Y /
 // View buttons stay with input.js, so Swap A/B and X/Y works.
 import { input } from './input.js'
@@ -14,6 +15,17 @@ export function controlNames(style) {
   return style === 'go'
     ? { stick: input.stickLabel(), drift: input.label('lt'), fire: input.label('rt'), extra: input.label('rb'), block: input.label('lb') }
     : { stick: input.stickLabel(), drift: input.label('lb'), fire: input.label('rb'), extra: input.label('rs'), block: input.label('ls'), brake: input.label('lt'), gas: input.label('rt') }
+}
+
+/** What the right stick is for in each kind of gunplay, for the start of a drive. */
+export function modeLine(style, mode) {
+  const n = controlNames(style), shove = `${n.extra} shoves, ${n.block} blocks.`
+  return {
+    duel: `Aim and hold ${n.fire} until the line fills. ${shove}`,
+    traps: `Shoot the pink symbols with ${n.fire}. ${shove}`,
+    lob: `Aim where it should land, ${n.fire} throws. ${shove}`,
+    guns: `Aim and fire with ${n.fire}. ${n.extra} fires the extra weapon, ${n.block} blocks.`
+  }[mode]
 }
 
 /** Every control in one short line, for the menus and the start of a drive. */
@@ -92,6 +104,7 @@ export function readKeys(style, aim, blocked) {
   I.block = Boolean(down('KeyC'))
   if (mouse) {
     ;[I.ax, I.ay] = aim
+    I.far = Math.hypot(...aim)
   }
   return I
 }

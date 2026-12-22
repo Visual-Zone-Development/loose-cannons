@@ -42,9 +42,11 @@ setTrack('short');
 /* Simulation: a pure fixed step of 1/120 s */
 const DT=1/120,noIn=()=>({mx:0,my:0,thr:0,brake:0,drift:false,ax:0,ay:0,fire:false});
 const newSim=()=>{const p=at(START),h=dirAt(START);return{t:0,x:p[0],y:p[1],h,px:p[0],py:p[1],ph:h,vx:0,vy:0,yaw:0,charge:0,drift:false,boost:0,boostN:0,aim:h,gap:0,shots:[],lap:0,lapOn:false,cp:0,laps:0,last:0,hits:0,grass:false,slip:0,ev:[]}};
+/* A way off the road: tells whether car s, d from the middle of it, may be there. None unless combat.js opens one. */
+let detour=null;const setDetour=f=>{detour=f};
 function step(s,I,style,C){const T=TUNING;s.t+=DT;s.px=s.x;s.py=s.y;s.ph=s.h;
  let c=Math.cos(s.h),n=Math.sin(s.h),vf=s.vx*c+s.vy*n,vs=-s.vx*n+s.vy*c;
- const[k,dist]=near(s.x,s.y);s.k=k;s.dist=dist;s.grass=dist>T.half+6;
+ const[k,dist]=near(s.x,s.y);s.k=k;s.dist=dist;s.grass=dist>T.half+6&&!detour?.(s,dist);
  const mag=Math.min(1,Math.hypot(I.mx,I.my)),sp=Math.abs(vf);
  let thr=I.thr,brake=I.brake,rate=0;
  const maxRate=C.turn*lerp(T.turnAtRest,1,sm(0,C.top*.3,sp))*lerp(1,T.turnAtTop,sm(C.top*.4,C.top,sp))*(s.drift?T.driftTurn:1);
@@ -73,7 +75,7 @@ function step(s,I,style,C){const T=TUNING;s.t+=DT;s.px=s.x;s.py=s.y;s.ph=s.h;
  s.vx=c*vf-n*vs;s.vy=n*vf+c*vs;s.x+=s.vx*DT;s.y+=s.vy*DT;
  /* barrier */
  const[k2,d2]=near(s.x,s.y),lim=LIMIT-T.radius;
- if(d2>lim){const nx=(s.x-S[k2][0])/d2,ny=(s.y-S[k2][1])/d2,vn=s.vx*nx+s.vy*ny;s.x=S[k2][0]+nx*lim;s.y=S[k2][1]+ny*lim;
+ if(d2>lim&&!detour?.(s,d2)){const nx=(s.x-S[k2][0])/d2,ny=(s.y-S[k2][1])/d2,vn=s.vx*nx+s.vy*ny;s.x=S[k2][0]+nx*lim;s.y=S[k2][1]+ny*lim;
   if(vn>0){let tx=s.vx-vn*nx,ty=s.vy-vn*ny;const hard=vn>70,q=hard?T.wallScrape:1;s.vx=tx*q-nx*vn*(hard?T.bounce:0);s.vy=ty*q-ny*vn*(hard?T.bounce:0);if(hard)s.ev.push(['wall',vn,s.x+nx*T.radius,s.y+ny*T.radius])}}
  /* aim and fire */
  const am=Math.hypot(I.ax,I.ay);s.aiming=am>.3;s.aim=s.aiming?Math.atan2(I.ay,I.ax):s.h;s.gap-=DT;
@@ -89,4 +91,4 @@ function step(s,I,style,C){const T=TUNING;s.t+=DT;s.px=s.x;s.py=s.y;s.ph=s.h;
 function pilot(s){const v=Math.hypot(s.vx,s.vy),k=s.k??START,a=at(k+13+Math.round(v*.013)),I=noIn(),d=Math.atan2(a[1]-s.y,a[0]-s.x),bend=Math.abs(wrap(dirAt(k+34)-dirAt(k+4))),m=clamp(1.06-bend*.36,.45,1);
  I.mx=Math.cos(d)*m;I.my=Math.sin(d)*m;let b=620,g=null;for(const q of targets){const r=Math.hypot(q.x-s.x,q.y-s.y);if(!(q.down>0)&&r<b){b=r;g=q}}if(g){I.ax=(g.x-s.x)/b;I.ay=(g.y-s.y)/b;I.fire=b<430}return I}
 
-export { TAU, clamp, wrap, lerp, TUNING, PRESETS, TRACKS, setTrack, trackId, ponds, W, H, N, S, at, dirAt, START, near, LIMIT, rnd, targets, DT, noIn, newSim, step, pilot }
+export { TAU, clamp, wrap, lerp, TUNING, PRESETS, TRACKS, setTrack, trackId, ponds, W, H, N, S, at, dirAt, START, near, LIMIT, rnd, targets, DT, noIn, newSim, setDetour, step, pilot }

@@ -2,6 +2,7 @@
 // it stands still, so it is baked into a few big pieces per square of land, and only the squares on
 // screen are drawn.
 import { H, LIMIT, N, TUNING, W, at, dirAt, ponds, targets, trackId, wrap } from './sim.js'
+import { CUT_HALF, course, inCut } from './course.js'
 import { SCENERY, THREE, box, painted, pick, reseed, rnd, solid } from './models.js'
 
 const TAU = Math.PI * 2
@@ -133,7 +134,7 @@ export function buildScene() {
   }
   const paint = new THREE.Color()
   /** A strip along the whole road from offset a to b (b further right), at heights ya and yb. */
-  const strip = (kind, a, b, ya, yb, { colour = () => '#ffffff', sway = 0 } = {}) => {
+  const strip = (kind, a, b, ya, yb, { colour = () => '#ffffff', sway = 0, skip = null } = {}) => {
     const upright = a === b
     const point = (k, o, y, outer) => {
       const w = sway && outer ? Math.sin(((k % N) * TAU * 30) / N) * sway + Math.sin(((k % N) * TAU * 97) / N) * sway * 0.5 : 0
@@ -141,6 +142,7 @@ export function buildScene() {
       return [x, y, z, (k * 10.6) / 160, o / 160]
     }
     for (let i = 0; i < N; i++) {
+      if (skip?.(i)) continue
       const q = [point(i, a, ya, true), point(i, b, yb, true), point(i + 1, a, ya, true), point(i + 1, b, yb, true)]
       const h = heap(q[0][0], q[0][2], kind), dir = dirAt(i), facing = upright ? [-Math.sin(dir), 0, Math.cos(dir)] : [0, 1, 0]
       paint.set(colour(i))
@@ -162,6 +164,7 @@ export function buildScene() {
   }
 
   // --- The road and its edges ---
+  const { cut, traps } = course()
   const R = TUNING.half, bend = (i, w = 18) => wrap(dirAt(i + w) - dirAt(i - w))
   strip('runoff', -R - 48, R + 48, 0.8, 0.8, { sway: 10 })
   strip('road', -R, R, 1.8, 1.8)
@@ -170,15 +173,38 @@ export function buildScene() {
     flat(R - 9, R - 3, 2.6, 2.6, { colour: () => C.edge })
     if (C.kerb) flat(R - 2, R + 13, 3.4, 3.4, { colour: (i) => C.kerb[Math.floor(i / 3) % 2] })
     const o = s * (LIMIT + 6), top = C.rail === '#f2ede4' ? 20 : 26
+    // The rail breaks where the shortcut's gates hang.
+    const skip = (i) => inCut(cut, ...side(i, o), -4)
     for (const [y0, y1] of top === 20 ? [[0, 20]] : [[9, 15], [19, top]]) {
-      strip('solid', o - 2.5, o - 2.5, y0, y1, { colour: () => C.rail })
-      strip('solid', o + 2.5, o + 2.5, y0, y1, { colour: () => C.rail })
-      strip('solid', o - 2.5, o + 2.5, y1, y1, { colour: () => C.rail })
+      strip('solid', o - 2.5, o - 2.5, y0, y1, { colour: () => C.rail, skip })
+      strip('solid', o + 2.5, o + 2.5, y0, y1, { colour: () => C.rail, skip })
+      strip('solid', o - 2.5, o + 2.5, y1, y1, { colour: () => C.rail, skip })
     }
     const post = SCENERY.post(new THREE.Color(C.rail).multiplyScalar(0.55))
     for (let i = 0; i < N; i += 6) {
       const [x, z] = side(i, o + s * 4)
+      if (skip(i)) continue
       put(post, x, 0, z, -dirAt(i), 1, (top + 3) / 29)
+    }
+  }
+  // The shortcut: a dirt lane between its own rails, from one gate to the other.
+  {
+    const lane = (t, off) => [cut.x + cut.ux * t - cut.uy * off, cut.y + cut.uy * t + cut.ux * off], [from, to] = cut.gates.map((g) => g.t)
+    for (let t = from - 60; t < to + 60; t += 40) {
+      const q = [[t, -CUT_HALF], [t, CUT_HALF], [t + 40, -CUT_HALF], [t + 40, CUT_HALF]], h = heap(...lane(t, 0), 'runoff')
+      for (const j of [0, 1, 2, 1, 3, 2]) {
+        const [x, z] = lane(...q[j])
+        h.position.push(x, 0.5, z)
+        h.uv.push(q[j][0] / 160, q[j][1] / 160)
+        h.normal.push(0, 1, 0)
+        h.color.push(1, 1, 1)
+      }
+    }
+    const rail = solid([[box(41, 6, 5, 0, 12, 0), C.rail], [box(41, 7, 5, 0, 22, 0), C.rail], [box(5, 27, 6, 0, 13, 0), new THREE.Color(C.rail).multiplyScalar(0.55)]])
+    const count = Math.floor((to - from - 16) / 40)
+    for (let i = 0; i < count; i++) for (const s of [-1, 1]) {
+      const [x, z] = lane(from + 28 + i * ((to - from - 56) / Math.max(1, count - 1)), s * (CUT_HALF + 6))
+      put(rail, x, 0, z, -cut.turn, 1)
     }
   }
   // Rubber laid down where cars turn in: darker road, drifting to the inside of each bend.
@@ -211,8 +237,10 @@ export function buildScene() {
   /** Room for something r wide and h tall, clear of the road, that hides neither the road nor a sign from the camera. */
   const room = (x, z, r, h = 0, clear = LIMIT + 18 + r * 0.7) => {
     if (C.sea && z + r > H - 70) return false
+    for (const q of traps) if (Math.abs(q.x - x) < r + 75 && z - q.y > -50 - r && z - q.y < h * HIDES + r + 60) return false
+    if (inCut(cut, x, z, r + 26)) return false
     const back = h * HIDES
-    for (let t = 0; t <= back + 30; t += 30) for (const o of [-r * 0.7, 0, r * 0.7]) if (away(x + o, z - Math.min(t, back)) < (t ? TUNING.half + 40 : clear)) return false
+    for (let t = 0; t <= back + 30; t += 30) for (const o of [-r * 0.7, 0, r * 0.7]) if (away(x + o, z - Math.min(t, back)) < (t ? TUNING.half + 40 : clear) || (t && inCut(cut, x + o, z - Math.min(t, back)))) return false
     for (const q of targets) if (Math.abs(q.x - x) < r + 85 && z - q.y > -45 - r && z - q.y < back + r + 30) return false
     for (const [a, b, c, d] of ponds) if (((x - a) / (c + r + 30)) ** 2 + ((z - b) / (d + r + 30)) ** 2 < 1) return false
     return !near(x, z, ([a, b, q]) => Math.hypot(a - x, b - z) < q + r)
@@ -273,6 +301,7 @@ export function buildScene() {
     const b = bend(k)
     if (Math.abs(b) < 0.62) continue
     const [x, z] = side(k, (b > 0 ? -1 : 1) * (LIMIT - 8))
+    if (inCut(cut, x, z, 14)) continue
     for (const y of [6, 17]) put(tyres[Math.floor(k / 12) % 2], x, y, z)
   }
   const bale = SCENERY.bale()

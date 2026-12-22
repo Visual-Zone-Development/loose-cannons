@@ -9,12 +9,13 @@ import { createSave, createSettings } from './save.js'
 import { createSettingsScreen } from './settings.js'
 import { createTheme, createUI, loadFonts } from './ui.js'
 import { TUNING, PRESETS, TRACKS, DT, H, S, W, clamp, setTrack, targets, trackId } from './sim.js'
-import { AIMS, EXTRAS, FIGHT, PERKS, RELOADS, cycleExtra, newWorld, setRivals, stepWorld } from './combat.js'
+import { AIMS, EXTRAS, FIGHT, MODES, PERKS, cycleExtra, newWorld, setRivals, stepWorld } from './combat.js'
+import { TOOLS, TOOL_NAMES } from './tools.js'
 import { createView, noGraphicsChip } from './view.js'
 import { WEAPON_ICONS, drawPerk } from './icons.js'
 import { PAINT } from './models.js'
 import { createCarSounds } from './sound.js'
-import { STYLES, controlLine, controlNames, readPad, readKeys, rumble } from './controls.js'
+import { STYLES, controlLine, controlNames, modeLine, readPad, readKeys, rumble } from './controls.js'
 
 /** The id in pushplay.json: saves are kept under it, so it never changes. */
 const ID = 'top-down-racer'
@@ -30,7 +31,7 @@ const settings = createSettings(ID, { rumble: true, engine: false })
 const audio = createAudio({ settings })
 const sounds = createCarSounds(audio)
 // custom: the player's own tuning, kept beside the three presets once they change a number.
-const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, reload: 'reload', aim: 'off', track: 'lakeside' })
+const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, mode: 'duel', aim: 'off', track: 'lakeside' })
 
 /** The five numbers a player can change: label, lowest, highest, step. */
 const RANGES = { grip: ['Grip', 1, 14, 0.5], driftGrip: ['Grip in a drift', 0.5, 5, 0.1], turn: ['Turning', 2, 6, 0.1], accel: ['Acceleration', 250, 1200, 10], top: ['Top speed', 300, 800, 10] }
@@ -39,7 +40,7 @@ if (!STYLES[save.data.style]) save.data.style = 'go'
 if (!isTuning(save.data.custom)) save.data.custom = null
 if (!PRESETS[save.data.preset] && !(save.data.preset === 'Custom' && save.data.custom)) save.data.preset = 'Balanced'
 if (![0, 1, 2, 3].includes(save.data.rivals)) save.data.rivals = 3
-if (!RELOADS[save.data.reload]) save.data.reload = 'reload'
+if (!MODES[save.data.mode]) save.data.mode = 'duel'
 if (!AIMS[save.data.aim]) save.data.aim = 'off'
 
 const theme = createTheme({ accent: '#ffcf33', onAccent: '#241c00', info: '#4db8ff' })
@@ -53,7 +54,7 @@ const state = {
 if (!TRACKS[save.data.track]) save.data.track = 'lakeside'
 setTrack(save.data.track)
 /** The title shows the computer driving every car; Drive starts a fresh world with the player in the red one. */
-let world = newWorld({ rivals: 3 })
+let world = newWorld({ mode: save.data.mode, rivals: 3 })
 let sim = world.cars[0].s
 let acc = 0
 let flash = ''
@@ -69,9 +70,9 @@ const quality = () => (bare ? 'bare' : settings.data.quality)
 const view = createView(stage, { quality: quality() })
 view.reset(sim)
 
-/** Each track has its own best laps, and laps alone and laps in traffic are kept apart. */
+/** Each track has its own best laps; laps alone, laps in traffic and laps with shortcuts to open are kept apart. */
 const onTrack = () => (save.data.track === 'short' ? '' : `${save.data.track}:`)
-const bestKey = () => `${onTrack()}${save.data.style}/${save.data.preset}${save.data.rivals ? '/rivals' : ''}`
+const bestKey = () => `${onTrack()}${save.data.style}/${save.data.preset}${save.data.rivals ? '/rivals' : ''}${save.data.mode === 'traps' ? '/traps' : ''}`
 const secs = (t) => (t ? t.toFixed(2) : '–')
 const say = (text, time = 1.6) => {
   flash = text
@@ -87,7 +88,7 @@ function showSetup() {
     else if (it.id === 'preset') {
       it.value = save.data.preset
       it.options = presetNames().map((value) => ({ value, label: value }))
-    } else if (['rivals', 'reload', 'aim'].includes(it.id)) it.value = save.data[it.id]
+    } else if (['rivals', 'mode', 'aim'].includes(it.id)) it.value = save.data[it.id]
     else it.value = TUNING.car[it.id]
   }
 }
@@ -110,7 +111,7 @@ function setNumber(k, v) {
   save.data.custom = { ...TUNING.car }
   mixedLap = true
   // Every custom tuning shares one name, so an old one's best times no longer count.
-  for (const s in STYLES) for (const kind of ['', '/rivals']) for (const id in TRACKS) delete save.data.best[`${id === 'short' ? '' : `${id}:`}${s}/Custom${kind}`]
+  for (const s in STYLES) for (const kind of ['', '/rivals', '/traps', '/rivals/traps']) for (const id in TRACKS) delete save.data.best[`${id === 'short' ? '' : `${id}:`}${s}/Custom${kind}`]
   save.save()
   showSetup()
 }
@@ -121,11 +122,13 @@ function setRivalCount(n) {
   save.save()
   showSetup()
 }
-function setReload(k) {
-  save.data.reload = k
-  world.reload = k
+/** Each kind of gunplay needs its own things on the track, so this starts the drive again. */
+function setMode(k) {
+  save.data.mode = k
   save.save()
   showSetup()
+  restart()
+  say(modeLine(save.data.style, k), 5)
 }
 /** Only from the title, where the new track shows at once with the computer driving it. */
 function pickTrack(id) {
@@ -200,7 +203,7 @@ const setupMenu = createMenu(
     styleItem({ secondary: true }),
     presetItem({ secondary: true }),
     ...Object.entries(RANGES).map(([id, [label, min, max, stepBy]]) => ({ id, label, type: 'range', value: TUNING.car[id], min, max, step: stepBy, secondary: true, onChange: (v) => setNumber(id, v) })),
-    { id: 'reload', label: 'Blaster', type: 'choice', value: save.data.reload, options: Object.entries(RELOADS).map(([value, label]) => ({ value, label })), secondary: true, onChange: setReload },
+    { id: 'mode', label: 'Right stick', type: 'choice', value: save.data.mode, options: Object.entries(MODES).map(([value, label]) => ({ value, label })), secondary: true, onChange: setMode },
     { id: 'aim', label: 'Aim help', type: 'choice', value: save.data.aim, options: Object.entries(AIMS).map(([value, { label }]) => ({ value, label })), secondary: true, onChange: setAim },
     { id: 'rivals', label: 'Rivals', type: 'choice', value: save.data.rivals, options: [0, 1, 2, 3].map((value) => ({ value, label: value ? String(value) : 'None' })), secondary: true, onChange: setRivalCount },
     { id: 'back', label: 'Back', secondary: true }
@@ -227,7 +230,7 @@ const pauseButton = () => ({ x: fit.w - fit.safe.right - 88, y: fit.safe.top + 2
 const inside = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h
 
 function restart() {
-  world = newWorld({ rivals: save.data.rivals, reload: save.data.reload, aim: save.data.aim, seed: 1 + Math.floor(Math.random() * 1e9) })
+  world = newWorld({ rivals: save.data.rivals, mode: save.data.mode, aim: save.data.aim, seed: 1 + Math.floor(Math.random() * 1e9) })
   sim = world.cars[0].s
   view.reset(sim)
   acc = 0
@@ -236,7 +239,7 @@ function restart() {
 function drive() {
   restart()
   state.screen = 'playing'
-  say(controlLine(save.data.style), 5)
+  say(modeLine(save.data.style, save.data.mode), 5)
 }
 function pause() {
   pauseMenu.select('resume')
@@ -245,7 +248,7 @@ function pause() {
   save.save()
 }
 function toTitle(focus = 'play') {
-  world = newWorld({ rivals: 3 })
+  world = newWorld({ mode: save.data.mode, rivals: 3 })
   sim = world.cars[0].s
   acc = 0
   view.reset(sim)
@@ -269,7 +272,7 @@ addEventListener('keydown', (e) => {
     say(`${STYLES[save.data.style]}: ${controlLine(save.data.style)}`, 4)
   }
   if (e.code === 'KeyH') cyclePreset()
-  if (e.code === 'KeyQ') cycleExtra(world.cars[0])
+  if (e.code === 'KeyQ' && world.mode === 'guns') cycleExtra(world.cars[0])
   if (e.code === 'KeyR') restart()
 })
 
@@ -307,8 +310,10 @@ function play(dt) {
   const pads = input.pads.filter((p) => p.connected)
   if (pads.some((p) => p.pressed('y'))) cycleStyle()
   if (pads.some((p) => p.pressed('x'))) cyclePreset()
-  if (pads.some((p) => p.pressed('right') || p.pressed('down'))) cycleExtra(world.cars[0], 1)
-  if (pads.some((p) => p.pressed('left') || p.pressed('up'))) cycleExtra(world.cars[0], -1)
+  if (world.mode === 'guns') {
+    if (pads.some((p) => p.pressed('right') || p.pressed('down'))) cycleExtra(world.cars[0], 1)
+    if (pads.some((p) => p.pressed('left') || p.pressed('up'))) cycleExtra(world.cars[0], -1)
+  }
   // On letting go, so holding View with Start for the launcher's menu doesn't end the lap.
   if (pads.some((p) => p.released('select'))) restart()
   flashT -= dt
@@ -346,7 +351,7 @@ function playerEvent(e) {
   // The rest shows wherever it happens; its sound fades with distance.
   view.event(e)
   const who = typeof a === 'object' ? a : null
-  if (['loaded', 'shield', 'dry', 'crate', 'guard'].includes(kind) && who !== me) return
+  if (['loaded', 'shield', 'dry', 'crate', 'guard', 'ready'].includes(kind) && who !== me) return
   const [x, y] = who ? [who.s.x, who.s.y] : kind === 'bump' ? [b, c] : [a, b]
   const far = who === me ? 0 : away(x, y)
   sounds.event(kind === 'shot' ? [kind, a, b] : e, far)
@@ -358,7 +363,18 @@ function playerEvent(e) {
     view.shake(Math.min(0.3, a / 1500))
     buzz(0.25, 0.2, 80)
   }
-  if (kind === 'dry' && world.reload === 'drift') say('Empty. Drift for a boost to refill', 2)
+  if (kind === 'dry' && world.mode !== 'guns') say(`Drift for a boost to earn a ${TOOL_NAMES[world.mode].toLowerCase()}`, 2)
+  if (kind === 'ready') say(`${TOOL_NAMES[world.mode]} ready`, 1.2)
+  if (kind === 'trap' && (c === me || e[4] === 'gate')) say({ tyres: 'Tyres on the track', oil: 'Oil on the track', gate: 'Shortcut open' }[e[4]])
+  if (kind === 'slip' && who === me) {
+    say('Oil', 1)
+    buzz(0.15, 0.5, 260)
+  }
+  if (kind === 'shove' && (b === me || (who === me && b))) {
+    view.shake(0.3)
+    buzz(0.4, 0.3, 120)
+  }
+  if (kind === 'shot' && who === me && b !== 'blaster' && world.mode !== 'guns') buzz(0.35, 0.25, 90)
   if (kind === 'perk' && who === me) say(PERKS[b])
   if (kind === 'block' && who === me) {
     say(e[4] ? 'Sent back' : 'Blocked', 1.1)
@@ -444,7 +460,7 @@ function drawHud() {
   x = plate(`Best ${secs(save.data.best[bestKey()])}`, x, y, { widest: 'Best 00.00' }) + 10
   plate(`Hits ${world.cars[0].hits}`, x, y)
   const row = y + ui.px(24) + 28
-  plate(`${TRACKS[save.data.track].name} · ${save.data.preset}`, s.left + 32, row)
+  plate(`${TRACKS[save.data.track].name} · ${MODES[save.data.mode]}`, s.left + 32, row)
   drawWeapons()
   if (flashT > 0) plate(flash, fit.w / 2, row + ui.px(24) + 34, { align: 'center' })
   drawMap(s)
@@ -531,6 +547,30 @@ function drawWeapons() {
     ctx.roundRect(left + 56 * k, mid - 8 * k, Math.max(8, 119 * ready) * k, 16 * k, 6)
     ctx.fill()
   })
+  if (world.mode !== 'guns') {
+    /** A name, and a ring that fills as it recharges; solid when there is a go in hand. */
+    const gauge = (i, name, full, colour, solid) =>
+      row(i, (left, mid) => {
+        ctx.fillStyle = full > 0 ? '#fff' : '#a9b0bf'
+        ctx.textAlign = 'left'
+        ctx.font = ui.font('body', 600, 22)
+        ctx.fillText(name, left + 14 * k, mid + 1)
+        const cx = x + w - 28 * k
+        ctx.lineWidth = 6 * k
+        ctx.strokeStyle = '#5a5f6a'
+        ctx.beginPath()
+        ctx.arc(cx, mid, 11 * k, 0, Math.PI * 2)
+        ctx.stroke()
+        ctx.strokeStyle = ctx.fillStyle = colour
+        ctx.beginPath()
+        ctx.arc(cx, mid, (solid ? 13 : 11) * k, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * full)
+        if (solid) ctx.fill()
+        else if (full > 0) ctx.stroke()
+      })
+    gauge(1, TOOL_NAMES[world.mode], me.charge > 0 ? me.charge : me.has ? 1 : 0, '#ffcf33', me.has && !(me.charge > 0))
+    gauge(2, 'Shove', 1 - me.shoveWait / TOOLS.shove.again, '#7fe3ff')
+    return
+  }
   row(1, (left, mid) => {
     icon('blaster', left, mid)
     // While it reloads the shots fill back up, dimmed until they can be fired.
@@ -609,7 +649,7 @@ function draw(dt) {
       ui.pause(ctx, {
         menu: pauseMenu,
         title: 'Paused',
-        label: `${TRACKS[save.data.track].name} · ${STYLES[save.data.style]} · ${save.data.preset}`,
+        label: `${TRACKS[save.data.track].name} · ${MODES[save.data.mode]} · ${save.data.preset}`,
         stats: text > 1.25 ? [] : [
           { label: 'Last lap', value: secs(sim.last) },
           { label: 'Best', value: secs(save.data.best[bestKey()]), accent: true },

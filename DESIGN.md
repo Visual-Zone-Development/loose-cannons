@@ -1,8 +1,8 @@
 # Top-Down Racer: handling and weapons test
 
-> Four tracks, up to three rivals, five weapons. Find the driving and the fighting that feel right before building the game around them.
+> Four tracks, up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.5.1*
+*Status: a test, not the game · Version: 0.6.0*
 
 There is no scoring and no race on purpose. Rivals exist so shields and weapons can be judged, and can be turned off to judge the car alone.
 
@@ -15,9 +15,10 @@ attacks. Driving skill comes first, items second. References: GeneRally and Circ
 |---|---|---|
 | Steering style | Point and go / Point to steer / Classic | **Point and go**: it felt good on the Deck. The others stay in the menu for now |
 | Handling | Grippy / Balanced / Slidey, or custom numbers | Open: this test is to choose it |
-| Weapons | Scatter, rocket, bouncer, mines | Open: which ones stay |
-| Aim help against cars | Off / Light / Full | Off to start with: shooting was too easy with it. Being tried |
-| How the blaster refills | Reloads when empty / slow recharge / drift to refill | Open: this test is to choose it |
+| What the right stick is for | Duel / Traps / Lob / Guns | Open: 0.6.0 is to choose it. Guns, as in 0.5.1, was a mess in a pack, hard to block and too easy to hit with |
+| Weapons | Scatter, rocket, bouncer, mines | Open: only in Guns for now |
+| Aim help against cars | Off / Light / Full (Duel and Guns) | Off to start with: shooting was too easy with it. Being tried |
+| How shots are earned | A drift boost or an ammo sign, one at a time | Being tried in the three new versions. Guns keeps its reload; the other two refills left Car setup in 0.6.0 |
 | Players | Solo, shared screen, split screen, online | Open; camera and track size follow from it |
 | Track length | About 15, 40, 57 and 82 seconds a lap | Longer was asked for after 0.3.0; which length suits is open |
 | Race length | About 1, 3 or over 5 minutes | Open |
@@ -27,19 +28,19 @@ attacks. Driving skill comes first, items second. References: GeneRally and Circ
 | Controller | Point and go | Point to steer, Classic |
 |---|---|---|
 | Left stick | Steers and sets speed | Picks the direction / turns the car |
-| RT | Fire | Accelerate (analogue) |
+| RT | Power shot (hold), trap shot, lob or blaster | Accelerate (analogue) |
 | LT | Drift | Brake (analogue) |
 | LB | Block (pulling the stick back hard brakes) | Drift |
 | Left stick click | – | Block |
-| RB | Fire the extra weapon | Fire |
-| Right stick click | – | Fire the extra weapon |
-| D-pad | Pick an extra weapon | same |
-| Right stick | Aim | Aim |
+| RB | Shove the way you aim (Guns: extra weapon) | Power shot, trap shot, lob or blaster |
+| Right stick click | – | Shove (Guns: extra weapon) |
+| D-pad | Pick an extra weapon (Guns) | same |
+| Right stick | Aim; in Lob, how far you push it is how far you throw | same |
 | Y / X | Next steering / next handling | same |
 | View / Start | Back to the start line / pause | same |
 
 Keyboard: WASD or arrows, Shift drifts, F or click fires, the mouse aims, Space accelerates (Point to
-steer), 1 2 3 pick the steering, H the next handling, E fires the extra weapon, Q picks one, C or a right click blocks, R the start line, Esc pauses. Without a mouse the
+steer), 1 2 3 pick the steering, H the next handling, E shoves (Guns: fires the extra weapon, and Q picks one), C or a right click blocks, R the start line, Esc pauses. Without a mouse the
 car fires straight ahead.
 
 **Inputs:** `gamepad` and `keyboard` each play everything alone. A mouse only aims and touch can't
@@ -59,15 +60,36 @@ drive, so neither is listed, and the title screen says a controller or keyboard 
 track the handling was tuned on and never changes. Lakeside, Forest run and Grand tour are each a list of
 corners; the game spaces the points evenly, opens up any bend too tight to drive and places the signs,
 crates and trees. Tests check that a track never comes close enough to itself to touch and that rivals can
-lap it. Best laps are kept per track.
+lap it. Best laps are kept per track, and laps in Traps apart, because of the shortcut.
+
+`course.js` places the signs, crates, traps and each track's shortcut (`CUTS`). A shortcut is a dirt lane
+between two gates, solid until someone shoots the gate open. A lap through it counts (tests drive each one
+shut and open).
 
 ## Fighting
-`combat.js` holds every number (`FIGHT`) and wraps the driving without changing it: with no rivals the
+Car setup → Right stick picks one of four versions; changing it starts the drive again. The first three are
+the answer to "it should take care to shoot someone else": one shot at a time, earned by driving well, and
+every attack is shown before it lands. Their numbers are `TOOLS` in `tools.js`, all first guesses.
+- **Duel:** hold fire for a second while a yellow line fills along the aim, for everyone to see. It locks
+  at three quarters and flashes white, then fires; letting go before that keeps the shot. It takes two shields and
+  passes over cars closer than 150, so it does nothing in a scrum. Block, swerve or shove to answer it.
+- **Traps:** shots pass cars and set off what stands beside the road under a pink symbol: a stack that
+  rolls tyres across, barrels that leave oil, and the gate to the shortcut (open six seconds).
+- **Lob:** a bomb that lands a second later. How far the stick is pushed (or where the mouse points) sets the
+  distance, and a red circle fills on the ground until it lands. Two shields, never your own.
+- **Shove**, in all three: a barge at a car beside you, the way you aim. It breaks a charge; every 2 s.
+- **Guns** is how 0.5.1 played, to compare with. Crates and extra weapons are only here.
+- Shields, block and signs are in all four; in the first three an ammo sign gives a shot and shields
+  take 20 s to start coming back. Rivals in them attack far less often.
+
+Looks chosen from mock-ups (2026-12-22): the filling line, a symbol above each trap, the red circle.
+
+`combat.js` holds the shared rules and Guns' numbers (`FIGHT`) and wraps the driving without changing it: with no rivals the
 car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned from play:
 - **Shields:** three. A hit takes one; at none, the next hit is a one-second spin, then full shields and
   two seconds untouchable. Unhurt for five seconds, they start to come back. A third of a second's
   grace after each hit stops one burst taking them all.
-- **Blaster** (always there): six shots, refilled one of three ways, chosen in Car setup. The reload also
+- **Blaster** (always there in Guns): six shots, then a reload, which also
   tops up a part-used clip after 2.5 s without firing.
 - **Extra weapons**, from crates off the racing line or freely from the d-pad while this is a test:
   scatter (one shield, two up close), rocket (two shields, a shove, half as much to cars nearby),
@@ -106,10 +128,13 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   overrides that for taking pictures.
 - Menus: the kit's console template, accent `#ffcf33`. Cover title: Russo One.
 - Cover and hero (`art/`) are the game's own scene, closer up.
+  The page's pictures are the running game with `?graphics=high`, paused on a staged moment: `pushplay screenshots`
+  can't be used, because it gets the bare picture.
 - Short sounds for hits, boosts, shots and laps. Engine and tyre sounds are off until turned on in
   Settings, so the handling is judged without them. No music.
 
 ## Changelog
+- 0.6.0: Duel, Traps and Lob, with a shove, beside the old guns; a shortcut on every track.
 - 0.5.1: Smaller shield rings.
 - 0.5.0: The race is drawn in 3D from a tilted camera, each track has its own setting, and a map shows the whole track.
 - 0.4.0: Three longer tracks, picked on the title.
