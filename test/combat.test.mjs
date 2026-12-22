@@ -3,6 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DT, LIMIT, PRESETS, near, newSim, noIn, S, setTrack, step, targets, TRACKS } from '../sim.js'
 import { EXTRAS, FIGHT, PERKS, cycleExtra, giveExtra, hurt, newWorld, stepWorld } from '../combat.js'
+import { onTrack } from '../view.js'
+import { PITCH } from '../scene.js'
 
 const CAR = PRESETS.Balanced
 /** Run the world for some seconds with the player holding I, and return what happened. */
@@ -290,4 +292,11 @@ test('the long tracks never come close enough to themselves to touch', () => {
     for (let i = 0; i < n; i += 3) for (let k = i + 75; k < n; k += 3) if (n - k + i > 75) assert.ok(Math.hypot(S[k][0] - S[i][0], S[k][1] - S[i][1]) > LIMIT * 2 + 60, id)
   }
   setTrack('short')
+})
+test('a stick points where it points on the tilted screen, as hard as it is pushed', () => {
+  const [x, y] = onTrack(0.6, -0.6)
+  assert.ok(Math.abs(Math.hypot(x, y) - Math.hypot(0.6, 0.6)) < 1e-9)
+  // Up and down looks shorter by the sine of the camera's angle; seen that way it is 45 degrees again.
+  assert.ok(Math.abs((-y * Math.sin(PITCH)) / x - 1) < 1e-9)
+  assert.deepEqual(onTrack(0, 0), [0, 0])
 })

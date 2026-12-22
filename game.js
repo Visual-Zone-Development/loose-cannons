@@ -7,10 +7,12 @@ import { fitCanvas } from './fit.js'
 import { createAudio } from './audio.js'
 import { createSave, createSettings } from './save.js'
 import { createSettingsScreen } from './settings.js'
-import { createTheme, createUI } from './ui.js'
-import { TAU, TUNING, PRESETS, TRACKS, DT, clamp, setTrack, targets } from './sim.js'
+import { createTheme, createUI, loadFonts } from './ui.js'
+import { TUNING, PRESETS, TRACKS, DT, H, S, W, clamp, setTrack, targets, trackId } from './sim.js'
 import { AIMS, EXTRAS, FIGHT, PERKS, RELOADS, cycleExtra, newWorld, setRivals, stepWorld } from './combat.js'
-import { createView, drawPerk, drawRocket } from './view.js'
+import { createView } from './view.js'
+import { WEAPON_ICONS, drawPerk } from './icons.js'
+import { PAINT } from './models.js'
 import { createCarSounds } from './sound.js'
 import { STYLES, controlLine, controlNames, readPad, readKeys, rumble } from './controls.js'
 
@@ -19,6 +21,9 @@ const ID = 'top-down-racer'
 const canvas = document.getElementById('game')
 const fit = fitCanvas(canvas, { w: 1280, h: 800, letterbox: '#0d0f14', fill: true })
 const ctx = fit.ctx
+// The race is drawn in 3D on its own canvas; menus and the corners of the screen go on this one, over it.
+const stage = document.getElementById('stage')
+fitCanvas(stage, { w: 1280, h: 800, context: 'webgl', letterbox: '#0d0f14', fill: true })
 input.attach(canvas, 1280, 800)
 
 const settings = createSettings(ID, { rumble: true, engine: false })
@@ -56,9 +61,10 @@ let flashT = 0
 /** The handling changed during this lap, so its time belongs to no single setup. */
 let mixedLap = false
 let rightClick = false
-const view = createView()
-const demo = createView()
-demo.reset(sim)
+// The sponsors' boards are painted with the menu's font.
+await loadFonts()
+const view = createView(stage, { quality: settings.data.quality })
+view.reset(sim)
 
 /** Each track has its own best laps, and laps alone and laps in traffic are kept apart. */
 const onTrack = () => (save.data.track === 'short' ? '' : `${save.data.track}:`)
@@ -239,7 +245,7 @@ function toTitle(focus = 'play') {
   world = newWorld({ rivals: 3 })
   sim = world.cars[0].s
   acc = 0
-  demo.reset(sim)
+  view.reset(sim)
   titleMenu.select(focus)
   state.screen = 'title'
 }
@@ -264,6 +270,10 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR') restart()
 })
 
+const mouseAim = () => {
+  const [x, y] = view.toTrack(input.pointer.x, input.pointer.y)
+  return [x - sim.x, y - sim.y]
+}
 /** Run the fixed steps this frame owes. */
 function advance(dt, I, style, car) {
   acc += dt
@@ -302,7 +312,7 @@ function play(dt) {
   const style = save.data.style
   // A right click arrives for one frame only; keep it until a physics step has seen it.
   if (input.mode === 'mouse' && input.pressed('b')) rightClick = true
-  const I = input.mode === 'gamepad' ? readPad(style) : readKeys(style, view.toScreen(sim.x, sim.y), onButton)
+  const I = input.mode === 'gamepad' ? readPad(style) : readKeys(style, mouseAim(), onButton)
   if (rightClick) I.block = true
   const t = world.t
   advance(dt, I, style, TUNING.car)
@@ -369,7 +379,7 @@ function update(dt) {
   switch (state.screen) {
     case 'title': {
       advance(dt, null, 'go', PRESETS.Balanced)
-      for (const e of world.ev) if (e[0] !== 'wall' && e[0] !== 'boost') demo.event(e)
+      for (const e of world.ev) if (e[0] !== 'wall' && e[0] !== 'boost') view.event(e)
       world.ev.length = 0
       const choice = titleMenu.update(input, dt)
       if (choice === 'play') drive()
@@ -403,15 +413,16 @@ function update(dt) {
 }
 
 // --- Drawing ---
-const drawOpts = () => ({ calm: settings.data.reducedShake, low: settings.data.quality === 'low', world })
+const drawOpts = () => ({ calm: settings.data.reducedShake, quality: settings.data.quality, world })
 
+const PLATE = '#1e1730'
 /** A dark plate with words on it, as wide as `widest` would be. Returns its right edge. */
 function plate(text, x, y, { align = 'left', widest = text, size = 24 } = {}) {
   ctx.font = ui.font('body', 600, size)
   const h = ui.px(size) + 18
   const w = Math.max(ctx.measureText(widest).width, ctx.measureText(text).width) + 28
   const left = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x
-  ctx.fillStyle = '#1d1f24'
+  ctx.fillStyle = PLATE
   ctx.beginPath()
   ctx.roundRect(left, y, w, h, 8)
   ctx.fill()
@@ -433,61 +444,39 @@ function drawHud() {
   plate(`${TRACKS[save.data.track].name} · ${save.data.preset}`, s.left + 32, row)
   drawWeapons()
   if (flashT > 0) plate(flash, fit.w / 2, row + ui.px(24) + 34, { align: 'center' })
+  drawMap(s)
   ui.pauseButton(ctx, pauseButton())
 }
 
-const icons = {
-  blaster(g) {
-    g.fillStyle = '#fff'
-    g.beginPath()
-    g.roundRect(-12, -8, 16, 16, 8)
-    g.fill()
-    g.fillRect(0, -3.5, 19, 7)
-    g.fillStyle = '#ffcf33'
-    g.beginPath()
-    g.arc(-4, 0, 4, 0, TAU)
-    g.fill()
-  },
-  rocket: drawRocket,
-  scatter(g) {
-    g.strokeStyle = '#ff8a3a'
-    g.lineWidth = 5
-    g.lineCap = 'round'
-    for (const a of [-0.45, 0, 0.45]) {
-      g.beginPath()
-      g.moveTo(-14 + Math.cos(a) * 8, Math.sin(a) * 8)
-      g.lineTo(-14 + Math.cos(a) * 28, Math.sin(a) * 28)
-      g.stroke()
-    }
-  },
-  bouncer(g) {
-    g.strokeStyle = '#9dff5a'
-    g.lineWidth = 3
-    g.beginPath()
-    g.moveTo(-17, -9)
-    g.lineTo(-4, 10)
-    g.lineTo(6, -4)
-    g.stroke()
-    g.fillStyle = '#9dff5a'
-    g.beginPath()
-    g.arc(9, -7, 7.5, 0, TAU)
-    g.fill()
-  },
-  mine(g) {
-    g.fillStyle = '#c9cfdb'
-    for (let i = 0; i < 8; i++) {
-      g.beginPath()
-      g.arc(Math.cos((i * TAU) / 8) * 13, Math.sin((i * TAU) / 8) * 13, 3.5, 0, TAU)
-      g.fill()
-    }
-    g.beginPath()
-    g.arc(0, 0, 12, 0, TAU)
-    g.fill()
-    g.fillStyle = '#ff4b3a'
-    g.beginPath()
-    g.arc(0, 0, 5, 0, TAU)
-    g.fill()
+let mapOf = null
+let mapPath = null
+let mapScale = 1
+/** Bottom left: the whole track and every car on it, the player's largest and on top. */
+function drawMap(safe) {
+  if (mapOf !== trackId) {
+    mapOf = trackId
+    mapScale = Math.min(230 / W, 150 / H)
+    mapPath = new Path2D()
+    S.forEach(([x, y], i) => mapPath[i ? 'lineTo' : 'moveTo'](x * mapScale, y * mapScale))
+    mapPath.closePath()
   }
+  ctx.save()
+  ctx.translate(safe.left + 36, fit.h - safe.bottom - 36 - H * mapScale)
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = '#1e1730d0'
+  ctx.lineWidth = 11
+  ctx.stroke(mapPath)
+  ctx.strokeStyle = '#ffffffe6'
+  ctx.lineWidth = 6
+  ctx.stroke(mapPath)
+  for (const { s, id } of [...world.cars].reverse())
+    for (const [r, c] of [[id ? 6.5 : 8.5, '#ffffff'], [id ? 4.8 : 6.5, PAINT[id][0]]]) {
+      ctx.fillStyle = c
+      ctx.beginPath()
+      ctx.arc(s.x * mapScale, s.y * mapScale, r, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  ctx.restore()
 }
 
 /** Bottom right: the block recharging, the blaster and its shots, and the extra weapon. Each says its button. */
@@ -499,7 +488,7 @@ function drawWeapons() {
   const clip = FIGHT.blaster.clip, h = 50 * k, w = tagW + 206 * k, x = fit.w - fit.safe.right - 32 - w
   const row = (i, draw) => {
     const y = fit.h - fit.safe.bottom - 32 - h - (2 - i) * (h + 10), mid = y + h / 2
-    ctx.fillStyle = '#1d1f24'
+    ctx.fillStyle = PLATE
     ctx.beginPath()
     ctx.roundRect(x, y, w, h, 12)
     ctx.fill()
@@ -507,7 +496,7 @@ function drawWeapons() {
     ctx.beginPath()
     ctx.roundRect(x + 12 * k, mid - 14 * k, tagW, 28 * k, 8)
     ctx.fill()
-    ctx.fillStyle = '#1d1f24'
+    ctx.fillStyle = PLATE
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.font = ui.font('body', 700, 18)
@@ -520,7 +509,7 @@ function drawWeapons() {
     ctx.translate(ix + 29 * k, mid)
     ctx.scale(k * size, k * size)
     ctx.rotate(tilt)
-    icons[name](ctx)
+    WEAPON_ICONS[name](ctx)
     ctx.restore()
   }
   row(0, (left, mid) => {
@@ -598,13 +587,19 @@ function draw(dt) {
     ui.title(ctx, {
       ...(text > 1 ? { subtitle: '' } : {}),
       menu: titleMenu,
-      art: (c, r) => demo.draw(c, r, sim, dt, al, drawOpts()),
+      art: (c, r) => {
+        view.draw(fit.w, fit.h, r, sim, dt, al, drawOpts())
+        // Copied across while the picture is still there, so the menu's fade covers it.
+        const k = stage.width / fit.w
+        c.drawImage(stage, r.x * k, r.y * k, r.w * k, r.h * k, r.x, r.y, r.w, r.h)
+      },
       status: text < 1.5 ? { tone: 'info', text: 'Needs a controller or a keyboard', detail: 'a mouse can aim' } : null
     })
   } else if (state.screen === 'settings') settingsScreen.draw(ctx, { ui })
   else {
     const playing = state.screen === 'playing'
-    view.draw(ctx, all, sim, playing ? dt : 0, al, drawOpts())
+    ctx.clearRect(0, 0, fit.w, fit.h)
+    view.draw(fit.w, fit.h, all, sim, playing ? dt : 0, al, drawOpts())
     if (playing) drawHud()
     else if (state.setup) drawSetup()
     else {
@@ -637,7 +632,7 @@ function drawDebug() {
 }
 
 // The check presses Start and expects state.screen 'paused', and finds the menus here.
-window.__game = { state, TUNING, save, settings, titleMenu, pauseMenu, setupMenu, get pauseButton() { return pauseButton() }, get sim() { return sim }, get world() { return world }, targets }
+window.__game = { state, view, TUNING, save, settings, titleMenu, pauseMenu, setupMenu, get pauseButton() { return pauseButton() }, get sim() { return sim }, get world() { return world }, targets }
 
 let last = performance.now()
 function frame(now) {

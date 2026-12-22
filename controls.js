@@ -4,6 +4,7 @@
 // View buttons stay with input.js, so Swap A/B and X/Y works.
 import { input } from './input.js'
 import { noIn } from './sim.js'
+import { onTrack } from './view.js'
 
 export const STYLES = { go: 'Point and go', steer: 'Point to steer', classic: 'Classic' }
 
@@ -45,8 +46,10 @@ export function readPad(style) {
   const p = input.asking ? null : rawPad()
   if (!p) return noIn()
   const b = (i) => p.buttons[i]?.value ?? 0
-  const [mx, my] = dz(p.axes[0] || 0, p.axes[1] || 0)
-  const [ax, ay] = dz(p.axes[2] || 0, p.axes[3] || 0)
+  const stick = dz(p.axes[0] || 0, p.axes[1] || 0)
+  // Classic steers from the driver's seat; everything else points at a place on the screen.
+  const [mx, my] = style === 'classic' ? stick : onTrack(...stick)
+  const [ax, ay] = onTrack(...dz(p.axes[2] || 0, p.axes[3] || 0))
   const go = style === 'go'
   return { mx, my, ax, ay, thr: go ? 0 : b(7), brake: go ? 0 : b(6), block: go ? b(4) > 0.3 : b(10) > 0.5, drift: go ? b(6) > 0.3 : b(4) > 0.3, fire: go ? b(7) > 0.3 : b(5) > 0.3, extra: go ? b(5) > 0.3 : b(11) > 0.5 }
 }
@@ -68,8 +71,8 @@ addEventListener('keyup', (e) => codes.delete(e.code))
 addEventListener('blur', () => codes.clear())
 const down = (...k) => (k.some((q) => codes.has(q)) ? 1 : 0)
 
-/** car: where the car shows on screen, for aiming at the mouse. blocked: the click is on a button. */
-export function readKeys(style, car, blocked) {
+/** aim: from the car to the track under the mouse. blocked: the click is on a button. */
+export function readKeys(style, aim, blocked) {
   const I = noIn()
   const x = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft')
   const y = down('KeyS', 'ArrowDown') - down('KeyW', 'ArrowUp')
@@ -79,8 +82,7 @@ export function readKeys(style, car, blocked) {
     I.brake = y > 0 ? 1 : 0
   } else {
     const m = Math.hypot(x, y) || 1
-    I.mx = x / m
-    I.my = y / m
+    ;[I.mx, I.my] = onTrack(x / m, y / m)
     if (style === 'steer') I.thr = down('Space')
   }
   I.drift = Boolean(down('ShiftLeft', 'ShiftRight'))
@@ -89,8 +91,7 @@ export function readKeys(style, car, blocked) {
   I.extra = Boolean(down('KeyE'))
   I.block = Boolean(down('KeyC'))
   if (mouse) {
-    I.ax = input.pointer.x - car[0]
-    I.ay = input.pointer.y - car[1]
+    ;[I.ax, I.ay] = aim
   }
   return I
 }

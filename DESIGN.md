@@ -2,7 +2,7 @@
 
 > Four tracks, up to three rivals, five weapons. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.4.0*
+*Status: a test, not the game · Version: 0.5.0*
 
 There is no scoring and no race on purpose. Rivals exist so shields and weapons can be judged, and can be turned off to judge the car alone.
 
@@ -89,14 +89,26 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   and their shots sit in the bottom right corner, under the block's recharge (chosen from three mock-ups, 2026-12-22).
 - Perk signs have a shape, a colour and a symbol each; a block is a striped bumper on an arm (chosen from
   three mock-ups each, 2026-12-22).
-- Bright toy circuit: grass `#86c95c`, asphalt `#5a5e68`, kerbs `#d9301f` and white, car `#ef4330`,
-  sparks blue, orange, purple by drift stage. Drawn in canvas 2D, no image files.
+- **Reference:** Circuit Superstars, asked for by name. Taken from it: low-poly 3D, a camera tilted 52 degrees
+  from flat, purple-tinted asphalt, warm sun with purple shade, orange run-off, stubby touring cars and a
+  busy trackside. The tracks, cars, sponsors and scenery are our own. Camera and car were chosen from
+  mock-ups (2026-12-22).
+- **Settings**, one per track, in `SETTINGS` in `scene.js`: Lakeside a summer circuit, Forest run dirt among
+  pines, Grand tour a seaside, Test loop dusk.
+- **How it is drawn:** three.js, kept in `vendor/three` so the game needs no build step. `models.js` makes
+  every model from simple solids, `scene.js` lays a track out and bakes all that stands still into one mesh
+  per square of land, `view.js` draws what moves. About 60 draw calls and 100,000 triangles a frame.
+- **The camera's angle never changes the rules.** Sticks and mouse are turned from screen to track
+  (`onTrack`, `toTrack`), so shots go where the thumb points on the screen. Signs stand where they cover the
+  spot a shot must reach. Nothing tall may hide the road or a sign: `room()` in `scene.js` checks.
+- The Graphics setting changes sharpness, shadows and smoke. Shadows are off on Low.
 - Menus: the kit's console template, accent `#ffcf33`. Cover title: Russo One.
-- Cover and hero (`art/`) are the game's own drawing code, closer up.
+- Cover and hero (`art/`) are the game's own scene, closer up.
 - Short sounds for hits, boosts, shots and laps. Engine and tyre sounds are off until turned on in
   Settings, so the handling is judged without them. No music.
 
 ## Changelog
+- 0.5.0: The race is drawn in 3D from a tilted camera, each track has its own setting, and a map shows the whole track.
 - 0.4.0: Three longer tracks, picked on the title.
 - 0.3.0: No aim help against cars, a timed block, signs that give perks, and rivals who swerve, block and go for the signs.
 - 0.2.0: Rivals, shields, the blaster's reload, and four extra weapons.

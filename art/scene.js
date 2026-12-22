@@ -1,6 +1,8 @@
-// The library pictures are drawn with the game's own code: the real car, driven by the real
-// physics to a real moment on the real track, then seen from closer up.
-import { newSim, step, pilot, dirAt, wrap, near, PRESETS, targets, DT } from '../sim.js'
+// The library pictures are drawn with the game's own code: the real cars, driven by the real physics
+// to a real moment on a real track, then seen from closer up.
+import { DT, at, dirAt, near, newSim, pilot, setTrack, step, wrap, PRESETS } from '../sim.js'
+import { newWorld } from '../combat.js'
+import { loadFonts } from '../ui.js'
 import { createView } from '../view.js'
 
 /** The same dust and sparks every time the picture is built. */
@@ -10,29 +12,35 @@ function steadyRandom() {
 }
 
 /**
- * Drive for `steps` physics steps, drifting through every bend, then draw that moment.
- * camera(s) says where to look: { x, y, z } with z as the zoom.
+ * Drive for `steps` physics steps, drifting through every bend, then draw that moment with rivals
+ * around it. rivals: [car, track points ahead, side of the road, turn, aim, shields].
+ * camera(s, w, h) says where to look: { x, y, z } with z as the zoom.
  */
-export function scene(canvas, { steps, camera }) {
+export async function scene(canvas, { track, steps, rivals, camera, shot }) {
   steadyRandom()
-  const w = innerWidth, h = innerHeight
-  canvas.width = w
-  canvas.height = h
-  const ctx = canvas.getContext('2d')
-  const view = createView({ vector: true, skidScale: 2.4 })
-  const tiny = document.createElement('canvas').getContext('2d')
-  const rect = { x: 0, y: 0, w, h }
-  const s = newSim()
-  for (const t of targets) t.down = 0
+  await loadFonts()
+  setTrack(track)
+  const w = innerWidth, h = innerHeight, view = createView(canvas), rect = { x: 0, y: 0, w, h }, world = newWorld({ rivals: 3 })
+  Object.assign(canvas.style, { width: `${w}px`, height: `${h}px` })
+  const me = world.cars[0], s = (me.s = newSim())
   view.reset(s)
   for (let i = 0; i < steps; i++) {
-    const I = pilot(s)
-    const k = near(s.x, s.y)[0]
+    const I = pilot(s), k = near(s.x, s.y)[0]
     I.drift = Math.abs(wrap(dirAt(k + 25) - dirAt(k))) > 0.35
-    step(s, I, 'go', PRESETS.Grippy)
-    for (const e of s.ev.splice(0)) view.event(e)
-    if (i % 2) view.draw(tiny, { x: 0, y: 0, w: 1, h: 1 }, s, DT * 2, 1, { calm: true })
+    step(s, { ...I, fire: false }, 'go', PRESETS.Grippy)
+    s.ev.length = 0
+    // Only the last second leaves marks and smoke, so only it needs drawing.
+    if (i > steps - 110 && i % 2) view.draw(8, 5, { x: 0, y: 0, w: 8, h: 5 }, s, DT * 2, 1, { calm: true, quality: 'low' })
   }
-  view.draw(ctx, rect, s, 0, 1, { calm: true, hold: camera(s, w, h) })
-  return { ctx, w, h, s }
+  const k = near(s.x, s.y)[0]
+  for (const c of world.cars) c.safe = 0
+  world.crates = []
+  for (const [id, ahead, off, turn, aim, shield] of rivals) {
+    const p = at(k + ahead), d = dirAt(k + ahead), c = world.cars[id], x = p[0] - Math.sin(d) * off, y = p[1] + Math.cos(d) * off
+    c.shield = shield
+    Object.assign(c.s, { x, y, px: x, py: y, h: d + turn, ph: d + turn, aim: d + aim, vx: 0, vy: 0 })
+  }
+  s.aim = s.h + shot
+  world.shots.push({ kind: 'blaster', by: me, x: s.x + Math.cos(s.aim) * 96, y: s.y + Math.sin(s.aim) * 96, vx: Math.cos(s.aim), vy: Math.sin(s.aim), t: 1 })
+  view.draw(w, h, rect, s, 0, 1, { calm: true, world, hold: camera(s, w, h) })
 }

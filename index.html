@@ -7,9 +7,12 @@
     <style>
       html, body { margin: 0; height: 100%; background: #0d0f14; overflow: hidden; overscroll-behavior: none; }
       canvas { display: block; position: absolute; }
+      /* Darker, cooler corners over the race; menus cover it. */
+      #game { background: radial-gradient(ellipse 72% 78% at 50% 48%, #2a144000 55%, #2a144088 100%); }
     </style>
   </head>
   <body>
+    <canvas id="stage"></canvas>
     <canvas id="game"></canvas>
     <script type="module" src="./game.js"></script>
   </body>
