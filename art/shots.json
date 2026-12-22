@@ -1,0 +1,78 @@
+[
+  {
+    "name": "first-bend",
+    "steps": [
+      {
+        "press": "a"
+      },
+      {
+        "wait": 300
+      },
+      {
+        "stick": "left",
+        "x": 1,
+        "y": 0,
+        "ms": 2650
+      },
+      {
+        "stick": "left",
+        "x": 0.75,
+        "y": -0.66,
+        "ms": 420
+      },
+      {
+        "stick": "left",
+        "x": 0.2,
+        "y": -0.98,
+        "ms": 650
+      },
+      {
+        "stick": "left",
+        "x": -0.7,
+        "y": -0.7,
+        "ms": 350
+      },
+      {
+        "snap": true
+      }
+    ]
+  },
+  {
+    "name": "car-setup",
+    "steps": [
+      {
+        "press": "a"
+      },
+      {
+        "wait": 300
+      },
+      {
+        "stick": "left",
+        "x": 1,
+        "y": 0,
+        "ms": 1500
+      },
+      {
+        "press": "start"
+      },
+      {
+        "press": "down"
+      },
+      {
+        "press": "down"
+      },
+      {
+        "press": "a"
+      },
+      {
+        "press": "down"
+      },
+      {
+        "press": "down"
+      },
+      {
+        "snap": true
+      }
+    ]
+  }
+]

@@ -1,0 +1,85 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Visual-Zone-Development/pushplay-kit/v1/schema/manifest.schema.json",
+  "id": "top-down-racer",
+  "name": "Top-Down Racer",
+  "description": "Throw a little red racer round a toy circuit, slide it through the bends for a boost and pick off targets with the other stick. This is a handling test: try three ways to steer and tune the grip until it feels right.",
+  "version": "0.1.0",
+  "whatsNew": {
+    "0.1.0": "The test track, with three ways to steer, three kinds of handling and five numbers to tune"
+  },
+  "entry": {
+    "web": "index.html"
+  },
+  "art": {
+    "cover": "art/cover.html",
+    "hero": "art/hero.html",
+    "screenshots": [
+      "art/screenshots/first-bend.png",
+      "art/screenshots/car-setup.png"
+    ]
+  },
+  "howToPlay": [
+    {
+      "action": "Steer and set speed (Point and go)",
+      "gamepad": "LS",
+      "keyboard": "WASD"
+    },
+    {
+      "action": "Drift; let go for a boost",
+      "gamepad": "L2",
+      "keyboard": "Shift"
+    },
+    {
+      "action": "Aim",
+      "gamepad": "RS",
+      "keyboard": "Mouse"
+    },
+    {
+      "action": "Fire",
+      "gamepad": "R2",
+      "keyboard": "Click or F"
+    },
+    {
+      "action": "Brake",
+      "gamepad": "L1"
+    },
+    {
+      "action": "Change steering",
+      "gamepad": "Y",
+      "keyboard": "1, 2, 3"
+    },
+    {
+      "action": "Change handling",
+      "gamepad": "X",
+      "keyboard": "H"
+    },
+    {
+      "action": "Back to the start line",
+      "gamepad": "SELECT",
+      "keyboard": "R"
+    },
+    {
+      "action": "Pause and car setup",
+      "gamepad": "START",
+      "keyboard": "Esc"
+    }
+  ],
+  "controls": "gamepad",
+  "inputs": [
+    "gamepad",
+    "keyboard"
+  ],
+  "players": "1",
+  "genres": [
+    "racing",
+    "arcade"
+  ],
+  "modes": [
+    "single"
+  ],
+  "tags": [
+    "fast-paced",
+    "physics",
+    "short-sessions"
+  ]
+}
