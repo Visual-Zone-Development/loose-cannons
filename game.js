@@ -8,7 +8,7 @@ import { createAudio } from './audio.js'
 import { createSave, createSettings } from './save.js'
 import { createSettingsScreen } from './settings.js'
 import { createTheme, createUI } from './ui.js'
-import { TAU, TUNING, PRESETS, DT, clamp, targets } from './sim.js'
+import { TAU, TUNING, PRESETS, TRACKS, DT, clamp, setTrack, targets } from './sim.js'
 import { AIMS, EXTRAS, FIGHT, PERKS, RELOADS, cycleExtra, newWorld, setRivals, stepWorld } from './combat.js'
 import { createView, drawPerk, drawRocket } from './view.js'
 import { createCarSounds } from './sound.js'
@@ -25,7 +25,7 @@ const settings = createSettings(ID, { rumble: true, engine: false })
 const audio = createAudio({ settings })
 const sounds = createCarSounds(audio)
 // custom: the player's own tuning, kept beside the three presets once they change a number.
-const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, reload: 'reload', aim: 'off' })
+const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, reload: 'reload', aim: 'off', track: 'lakeside' })
 
 /** The five numbers a player can change: label, lowest, highest, step. */
 const RANGES = { grip: ['Grip', 1, 14, 0.5], driftGrip: ['Grip in a drift', 0.5, 5, 0.1], turn: ['Turning', 2, 6, 0.1], accel: ['Acceleration', 250, 1200, 10], top: ['Top speed', 300, 800, 10] }
@@ -45,6 +45,8 @@ const state = {
   from: 'title', // where Settings returns to
   setup: false // the Car setup panel, over the pause screen
 }
+if (!TRACKS[save.data.track]) save.data.track = 'lakeside'
+setTrack(save.data.track)
 /** The title shows the computer driving every car; Drive starts a fresh world with the player in the red one. */
 let world = newWorld({ rivals: 3 })
 let sim = world.cars[0].s
@@ -58,8 +60,9 @@ const view = createView()
 const demo = createView()
 demo.reset(sim)
 
-/** Laps alone and laps in traffic are kept apart. */
-const bestKey = () => `${save.data.style}/${save.data.preset}${save.data.rivals ? '/rivals' : ''}`
+/** Each track has its own best laps, and laps alone and laps in traffic are kept apart. */
+const onTrack = () => (save.data.track === 'short' ? '' : `${save.data.track}:`)
+const bestKey = () => `${onTrack()}${save.data.style}/${save.data.preset}${save.data.rivals ? '/rivals' : ''}`
 const secs = (t) => (t ? t.toFixed(2) : '–')
 const say = (text, time = 1.6) => {
   flash = text
@@ -98,7 +101,7 @@ function setNumber(k, v) {
   save.data.custom = { ...TUNING.car }
   mixedLap = true
   // Every custom tuning shares one name, so an old one's best times no longer count.
-  for (const s in STYLES) for (const kind of ['', '/rivals']) delete save.data.best[`${s}/Custom${kind}`]
+  for (const s in STYLES) for (const kind of ['', '/rivals']) for (const id in TRACKS) delete save.data.best[`${id === 'short' ? '' : `${id}:`}${s}/Custom${kind}`]
   save.save()
   showSetup()
 }
@@ -114,6 +117,13 @@ function setReload(k) {
   world.reload = k
   save.save()
   showSetup()
+}
+/** Only from the title, where the new track shows at once with the computer driving it. */
+function pickTrack(id) {
+  save.data.track = id
+  save.save()
+  setTrack(id)
+  toTitle('track')
 }
 function setAim(k) {
   save.data.aim = k
@@ -132,6 +142,7 @@ function cyclePreset() {
 
 const styleItem = (extra) => ({ id: 'style', label: 'Steering', type: 'choice', value: save.data.style, options: Object.entries(STYLES).map(([value, label]) => ({ value, label })), onChange: setStyle, ...extra })
 const presetItem = (extra) => ({ id: 'preset', label: 'Handling', type: 'choice', value: save.data.preset, options: [], onChange: setPreset, ...extra })
+const TRACK_NOTES = { short: 'The first track. About 15 seconds a lap.', lakeside: 'Long straights and open bends. About 40 seconds.', forest: 'Two hairpins and a winding middle. About a minute.', grand: 'The long one. Close to a minute and a half.' }
 const PRESET_NOTES = { Grippy: 'Holds the road and turns in fast.', Balanced: 'Grips, then slides if you push it.', Slidey: 'Lets go early and drifts for longer.', Custom: 'Your own numbers, from Car setup.' }
 
 const titleMenu = createMenu(
@@ -144,11 +155,18 @@ const titleMenu = createMenu(
         return input.mode === 'touch' ? 'Needs a controller or a keyboard.' : controlLine(save.data.style)
       }
     },
-    styleItem({
+    {
+      id: 'track',
+      label: 'Track',
+      type: 'choice',
+      value: save.data.track,
+      options: Object.entries(TRACKS).map(([value, { name }]) => ({ value, label: name })),
+      onChange: pickTrack,
       get description() {
-        return controlLine(save.data.style)
+        const best = save.data.best[bestKey()]
+        return `${TRACK_NOTES[save.data.track]}${best ? ` Your best: ${best.toFixed(2)} s.` : ''}`
       }
-    }),
+    },
     presetItem({
       get description() {
         return PRESET_NOTES[save.data.preset]
@@ -180,7 +198,7 @@ const setupMenu = createMenu(
   ],
   { style: 'console' }
 )
-menuItems.push(...[...titleMenu.items, ...setupMenu.items].filter((it) => it.type))
+menuItems.push(...[...titleMenu.items, ...setupMenu.items].filter((it) => it.type && it.id !== 'track'))
 setPreset(save.data.preset)
 
 const settingsScreen = createSettingsScreen({
@@ -217,12 +235,12 @@ function pause() {
   state.screen = 'paused'
   save.save()
 }
-function toTitle() {
+function toTitle(focus = 'play') {
   world = newWorld({ rivals: 3 })
   sim = world.cars[0].s
   acc = 0
   demo.reset(sim)
-  titleMenu.select('play')
+  titleMenu.select(focus)
   state.screen = 'title'
 }
 function openSettings(from) {
@@ -412,7 +430,7 @@ function drawHud() {
   x = plate(`Best ${secs(save.data.best[bestKey()])}`, x, y, { widest: 'Best 00.00' }) + 10
   plate(`Hits ${world.cars[0].hits}`, x, y)
   const row = y + ui.px(24) + 28
-  plate(`${STYLES[save.data.style]} · ${save.data.preset}`, s.left + 32, row)
+  plate(`${TRACKS[save.data.track].name} · ${save.data.preset}`, s.left + 32, row)
   drawWeapons()
   if (flashT > 0) plate(flash, fit.w / 2, row + ui.px(24) + 34, { align: 'center' })
   ui.pauseButton(ctx, pauseButton())
@@ -593,7 +611,7 @@ function draw(dt) {
       ui.pause(ctx, {
         menu: pauseMenu,
         title: 'Paused',
-        label: `${STYLES[save.data.style]} · ${save.data.preset}`,
+        label: `${TRACKS[save.data.track].name} · ${STYLES[save.data.style]} · ${save.data.preset}`,
         stats: text > 1.25 ? [] : [
           { label: 'Last lap', value: secs(sim.last) },
           { label: 'Best', value: secs(save.data.best[bestKey()]), accent: true },

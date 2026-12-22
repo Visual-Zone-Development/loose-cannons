@@ -2,7 +2,7 @@
 // shoot for perks, and the rival drivers.
 // It wraps the driving in sim.js without changing it: every car is still moved by step(). Nothing
 // here draws or reads a controller, and all chance comes from the world's own seed.
-import { DT, H, LIMIT, PRESETS, S, START, TAU, TUNING, W, at, clamp, dirAt, lerp, near, newSim, noIn, step, targets, wrap } from './sim.js'
+import { DT, H, LIMIT, N, PRESETS, S, START, TAU, TUNING, W, at, clamp, dirAt, lerp, near, newSim, noIn, step, targets, trackId, wrap } from './sim.js'
 
 /** Every number worth tuning in a fight. Distances in world units (a car is 54 long), times in seconds. */
 export const FIGHT = {
@@ -32,16 +32,33 @@ export const RELOADS = { reload: 'Reloads when empty', recharge: 'Slow recharge'
 export const AIMS = { off: { label: 'Off', car: 0, sign: 0.06 }, light: { label: 'Light', car: 0.05, sign: 0.08 }, full: { label: 'Full', car: 0.14, sign: 0.14 } }
 /** What shooting a sign gives. */
 export const PERKS = { speed: 'Speed', shield: 'Shield back', ammo: 'Blaster full' }
-/** The signs in track order: [perk, how far it slides to and fro]. Speed is on the outside of bends, and moves. */
-const SIGNS = [['ammo', 0], ['speed', 60], ['shield', 0], ['ammo', 0], ['speed', 60], ['shield', 50], ['ammo', 0], ['speed', 60], ['shield', 0]]
-const SPOTS = targets.map(({ x, y }) => ({ x, y, h: dirAt(near(x, y)[0]) }))
+/** The first track's signs in order: [perk, how far it slides to and fro]. */
+const TEST_SIGNS = [['ammo', 0], ['speed', 60], ['shield', 0], ['ammo', 0], ['speed', 60], ['shield', 50], ['ammo', 0], ['speed', 60], ['shield', 0]]
 
 /** Crates sit near the edge of the road, away from the quick way round. */
-const CRATES = [[86, 66], [205, -66], [345, 66], [505, -66]]
-const N = S.length
+const TEST_CRATES = [[86, 66], [205, -66], [345, 66], [505, -66]]
 const side = (k, off) => {
   const p = at(k), h = dirAt(k)
   return [p[0] - Math.sin(h) * off, p[1] + Math.cos(h) * off, h]
+}
+
+let layoutOf = null, SPOTS = [], CRATES = []
+/** Where the signs and crates of the current track are, worked out once a track. Speed signs go on the outside of bends, and slide. */
+function layout() {
+  if (layoutOf === trackId) return
+  layoutOf = trackId
+  let plain = 0
+  SPOTS = targets.map(({ x, y }, i) => {
+    const [k] = near(x, y), h = dirAt(k), spot = { x, y, h }
+    if (trackId === 'short') return { ...spot, perk: TEST_SIGNS[i][0], far: TEST_SIGNS[i][1] }
+    const left = Math.sign((x - at(k)[0]) * Math.sin(h) - (y - at(k)[1]) * Math.cos(h)), bend = wrap(dirAt(k + 22) - dirAt(k - 22))
+    if (left * bend > 0.55) {
+      const clear = (d) => [-d, d].every((q) => near(x + Math.cos(h) * q, y + Math.sin(h) * q)[1] > LIMIT + 24)
+      return { ...spot, perk: 'speed', far: [60, 45, 30, 15].find(clear) ?? 0 }
+    }
+    return { ...spot, perk: plain++ % 2 ? 'shield' : 'ammo', far: 0 }
+  })
+  CRATES = trackId === 'short' ? TEST_CRATES : Array.from({ length: Math.floor(N / 170) }, (_, i) => [90 + i * 170, i % 2 ? -66 : 66])
 }
 
 function newCar(id, k = START, off = 0) {
@@ -64,6 +81,7 @@ const GRID = [null, [START + 9, -46], [START + 9, 46], [START + 18, 0]]
 
 /** rivals: how many computer cars, 0 to 3. reload: a key of RELOADS. */
 export function newWorld({ rivals = 0, reload = 'reload', aim = 'off', seed = 7 } = {}) {
+  layout()
   const w = { t: 0, reload, aim, seed, volley: 0, cars: [newCar(0)], shots: [], mines: [], blasts: [], crates: CRATES.map(([k, off]) => ({ k, off, x: side(k, off)[0], y: side(k, off)[1], down: 0 })), ev: [] }
   for (const t of targets) t.down = 0
   placeSigns(0)
@@ -73,7 +91,7 @@ export function newWorld({ rivals = 0, reload = 'reload', aim = 'off', seed = 7 
 /** The signs share sim.js's targets: each gets a perk here, and some slide along the barrier. */
 function placeSigns(t) {
   targets.forEach((q, i) => {
-    const [perk, far] = SIGNS[i], { x, y, h } = SPOTS[i], d = Math.sin(t * FIGHT.signs.slide + i) * far
+    const { x, y, h, perk, far } = SPOTS[i], d = Math.sin(t * FIGHT.signs.slide + i) * far
     q.perk = perk
     q.x = x + Math.cos(h) * d
     q.y = y + Math.sin(h) * d

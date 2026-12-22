@@ -1,7 +1,7 @@
 // Run with: node --test
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DT, LIMIT, PRESETS, near, newSim, noIn, step, targets } from '../sim.js'
+import { DT, LIMIT, PRESETS, near, newSim, noIn, S, setTrack, step, targets, TRACKS } from '../sim.js'
 import { EXTRAS, FIGHT, PERKS, cycleExtra, giveExtra, hurt, newWorld, stepWorld } from '../combat.js'
 
 const CAR = PRESETS.Balanced
@@ -267,4 +267,27 @@ test('three rivals lap the track and nobody gets stuck', () => {
     w.ev.length = 0
   }
   for (const c of w.cars) assert.ok(c.s.laps >= 4, `car ${c.id}: ${c.s.laps} laps`)
+})
+test('every track has all three kinds of sign and crates, and rivals can lap it', () => {
+  for (const id in TRACKS) {
+    setTrack(id)
+    const w = newWorld({ rivals: 3, seed: 3 })
+    assert.deepEqual(new Set(targets.map((q) => q.perk)), new Set(Object.keys(PERKS)), id)
+    assert.ok(w.crates.length >= 4)
+    for (const q of targets) assert.ok(near(q.x, q.y)[1] > LIMIT + 20, `${id}: a sign on the road`)
+    for (let i = 0; i < 220 / DT && w.cars.some((c) => !c.s.laps); i++) {
+      stepWorld(w, null)
+      w.ev.length = 0
+    }
+    assert.ok(w.cars.every((c) => c.s.laps), `${id}: ${w.cars.map((c) => c.s.laps)}`)
+  }
+  setTrack('short')
+})
+test('the long tracks never come close enough to themselves to touch', () => {
+  for (const id in TRACKS) {
+    setTrack(id)
+    const n = S.length
+    for (let i = 0; i < n; i += 3) for (let k = i + 75; k < n; k += 3) if (n - k + i > 75) assert.ok(Math.hypot(S[k][0] - S[i][0], S[k][1] - S[i][1]) > LIMIT * 2 + 60, id)
+  }
+  setTrack('short')
 })

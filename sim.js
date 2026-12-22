@@ -16,13 +16,29 @@ const TUNING={
  camera:{ahead:.42,smooth:3.6,zoomOut:.1}};
 const PRESETS={Grippy:{grip:11,driftGrip:2.6,turn:4.2,accel:640,top:540},Balanced:{grip:8.5,driftGrip:3,turn:3.9,accel:620,top:560},Slidey:{grip:5,driftGrip:2.4,turn:3.7,accel:600,top:580}};
 /* Track */
-const W=2860,H=1800,P=[[700,1500],[1500,1520],[2250,1480],[2570,1180],[2380,850],[1960,870],[1640,1080],[1290,960],[1330,600],[1050,300],[560,290],[290,610],[480,930],[330,1240]];
-const S=[];for(let i=0;i<P.length;i++){const[a,b,c,d]=[-1,0,1,2].map(k=>P[(i+k+P.length)%P.length]);for(let j=0;j<44;j++){const t=j/44,f=k=>.5*(2*b[k]+(c[k]-a[k])*t+(2*a[k]-5*b[k]+4*c[k]-d[k])*t*t+(3*b[k]-a[k]-3*c[k]+d[k])*t*t*t);S.push([f(0),f(1)])}}
-const N=S.length,at=i=>S[((i%N)+N)%N],dirAt=i=>{const a=at(i-1),b=at(i+1);return Math.atan2(b[1]-a[1],b[0]-a[0])},START=20;
+/* The first track is the one the handling was tuned on, point for point. The longer ones are laid out from
+   their corners below: evenly spaced, with the tightest bends opened up. pond: x, y, half width, half height, tilt. */
+const TRACKS={
+ short:{name:'Test loop',W:2860,H:1800,ponds:[[2090,410,330,170,-.12]],P:[[700,1500],[1500,1520],[2250,1480],[2570,1180],[2380,850],[1960,870],[1640,1080],[1290,960],[1330,600],[1050,300],[560,290],[290,610],[480,930],[330,1240]]},
+ lakeside:{name:'Lakeside',ponds:[[3950,1395,205,68,.05],[1130,2650,220,80,-.06],[4080,2420,200,160,.3]],W:5200,H:3300,P:[[900,2950],[1700,2980],[2700,2950],[3650,2990],[4500,2850],[4860,2300],[4560,1780],[3950,1700],[3650,2150],[3150,2380],[2600,2150],[2550,1600],[3000,1180],[3700,1080],[4400,1000],[4720,560],[4200,260],[3300,330],[2400,300],[1500,280],[620,420],[360,1000],[760,1480],[1500,1380],[1950,1750],[1700,2250],[1000,2300],[430,2500]]},
+ forest:{name:'Forest run',ponds:[[1650,1150,120,260,.05],[3550,700,330,110,0],[4200,3000,235,110,-.2]],W:6600,H:3900,P:[[1000,3560],[1900,3600],[2900,3560],[3900,3600],[4600,3350],[4750,2800],[5250,2500],[5900,2700],[6250,2200],[6100,1550],[5450,1350],[4900,1700],[4300,1950],[3750,1650],[3900,1050],[4600,800],[5400,780],[5900,450],[5300,270],[4300,300],[3300,270],[2850,650],[2950,1250],[2850,1850],[3250,2350],[3700,2700],[3250,3020],[2550,2900],[2150,2400],[2250,1750],[2150,1050],[1900,450],[1200,300],[500,480],[330,1100],[800,1500],[1450,1650],[1500,2250],[900,2500],[350,2850],[420,3350]]},
+ grand:{name:'Grand tour',ponds:[[6700,1500,420,250,.1],[1500,1000,300,180,.2],[3600,3000,300,170,.3],[4500,2300,230,130,0]],W:8200,H:4700,P:[[1200,4350],[2400,4380],[3600,4340],[4800,4390],[6000,4350],[7100,4330],[7800,3950],[7750,3300],[7050,3150],[6350,3450],[5650,3300],[5550,2700],[6100,2300],[6900,2350],[7600,2100],[7850,1450],[7500,800],[6800,350],[5900,300],[5150,550],[5250,1150],[5900,1450],[5500,1850],[4750,1800],[4450,1250],[4500,650],[3900,300],[3100,350],[2850,900],[3350,1300],[3750,1800],[3700,2450],[4300,2850],[4850,3250],[4450,3700],[3500,3680],[2850,3350],[2950,2750],[2850,2100],[2250,1800],[2150,1150],[2100,500],[1400,290],[650,400],[330,950],[700,1450],[1350,1650],[1500,2250],[950,2600],[1300,3100],[2000,3300],[1850,3800],[1000,3700],[400,3900],[550,4280]]}};
+const spline=(P,n)=>{const S=[];for(let i=0;i<P.length;i++){const[a,b,c,d]=[-1,0,1,2].map(k=>P[(i+k+P.length)%P.length]);for(let j=0;j<n;j++){const t=j/n,f=k=>.5*(2*b[k]+(c[k]-a[k])*t+(2*a[k]-5*b[k]+4*c[k]-d[k])*t*t+(3*b[k]-a[k]-3*c[k]+d[k])*t*t*t);S.push([f(0),f(1)])}}return S};
+/* Points one step (10.6) apart, the average spacing of the first track, so drivers look equally far ahead on all. */
+function even(raw){const n=raw.length,cum=[0];for(let i=0;i<n;i++){const q=raw[(i+1)%n];cum.push(cum[i]+Math.hypot(q[0]-raw[i][0],q[1]-raw[i][1]))}
+ const L=cum[n],N=Math.round(L/10.6),S=[];let j=0;for(let i=0;i<N;i++){const s=i*L/N;while(cum[j+1]<s)j++;const f=(s-cum[j])/(cum[j+1]-cum[j]),a=raw[j],b=raw[(j+1)%n];S.push([a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f])}return S}
+function openUp(S){for(let pass=0;pass<240;pass++){const N=S.length,sharp=S.map((b,i)=>{const a=S[(i-6+N)%N],c=S[(i+6)%N];return Math.abs(wrap(Math.atan2(c[1]-b[1],c[0]-b[0])-Math.atan2(b[1]-a[1],b[0]-a[0])))>.36});
+  if(!sharp.includes(true))break;S=S.map((b,i)=>{let near=false;for(let k=-10;k<=10;k++)near||=sharp[(i+k+N)%N];if(!near)return b;const a=S[(i-5+N)%N],c=S[(i+5)%N];return[b[0]*.6+(a[0]+c[0])*.2,b[1]*.6+(a[1]+c[1])*.2]});if(pass%12===11)S=even(S)}return even(S)}
+let W,H,N,trackId,ponds;const START=20,S=[],targets=[];
+const at=i=>S[((i%N)+N)%N],dirAt=i=>{const a=at(i-1),b=at(i+1);return Math.atan2(b[1]-a[1],b[0]-a[0])};
 const near=(x,y)=>{let m=1e12,k=0;for(let i=0;i<N;i++){const dx=S[i][0]-x,dy=S[i][1]-y,d=dx*dx+dy*dy;if(d<m){m=d;k=i}}return[k,Math.sqrt(m)]};
 const LIMIT=TUNING.half+TUNING.verge;
 let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
-const targets=[60,130,190,250,320,385,450,520,590].map((i,n)=>{for(const s of n%2?[1,-1]:[-1,1]){const a=dirAt(i)+s*Math.PI/2,r=LIMIT+42,x=at(i)[0]+Math.cos(a)*r,y=at(i)[1]+Math.sin(a)*r;if(near(x,y)[1]>LIMIT+30&&x>40&&y>40&&x<W-40&&y<H-40)return{x,y,down:0}}}).filter(Boolean);
+/* Lay a track: everything that reads S, N, W, H and targets follows it. */
+function setTrack(id){if(!TRACKS[id])id='short';if(id===trackId)return;const T=TRACKS[id];trackId=id;W=T.W;H=T.H;ponds=T.ponds;seed=7;S.length=0;for(const p of id==='short'?spline(T.P,44):openUp(even(spline(T.P,60))))S.push(p);N=S.length;
+ const spots=id==='short'?[60,130,190,250,320,385,450,520,590]:Array.from({length:Math.floor(N/72)-1},(_,i)=>90+i*72);
+ targets.length=0;targets.push(...spots.map((i,n)=>{for(const s of n%2?[1,-1]:[-1,1]){const a=dirAt(i)+s*Math.PI/2,r=LIMIT+42,x=at(i)[0]+Math.cos(a)*r,y=at(i)[1]+Math.sin(a)*r;if(near(x,y)[1]>LIMIT+30&&x>40&&y>40&&x<W-40&&y<H-40)return{x,y,down:0}}}).filter(Boolean))}
+setTrack('short');
 /* Simulation: a pure fixed step of 1/120 s */
 const DT=1/120,noIn=()=>({mx:0,my:0,thr:0,brake:0,drift:false,ax:0,ay:0,fire:false});
 const newSim=()=>{const p=at(START),h=dirAt(START);return{t:0,x:p[0],y:p[1],h,px:p[0],py:p[1],ph:h,vx:0,vy:0,yaw:0,charge:0,drift:false,boost:0,boostN:0,aim:h,gap:0,shots:[],lap:0,lapOn:false,cp:0,laps:0,last:0,hits:0,grass:false,slip:0,ev:[]}};
@@ -73,4 +89,4 @@ function step(s,I,style,C){const T=TUNING;s.t+=DT;s.px=s.x;s.py=s.y;s.ph=s.h;
 function pilot(s){const v=Math.hypot(s.vx,s.vy),k=s.k??START,a=at(k+13+Math.round(v*.013)),I=noIn(),d=Math.atan2(a[1]-s.y,a[0]-s.x),bend=Math.abs(wrap(dirAt(k+34)-dirAt(k+4))),m=clamp(1.06-bend*.36,.45,1);
  I.mx=Math.cos(d)*m;I.my=Math.sin(d)*m;let b=620,g=null;for(const q of targets){const r=Math.hypot(q.x-s.x,q.y-s.y);if(!(q.down>0)&&r<b){b=r;g=q}}if(g){I.ax=(g.x-s.x)/b;I.ay=(g.y-s.y)/b;I.fire=b<430}return I}
 
-export { TAU, clamp, wrap, lerp, TUNING, PRESETS, W, H, S, at, dirAt, START, near, LIMIT, rnd, targets, DT, noIn, newSim, step, pilot }
+export { TAU, clamp, wrap, lerp, TUNING, PRESETS, TRACKS, setTrack, trackId, ponds, W, H, N, S, at, dirAt, START, near, LIMIT, rnd, targets, DT, noIn, newSim, step, pilot }

@@ -1,8 +1,8 @@
 # Top-Down Racer: handling and weapons test
 
-> One track, up to three rivals, five weapons. Find the driving and the fighting that feel right before building the game around them.
+> Four tracks, up to three rivals, five weapons. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.3.0*
+*Status: a test, not the game · Version: 0.4.0*
 
 There is no scoring and no race on purpose. Rivals exist so shields and weapons can be judged, and can be turned off to judge the car alone.
 
@@ -19,6 +19,7 @@ attacks. Driving skill comes first, items second. References: GeneRally and Circ
 | Aim help against cars | Off / Light / Full | Off to start with: shooting was too easy with it. Being tried |
 | How the blaster refills | Reloads when empty / slow recharge / drift to refill | Open: this test is to choose it |
 | Players | Solo, shared screen, split screen, online | Open; camera and track size follow from it |
+| Track length | About 15, 40, 57 and 82 seconds a lap | Longer was asked for after 0.3.0; which length suits is open |
 | Race length | About 1, 3 or over 5 minutes | Open |
 | Hit strength | Lose some speed / spin for a second / wreck and respawn | Being tried: shields first, then a one-second spin |
 
@@ -52,6 +53,13 @@ drive, so neither is listed, and the title screen says a controller or keyboard 
   place to read the values out. Changing one makes a fourth handling, Custom, which is kept.
 - Best laps are kept per steering style and handling, and laps with rivals apart from laps alone. A lap during which either changed isn't saved,
   and changing a Custom number clears Custom's best laps.
+
+## Tracks
+`TRACKS` in `sim.js`, picked on the title, which shows the chosen one being driven. The Test loop is the
+track the handling was tuned on and never changes. Lakeside, Forest run and Grand tour are each a list of
+corners; the game spaces the points evenly, opens up any bend too tight to drive and places the signs,
+crates and trees. Tests check that a track never comes close enough to itself to touch and that rivals can
+lap it. Best laps are kept per track.
 
 ## Fighting
 `combat.js` holds every number (`FIGHT`) and wraps the driving without changing it: with no rivals the
@@ -89,6 +97,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   Settings, so the handling is judged without them. No music.
 
 ## Changelog
+- 0.4.0: Three longer tracks, picked on the title.
 - 0.3.0: No aim help against cars, a timed block, signs that give perks, and rivals who swerve, block and go for the signs.
 - 0.2.0: Rivals, shields, the blaster's reload, and four extra weapons.
 - 0.1.0: The test track, playable on a controller through PushPlay.

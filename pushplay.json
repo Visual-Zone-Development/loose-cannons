@@ -2,9 +2,10 @@
   "$schema": "https://raw.githubusercontent.com/Visual-Zone-Development/pushplay-kit/v1/schema/manifest.schema.json",
   "id": "top-down-racer",
   "name": "Top-Down Racer",
-  "description": "Throw a little red racer round a toy circuit, slide it through the bends for a boost and shoot it out with up to three rivals. Knock their shots back, and shoot the signs for speed, shields and ammo. This is a test build: try it all and tune the car until it feels right.",
-  "version": "0.3.0",
+  "description": "Throw a little red racer round four toy circuits, slide it through the bends for a boost and shoot it out with up to three rivals. Knock their shots back, and shoot the signs for speed, shields and ammo. This is a test build: try it all and tune the car until it feels right.",
+  "version": "0.4.0",
   "whatsNew": {
+    "0.4.0": "Three longer tracks: Lakeside, Forest run and Grand tour, from about 40 seconds to nearly a minute and a half a lap. Pick one on the title screen",
     "0.3.0": "Harder shooting: lead your shots, because rivals swerve and block. Block shots yourself, or time it well and send them back. Shoot the signs by the track for speed, a shield or a full blaster",
     "0.2.0": "Rivals who shoot back, shields on every car, a blaster that reloads and four extra weapons: scatter, rocket, bouncer and mines",
     "0.1.0": "The test track, with three ways to steer, three kinds of handling and five numbers to tune"

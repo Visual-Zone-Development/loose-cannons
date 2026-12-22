@@ -1,7 +1,7 @@
 // Everything on the track is drawn here: ground, tyre marks, sparks, targets, the car, trees and
 // the camera. The drawing is the design page's, unchanged; it only learned to draw into any
 // rectangle, so the game, the title screen and the cover art all show the same track.
-import { TAU, clamp, wrap, lerp, TUNING, W, H, S, at, dirAt, START, near, LIMIT, rnd, targets } from './sim.js'
+import { TAU, clamp, wrap, lerp, TUNING, W, H, S, at, dirAt, START, near, LIMIT, ponds, rnd, targets, trackId } from './sim.js'
 import { FIGHT } from './combat.js'
 
 const GRASS = '#86c95c'
@@ -23,12 +23,20 @@ const outline = () => {
   return p
 }
 
-const trees = []
-for (let i = 0; i < 900 && trees.length < 130; i++) {
-  const x = rnd() * W, y = rnd() * H, r = 24 + rnd() * 20
-  if (near(x, y)[1] > LIMIT + r + 16 && ((x - 2090) / 360) ** 2 + ((y - 410) / 200) ** 2 > 1.15 && !trees.some((t) => Math.hypot(t.x - x, t.y - y) < (t.r + r) * 0.8) && !targets.some((t) => Math.hypot(t.x - x, t.y - y) < r + 48) && !(x > 850 && x < 1420 && y > 1690)) trees.push({ x, y, r, k: rnd() })
+let sceneryOf = null
+let trees = []
+/** The current track's trees, clear of the road, the ponds and the signs. The same every time. */
+function plant() {
+  if (sceneryOf === trackId) return
+  sceneryOf = trackId
+  trees = []
+  const most = Math.round((130 * W * H) / (2860 * 1800)), inPond = (x, y) => ponds.some(([px, py, a, b]) => ((x - px) / (a + 30)) ** 2 + ((y - py) / (b + 30)) ** 2 <= 1.15)
+  for (let i = 0; i < most * 7 && trees.length < most; i++) {
+    const x = rnd() * W, y = rnd() * H, r = 24 + rnd() * 20
+    if (near(x, y)[1] > LIMIT + r + 16 && !inPond(x, y) && !trees.some((t) => Math.hypot(t.x - x, t.y - y) < (t.r + r) * 0.8) && !targets.some((t) => Math.hypot(t.x - x, t.y - y) < r + 48) && !(trackId === 'short' && x > 850 && x < 1420 && y > 1690)) trees.push({ x, y, r, k: rnd() })
+  }
+  trees.sort((a, b) => a.y - b.y)
 }
-trees.sort((a, b) => a.y - b.y)
 
 /** The ground, in world units, on any context: pond, barrier, grass verge, kerbs, road, start line. */
 export function paintGround(x) {
@@ -37,20 +45,22 @@ export function paintGround(x) {
   const p = outline()
   x.fillStyle = GRASS
   x.fillRect(0, 0, W, H)
-  x.fillStyle = '#5fb7de'
-  x.beginPath()
-  x.ellipse(2090, 410, 330, 170, -0.12, 0, TAU)
-  x.fill()
-  x.strokeStyle = '#f0dfa6'
-  x.lineWidth = 16
-  x.stroke()
-  x.strokeStyle = '#ffffff55'
-  x.lineWidth = 5
-  for (const [a, b, l] of [[1950, 360, 90], [2130, 440, 130], [2240, 340, 70]]) {
+  for (const [px, py, a, b, tilt] of ponds) {
+    x.fillStyle = '#5fb7de'
     x.beginPath()
-    x.moveTo(a, b)
-    x.lineTo(a + l, b)
+    x.ellipse(px, py, a, b, tilt, 0, TAU)
+    x.fill()
+    x.strokeStyle = '#f0dfa6'
+    x.lineWidth = 16
     x.stroke()
+    x.strokeStyle = '#ffffff55'
+    x.lineWidth = 5
+    for (const [dx, dy, l] of [[-0.42, -0.29, 0.27], [0.12, 0.18, 0.39], [0.45, -0.41, 0.21]]) {
+      x.beginPath()
+      x.moveTo(px + a * dx, py + b * dy)
+      x.lineTo(px + a * (dx + l), py + b * dy)
+      x.stroke()
+    }
   }
   const st = (w, col, dash) => {
     x.setLineDash(dash || [])
@@ -100,16 +110,36 @@ const layerCanvas = (scale) => {
   return c
 }
 
-// The painted ground is shared by every view, and painted again only when its sharpness changes.
-let ground = null
-let groundScale = 0
-function groundAt(scale) {
-  if (groundScale !== scale) {
-    ground = layerCanvas(scale)
-    paintGround(ground.getContext('2d'))
-    groundScale = scale
+// The ground is painted once in square tiles, as the camera nears them: a long track is too big for
+// one picture. All views share the tiles, and the ones not seen for longest are painted over.
+const TILE = 1024
+const TILES = 24
+let tiles = new Map()
+let tilesFor = ''
+function drawGround(g, scale, x0, y0, x1, y1) {
+  if (tilesFor !== trackId + scale) {
+    tilesFor = trackId + scale
+    tiles = new Map()
   }
-  return ground
+  const side = TILE / scale
+  for (let j = Math.max(0, Math.floor(y0 / side)); j * side < Math.min(H, y1); j++)
+    for (let i = Math.max(0, Math.floor(x0 / side)); i * side < Math.min(W, x1); i++) {
+      const key = i + ',' + j
+      let c = tiles.get(key)
+      if (!c) {
+        const old = tiles.size >= TILES ? tiles.keys().next().value : null
+        c = old ? tiles.get(old) : document.createElement('canvas')
+        if (old) tiles.delete(old)
+        c.width = c.height = TILE
+        const x = c.getContext('2d')
+        x.setTransform(scale, 0, 0, scale, -i * TILE, -j * TILE)
+        paintGround(x)
+      }
+      tiles.delete(key)
+      tiles.set(key, c)
+      // A hair larger than its place, so no seam shows between tiles.
+      g.drawImage(c, i * side, j * side, side + 0.6, side + 0.6)
+    }
 }
 
 /** Each sign's colour, the dark edge under it, and the symbol's own colour. */
@@ -175,7 +205,16 @@ export function createView({ vector = false, skidScale = 0.7 } = {}) {
   /** Where each car's tyre marks last ended, by car. */
   let lastSk = []
   let vw = 1, vh = 1, base = 1, ox0 = 0, oy0 = 0
-  const skid = layerCanvas(skidScale)
+  /** Tyre marks, as sharp as the track's size allows. */
+  let skid = null
+  let skidOf = null
+  const freshSkid = () => {
+    plant()
+    if (skidOf === trackId) return skid.getContext('2d').clearRect(0, 0, W, H)
+    skidOf = trackId
+    skid = layerCanvas(Math.min(skidScale, vector ? skidScale : 3000 / W))
+  }
+  freshSkid()
   let g = null
 
   const puff = (x, y, vx, vy, t, r, c) => {
@@ -518,7 +557,7 @@ export function createView({ vector = false, skidScale = 0.7 } = {}) {
   const shake = (much) => (trauma = Math.min(1, trauma + much))
 
   function reset(s) {
-    skid.getContext('2d').clearRect(0, 0, W, H)
+    freshSkid()
     lastSk = []
     parts = []
     sparks = []
@@ -564,7 +603,7 @@ export function createView({ vector = false, skidScale = 0.7 } = {}) {
     g.scale(k, k)
     g.translate(-cam.x - ox, -cam.y - oy)
     if (vector) paintGround(g)
-    else g.drawImage(groundAt(low ? 1 : 1.4), 0, 0, W, H)
+    else drawGround(g, low ? 1 : 1.4, cam.x + ox - hw / cam.z, cam.y + oy - hh / cam.z, cam.x + ox + hw / cam.z, cam.y + oy + hh / cam.z)
     const cars = world ? world.cars : [{ s, id: 0 }]
     const pose = (q) => ({ x: lerp(q.px, q.x, al), y: lerp(q.py, q.y, al), h: q.ph + wrap(q.h - q.ph) * al })
     /* tyre marks */
