@@ -2,7 +2,9 @@
 // engine and tyre loop that is off until the player turns it on in Settings.
 
 export function createCarSounds(audio) {
-  let loop = null
+  let loop = null, sky = null
+  /** What each storm sounds like: the pitch its hiss is centred on, how narrow, how loud. */
+  const SKIES = { rain: [2600, 0.5, 0.075], night: [2400, 0.5, 0.075], mud: [700, 0.7, 0.09], sand: [900, 0.8, 0.1], snow: [480, 1, 0.09], fog: [260, 0.8, 0.05] }
 
   function build() {
     const c = audio.ctx
@@ -36,6 +38,29 @@ export function createCarSounds(audio) {
   }
 
   return {
+    /** Every frame: rain or wind as strong as the storm, silent without one. */
+    weather(storm) {
+      if (!audio.ctx || !audio.unlocked || (!sky && !storm?.amt)) return
+      const c = audio.ctx, t = c.currentTime
+      if (!sky) {
+        const buffer = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), data = buffer.getChannelData(0)
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+        const hiss = c.createBufferSource(), band = c.createBiquadFilter(), out = c.createGain()
+        hiss.buffer = buffer
+        hiss.loop = true
+        band.type = 'bandpass'
+        out.gain.value = 0
+        hiss.connect(band).connect(out).connect(audio.buses.sfx)
+        hiss.start()
+        sky = { band, out }
+      }
+      const [freq, q, gain] = SKIES[storm?.kind] ?? [800, 1, 0], blow = storm?.gust ?? 0
+      if (gain) {
+        sky.band.frequency.setTargetAtTime(freq * (1 + blow * 0.5), t, 0.2)
+        sky.band.Q.setTargetAtTime(q, t, 0.2)
+      }
+      sky.out.gain.setTargetAtTime(gain * (storm?.amt ?? 0) * (1 + blow * 1.2), t, 0.25)
+    },
     /** Every frame: s is the car while driving, null when nothing should be heard. */
     update(s, on) {
       if (!audio.ctx || !audio.unlocked) return
@@ -61,6 +86,13 @@ export function createCarSounds(audio) {
       // Higher at each stage of a drift, so the ear knows when to let go.
       if (e === 'stage') audio.tone({ freq: [0, 520, 700, 940][a], dur: 0.09, type: 'triangle', gain: 0.15, slide: 90 })
       if (e === 'twist') [660, 520, 780].forEach((freq, i) => audio.tone({ freq, dur: 0.13, type: 'square', gain: 0.07, delay: i * 0.12 }))
+      if (e === 'thunder') {
+        audio.noise({ dur: 0.9, gain: 0.24 * near })
+        audio.tone({ freq: 95, dur: 1.2, type: 'sine', gain: 0.26 * near, slide: -55 })
+      }
+      if (e === 'splash') audio.noise({ dur: 0.2, gain: 0.13 * near })
+      if (e === 'struck') audio.tone({ freq: 900, dur: 0.3, type: 'sawtooth', gain: 0.12 * near, slide: -750 })
+      if (e === 'gust') audio.noise({ dur: 0.7, gain: 0.09 })
       if (e === 'tyre') audio.noise({ dur: 0.18, gain: 0.26 * near })
       if (e === 'strip') audio.tone({ freq: 420, dur: 0.25, type: 'triangle', gain: 0.17 * near, slide: 620 })
       if (e === 'dent') audio.tone({ freq: 330, dur: 0.1, type: 'square', gain: 0.09 * near, slide: -90 })

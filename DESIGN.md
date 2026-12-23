@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.14.0*
+*Status: a test, not the game · Version: 0.15.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -108,13 +108,38 @@ Each has a landmark, picked by the owner from two mock-ups a map (2026-12-23), a
 They are scenery only: nothing to hit or shoot. `landmarks.js` holds the models, `tracks.js` where each stands, and
 `test/landmarks.test.mjs` checks that none is on a road or hides one. Stretch: maps drawn by hand.
 
+## Storms
+Asked for by the owner after seeing No Plates (2026-12-23), which has seasons and weather; a storm arriving mid-race is our own. Picked from
+mock-ups: all six kinds, and "a real change" to the driving. Rules and every number are in `storm.js` (`STORMS`, `WEATHER`).
+- **Lap one is always dry**, driven to the hundredth as it would be without a storm. Near its end a message names what is coming. The storm
+  builds to about half through lap two and to full strength early in lap three. It follows the leader's distance and never eases.
+- A storm takes the place of the oil, tyres or strips that land on other tracks: one surprise at a time.
+
+| Map | Storm | What is special |
+|---|---|---|
+| Picnic Park | Thunderstorm | Puddles slow you; lightning marks a spot for 1.5 s, then strikes it |
+| Palm Bay | Sandstorm | A gust every 5 s or so pushes every car the same way; you see less far |
+| Timber Valley | Autumn gale | The least grip after snow, and puddles of mud |
+| Driftwood Coast | Sea fog | Hides the road ahead; the small map shows it |
+| Pinewood Pass | Blizzard | Fresh snow is the slipperiest; where cars have been it is nearly dry, and slowly snows over |
+| Lantern Loop | Night storm | Dark but for headlights, with puddles and lightning |
+
+- **What it does to the car:** at full strength the grip is 36 to 66% of dry, a drift holds less, and cars pick up speed more slowly. Drifts
+  charge a touch quicker and boosts last a little longer, so drifting is still the way to win (a test checks all six). The dry handling (`KART`) is never changed.
+- **What you see is what the car feels:** puddles and cleared snow are one small picture (`mask`), written by the rules and drawn on the road by
+  `land.js`. A puddle never covers the whole road.
+- **Fair to see:** cars show through fog and sand, the ramp stays clear of snow, and rivals steer round the same lightning and puddles. Reduced shake also softens the flash.
+- Surprise cup tracks have one about half the time, chosen by their setting. Switchback and the four fighting tracks have none.
+- Car setup → Storms turns them off. Best times with and without are kept apart.
+- Next, already picked: cliffs and waterfalls, and richer ground.
+
 ## The Surprise cup
 For a change: three races by the drift race's rules, each on a track from the list of about 300 good ones, 10, 7, 4 and 2 points, level points settled by the last race.
 - **A different track every race.** `maker.js` turns a number into a track: a random branching shape on a grid, the road round its outside,
   every row and column pushed to and fro so that it weaves. It throws away any that come near themselves, are too tight or short, or
   have no straight for the start or one longer than 125 points. A lap is about 17 to 28 s. About half have a ramp. The setting and name come from the
   number too. `test/cup.test.mjs` checks 24 of them, and that drifting beats full stick there.
-- **Surprises.** When the leader starts lap two, and again on lap three, four patches of one thing land: oil (little grip for a moment), loose
+- **Surprises.** On tracks without a storm: when the leader starts lap two, and again on lap three, four patches of one thing land: oil (little grip for a moment), loose
   tyres over half the road, or boost strips. Two different ones a race, and the first stays. Never close ahead of a car, and a
   jump clears them. Numbers are in `RACE`. Switchback has them too.
 - **Rivals** are dealt the three skills afresh each race, with a little luck on top, and miss a bend now and then. On a new track
@@ -228,6 +253,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   Settings, so the handling is judged without them. No music.
 
 ## Changelog
+- 0.15.0: Storms that build through a race, a different one on each set map.
 - 0.14.0: A landmark for each set map, and things to match along its roads.
 - 0.13.0: Six set maps in two cups, forks as long roads of their own, wider lanes, crates and hay where the roads join.
 - 0.12.0: Forks on every race track, wider roads, a gate that takes three hits, hay as the thing to shoot.

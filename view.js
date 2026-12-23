@@ -1,9 +1,11 @@
 // Draws the race in 3D: the camera, the cars, everything that moves, and the effects. The track
 // itself is scene.js and the models models.js. Nothing here changes the game; it only looks at it.
-import { KART, TUNING, clamp, lerp, targets, trackId, wrap } from './sim.js'
+import { KART, LIMIT, TUNING, clamp, lerp, targets, trackId, wrap } from './sim.js'
 import { FIGHT } from './combat.js'
 import { CUT_HALF, course } from './course.js'
 import { PITCH, buildScene } from './scene.js'
+import { U, applyWeather, createFall, sprayOf } from './land.js'
+import { WEATHER } from './storm.js'
 import { GUNS } from './guns.js'
 import { WAY, waySide } from './ways.js'
 import { RACE } from './race.js'
@@ -108,7 +110,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
   const camera = new THREE.PerspectiveCamera(FOV, 1.6, 200, 6000)
   const moving = new THREE.Group()
   const cam = { x: 0, y: 0, z: 1 }
-  let place = null, placeOf = null, space = [0, 0], tier = null, trauma = 0, parts = [], rect = { x: 0, y: 0, w: 1, h: 1 }
+  let place = null, placeOf = null, space = [0, 0], tier = null, trauma = 0, flash = 0, struck = null, spray = null, clock = 0, parts = [], rect = { x: 0, y: 0, w: 1, h: 1 }
 
   // --- What moves ---
   const cars = PAINT.map((_, i) => {
@@ -221,6 +223,24 @@ export function createView(canvas, { quality = 'high' } = {}) {
   let ajar = 0
   const blastBall = ballGeometry(1)
   const blasts = pool(moving, () => new THREE.Mesh(blastBall, new THREE.MeshBasicMaterial({ color: '#ffcf55', transparent: true, depthWrite: false })))
+  const fall = createFall()
+  moving.add(fall.mesh)
+  // Where lightning is about to strike: a ring closing on a spot that fills; then the bolt itself.
+  const S = WEATHER.bolt.size, warnings = pool(moving, () => {
+    const g = new THREE.Group(), fill = new THREE.Mesh(new THREE.CircleGeometry(S, 40).rotateX(-Math.PI / 2), flat('#ffe45c', 0.4)), rim = new THREE.Mesh(ringOf(S - 6, S), flat('#fff3a8', 1)), closing = new THREE.Mesh(ringOf(S - 4, S), flat('#ffffff', 0.9))
+    g.add(fill, rim, closing)
+    for (const m of g.children) m.renderOrder = 3
+    g.userData = { fill, closing }
+    return g
+  })
+  const zigzag = [[0, 0], [16, 70], [-10, 95], [20, 190], [-6, 215], [30, 420]].flatMap(([x, y], i, all) => {
+    if (!i) return []
+    const [a, b] = all[i - 1], long = Math.hypot(x - a, y - b)
+    return [[box(7, long + 5, 7).rotateZ(-Math.atan2(x - a, y - b)).translate((x + a) / 2, (y + b) / 2, 0), '#ffffff']]
+  })
+  const bolt3 = new THREE.Mesh(toGeometry(solid(zigzag, true)), flat('#fff7cf', 1))
+  bolt3.visible = false
+  moving.add(bolt3)
   const puffs = new THREE.InstancedMesh(ballGeometry(1), new THREE.MeshLambertMaterial({ emissive: '#ffffff', emissiveIntensity: 0.25, transparent: true, opacity: 0.88 }), MOST_PUFFS)
   puffs.frustumCulled = false
   puffs.setColorAt(0, new THREE.Color())
@@ -266,6 +286,14 @@ export function createView(canvas, { quality = 'high' } = {}) {
       if (a.id === 0) trauma = Math.min(1, trauma + 0.5)
       burst(16, b, c, 240, 0.5, 7, ['#e8bd5a', '#f7dd95', '#b98a35'], 14)
     }
+    if (e === 'splash') burst(9, a.s.x, a.s.y, 210, 0.4, 7, [spray ?? '#cfdcf5', '#ffffff'], 5)
+    if (e === 'bolt') {
+      flash = 1
+      struck = { x: a, y: b, t: 0.22 }
+      burst(14, a, b, 260, 0.45, 7, ['#fff6c0', '#ffffff', '#9fc0ff'], 12)
+      burst(8, a, b, 120, 0.9, 10, ['#5a5068', '#8a8098'], 8)
+    }
+    if (e === 'struck' && a.id === 0) trauma = Math.min(1, trauma + 0.6)
     if (e === 'dent') burst(14, a, b, 230, 0.4, 7, ['#fff4ee', '#e23a28', PINK], 26)
     if (e === 'strip') burst(8, a.s.x, a.s.y, 200, 0.35, 6, ['#ff7a1f', '#ffffff'], 10)
     if (e === 'land') {
@@ -300,7 +328,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
     lastMark = []
     parts = []
     gusts = []
-    trauma = 0
+    trauma = flash = 0
+    struck = null
     cam.x = s.x
     cam.y = s.y
   }
@@ -333,6 +362,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
       const k = feel.stages.filter((q) => s.charge >= q).length
       if (k) puff(a, b, -s.vx * 0.3 + (Math.random() - 0.5) * 160, -s.vy * 0.3 + (Math.random() - 0.5) * 160, 0.28, 5, SPARK[k], 6, 50)
     }
+    // Spray, snow or sand off the back wheels.
+    if (spray && sp > 200) for (const q of [-15, 15]) puff(rx - n * q, ry + c * q, -s.vx * 0.12 - n * q * 3.5, -s.vy * 0.12 + c * q * 3.5, 0.45, 7, spray, 5, 40)
     if (s.boost > 0) puff(rx - c * 14, ry - n * 14, -s.vx * 0.25, -s.vy * 0.25, 0.34, 11, SPARK[s.boostN], 9, 5)
   }
 
@@ -425,6 +456,13 @@ export function createView(canvas, { quality = 'high' } = {}) {
       if (dt > 0 && Math.random() < dt * 90) puff(b.x, b.y, 0, 0, 0.35, 9, Math.random() < 0.5 ? '#ffc21f' : '#fff3c0', SHOT_Y, 0)
     })
     drawTools(world, dt)
+    const strikes = world.storm?.strikes ?? []
+    warnings(strikes.length, (g, i) => {
+      const q = strikes[i], f = clamp(1 - q.t / WEATHER.bolt.warn, 0, 1)
+      g.position.set(q.x, 4.8, q.y)
+      g.userData.fill.scale.setScalar(Math.max(0.05, f))
+      g.userData.closing.scale.setScalar(2.4 - 1.4 * f)
+    })
     for (const perk in signs) {
       const mine = world.race && !world.guns ? [] : targets.filter((q) => q.perk === perk)
       signs[perk](mine.length, (g, i) => {
@@ -592,6 +630,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     cam.z += (1 - C.zoomOut * clamp(sp / 700, 0, 1.25) * (calm ? 0.5 : 1) - cam.z) * K * 0.6
     if (hold) Object.assign(cam, hold)
     trauma = Math.max(0, trauma - dt * 2.2)
+    spray = sprayOf(world?.storm)
     const m = calm || !(dt > 0) ? 0 : trauma * trauma * 14, ox = (Math.random() - 0.5) * m, oy = (Math.random() - 0.5) * m
 
     for (const c of cars) c.group.visible = c.ring.visible = c.bumper.visible = false
@@ -606,6 +645,17 @@ export function createView(canvas, { quality = 'high' } = {}) {
     aimLine.position.set(x, 0, y)
     aimLine.rotation.y = -s.aim
     if (world) drawWorld(world, dt)
+    clock += dt
+    flash = Math.max(0, flash - dt * 4)
+    if (struck && (struck.t -= dt) <= 0) struck = null
+    bolt3.visible = Boolean(struck)
+    if (struck) bolt3.position.set(struck.x, 4, struck.y)
+    U.uTime.value = clock
+    U.uMid.value.set(cam.x, cam.y)
+    list.forEach((c, i) => U.uCars.value[i].set(...pose(c.s).slice(0, 2), Math.cos(c.s.h), Math.sin(c.s.h)))
+    // Less of a flash for anyone who asked for calm.
+    applyWeather(place, world?.storm, { limit: LIMIT, flash: flash * flash * (calm ? 0.15 : 0.6) })
+    fall.draw(world?.storm, cam, dt, tier.puffs)
     drawPuffs(dt)
 
     // The same amount of track shows whatever the screen's shape, as much as the drawing board's 1250 × 700.

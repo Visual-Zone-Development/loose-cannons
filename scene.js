@@ -112,7 +112,8 @@ export function buildScene() {
   const keep = (x) => (rubbish.push(x), x)
   reseed(11)
   scene.background = new THREE.Color(C.grass)
-  scene.add(new THREE.HemisphereLight(C.sky, C.bounce, C.fill))
+  const hemi = new THREE.HemisphereLight(C.sky, C.bounce, C.fill)
+  scene.add(hemi)
   const sun = new THREE.DirectionalLight(C.sun, C.power)
   sun.shadow.bias = -0.0006
   sun.shadow.normalBias = 1.5
@@ -143,12 +144,12 @@ export function buildScene() {
   const paint = new THREE.Color()
   const near2 = ([x, z]) => near0(x, z)[1]
   /** A strip along the whole road from offset a to b (b further right), at heights ya and yb. */
-  const strip = (kind, a, b, ya, yb, { colour = () => '#ffffff', sway = 0, skip = null, on = TRACK } = {}) => {
+  const strip = (kind, a, b, ya, yb, { colour = () => '#ffffff', sway = 0, skip = null, on = TRACK, row = 0 } = {}) => {
     const upright = a === b
     const point = (k, o, y, outer) => {
       const w = sway && outer ? Math.sin(((k % N) * TAU * 30) / N) * sway + Math.sin(((k % N) * TAU * 97) / N) * sway * 0.5 : 0
       const [x, z] = on.side(k, o + Math.sign(o) * w)
-      return [x, y, z, (k * 10.6) / 160, o / 160]
+      return [x, y, z, (k * 10.6) / 160, o / 160 + row * 100]
     }
     for (let i = 0; i < on.n; i++) {
       if (skip?.(i)) continue
@@ -199,11 +200,11 @@ export function buildScene() {
     }
   }
   // The other ways round: the same road, narrower, with rails of their own.
-  for (const way of ways) {
+  ways.forEach((way, w) => {
     const on = { n: way.pts.length - 1, side: (i, o) => waySide(way, i, o).slice(0, 2), dir: (i) => way.dirs[Math.min(i, way.dirs.length - 1)] }, W2 = WAY.half
     const nearer = (more, o) => (i) => near2(on.side(i, o)) < more
-    strip('runoff', -W2 - 30, W2 + 30, 0.7, 0.7, { on })
-    strip('road', -W2, W2, 1.6, 1.6, { on })
+    strip('runoff', -W2 - 30, W2 + 30, 0.7, 0.7, { on, row: w + 1 })
+    strip('road', -W2, W2, 1.6, 1.6, { on, row: w + 1 })
     for (const s of [-1, 1]) {
       const flat = (a, b, ...rest) => strip('solid', Math.min(s * a, s * b), Math.max(s * a, s * b), ...rest), joined = nearer(R + 6, s * W2)
       flat(W2 - 9, W2 - 3, 2.5, 2.5, { colour: () => C.edge, skip: joined, on })
@@ -220,9 +221,9 @@ export function buildScene() {
         put(post, x, 0, z, -on.dir(i), 1, (top + 3) / 29)
       }
     }
-  }
+  })
   const jump = rampAt()
-  if (jump) put(rampSolid(RAMP.long, RAMP.half, RAMP.high), jump.x, 2, jump.y, -jump.h)
+  if (jump) put(rampSolid(RAMP.long, RAMP.half, RAMP.high), jump.x, 2, jump.y, -jump.h, 1, 1, 'clean')
   // The shortcut: a dirt lane between its own rails, from one gate to the other.
   if (cut) {
     const lane = (t, off) => [cut.x + cut.ux * t - cut.uy * off, cut.y + cut.uy * t + cut.ux * off], [from, to] = cut.gates.map((g) => g.t)
@@ -395,21 +396,25 @@ export function buildScene() {
   // --- Turn the heaps into meshes ---
   const lit = (o) => keep(new THREE.MeshLambertMaterial(o))
   const materials = {
-    solid: painted,
+    solid: Object.assign(keep(painted.clone()), { userData: { kind: 'thing' } }),
+    // The ramp stays clear of snow and sand: it has to be seen.
+    clean: painted,
     glow: keep(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })),
     runoff: lit({ map: keep(speckled(C.runoff, '#7c3d24', '#f0b070', 9000)) }),
     road: lit({ map: keep(speckled(C.road, '#3e3560', '#d9cfe6', 16000)) }),
     rubber: keep(new THREE.MeshBasicMaterial({ color: '#2b2140', transparent: true, opacity: 0.15, depthWrite: false })),
     ruts: lit({ color: '#8f4c28', transparent: true, opacity: 0.45, depthWrite: false })
   }
+  // What each is to the weather: see land.js.
+  for (const [k, kind] of [['road', 'road'], ['runoff', 'runoff'], ['rubber', 'plain'], ['glow', 'plain'], ['ruts', 'plain']]) materials[k].userData.kind = kind
   for (const h of heaps.values()) {
     const g = keep(new THREE.BufferGeometry())
     g.setAttribute('position', new THREE.Float32BufferAttribute(h.position, 3))
     if (h.normal.length) g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(h.normal, (v) => Math.round(v * 127)), 3, true))
-    if (h.kind === 'solid' || h.kind === 'glow') g.setAttribute('color', new THREE.BufferAttribute(Uint16Array.from(h.color, (v) => Math.min(65535, v * 65535)), 3, true))
+    if (['solid', 'glow', 'clean'].includes(h.kind)) g.setAttribute('color', new THREE.BufferAttribute(Uint16Array.from(h.color, (v) => Math.min(65535, v * 65535)), 3, true))
     if (h.uv.length && (h.kind === 'road' || h.kind === 'runoff')) g.setAttribute('uv', new THREE.Float32BufferAttribute(h.uv, 2))
     const m = new THREE.Mesh(g, materials[h.kind])
-    m.castShadow = h.kind === 'solid'
+    m.castShadow = h.kind === 'solid' || h.kind === 'clean'
     m.receiveShadow = h.kind !== 'rubber'
     m.renderOrder = h.kind === 'rubber' || h.kind === 'ruts' ? 1 : 0
     m.matrixAutoUpdate = false
@@ -424,7 +429,7 @@ export function buildScene() {
   }
   const land = keep(grassy(C))
   land.repeat.set((W + 5000) / 900, (H + 5000) / 900)
-  flat(new THREE.PlaneGeometry(W + 5000, H + 5000), lit({ map: land }), W / 2, 0, H / 2)
+  flat(new THREE.PlaneGeometry(W + 5000, H + 5000), Object.assign(lit({ map: land }), { userData: { kind: 'land' } }), W / 2, 0, H / 2)
   const sand = lit({ color: '#d9a866' }), water = lit({ color: '#4c9cc4', emissive: '#123a5a' })
   for (const [x, z, a, b, tilt] of ponds) {
     flat(new THREE.CircleGeometry(1, 40).scale(a + 26, b + 26, 1), sand, x, 0.9, z, -tilt)
@@ -450,6 +455,11 @@ export function buildScene() {
 
   return {
     scene,
+    C,
+    hemi,
+    ruts: materials.ruts,
+    tint: new THREE.Color(),
+    other: new THREE.Color(),
     stands,
     boards: shown,
     sun,

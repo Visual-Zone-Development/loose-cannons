@@ -5,6 +5,7 @@
 import { CUT_HALF, along, course, side } from './course.js'
 import { GUNS, moveArms, moveGun, railCut } from './guns.js'
 import { locateOn, railWay, wayAt } from './ways.js'
+import { moveStorm } from './storm.js'
 import { afterStep, beforeStep, isRace, lineUp, moveRace, placeCar, racer } from './race.js'
 import { moveTools, tactics, useTools } from './tools.js'
 import { DT, H, KART, LIMIT, N, PRESETS, S, START, TAU, TUNING, W, at, clamp, dirAt, lerp, near, newSim, noIn, setDetour, setLocate, step, targets, wrap } from './sim.js'
@@ -68,7 +69,7 @@ function newCar(id, k = START, off = 0) {
 const GRID = [null, [START + 9, -46], [START + 9, 46], [START + 18, 0]]
 
 /** On a race track there is no fighting, whatever the mode asked for: see race.js. rivals: how many computer cars, 0 to 3. reload: a key of RELOADS. rush: gain speed on straights. */
-export function newWorld({ mode = 'guns', rivals = 0, reload = 'reload', aim = 'off', rush = false, round = 2, guns = false, seed = 7 } = {}) {
+export function newWorld({ mode = 'guns', rivals = 0, reload = 'reload', aim = 'off', rush = false, round = 2, guns = false, storm = false, seed = 7 } = {}) {
   if (isRace()) mode = 'race'
   const { crates, shields, traps, cut, ways = [] } = course()
   const w = { t: 0, guns: mode === 'race' && guns, mode, reload, aim, rush, seed, ways, cut, gate: 0, traps: traps.map((q) => ({ ...q, down: 0, left: GUNS.open })), hazards: [], bombs: [], volley: 0, cars: [newCar(0)], shots: [], mines: [], blasts: [], crates: (mode === 'guns' || mode === 'race' ? crates : []).map(([k, off]) => ({ k, off, x: side(k, off)[0], y: side(k, off)[1], down: 0 })), pickups: (mode === 'guns' ? [] : shields).map(([k, off]) => ({ k, off, x: side(k, off)[0], y: side(k, off)[1], down: 0 })), ev: [] }
@@ -78,7 +79,7 @@ export function newWorld({ mode = 'guns', rivals = 0, reload = 'reload', aim = '
   setLocate(null)
   setRivals(w, rivals)
   if (mode === 'race') {
-    lineUp(w, round, guns)
+    lineUp(w, round, guns, storm)
     setLocate(locateOn)
     setDetour((s, d) => {
       if (s.on || wayAt(w.ways, s, 14)) return true
@@ -551,6 +552,7 @@ function stepRace(w, I, style, tuning = KART) {
     car.s.ev.length = 0
   }
   bump(w)
+  if (w.storm) moveStorm(w)
   if (w.guns && !(w.race.count > 0)) moveArms(w)
 }
 

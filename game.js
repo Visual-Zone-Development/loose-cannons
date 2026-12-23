@@ -16,6 +16,7 @@ import { goodTrack } from './maker.js'
 import { CUPS, GOOD, MAPS } from './tracks.js'
 import { POINTS, TWISTS, isRace, placeOf, standings } from './race.js'
 import { TOOLS, TOOL_NAMES } from './tools.js'
+import { stormHere } from './storm.js'
 import { createView, noGraphicsChip } from './view.js'
 import { WEAPON_ICONS, drawPerk } from './icons.js'
 import { PAINT } from './models.js'
@@ -36,7 +37,7 @@ const settings = createSettings(ID, { rumble: true, engine: false })
 const audio = createAudio({ settings })
 const sounds = createCarSounds(audio)
 // custom: the player's own tuning, kept beside the three presets once they change a number.
-const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, mode: 'duel', aim: 'off', rush: true, track: 'sunny', met: '', cups: 0, won: {}, guns: true })
+const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, mode: 'duel', aim: 'off', rush: true, track: 'sunny', met: '', cups: 0, won: {}, guns: true, storms: true })
 
 /** The five numbers a player can change: label, lowest, highest, step. */
 const RANGES = { grip: ['Grip', 1, 14, 0.5], driftGrip: ['Grip in a drift', 0.5, 5, 0.1], turn: ['Turning', 2, 6, 0.1], accel: ['Acceleration', 250, 1200, 10], top: ['Top speed', 300, 800, 10] }
@@ -48,6 +49,7 @@ if (![0, 1, 2, 3].includes(save.data.rivals)) save.data.rivals = 3
 if (!MODES[save.data.mode]) save.data.mode = 'duel'
 if (!AIMS[save.data.aim]) save.data.aim = 'off'
 if (typeof save.data.guns !== 'boolean') save.data.guns = true
+if (typeof save.data.storms !== 'boolean') save.data.storms = true
 if (typeof save.data.rush !== 'boolean') save.data.rush = true
 
 const theme = createTheme({ accent: '#ffcf33', onAccent: '#241c00', info: '#4db8ff' })
@@ -111,7 +113,7 @@ view.reset(sim)
 
 /** Each track has its own best laps; laps alone, laps in traffic, with shortcuts to open and with fast straights are kept apart. */
 const onTrack = () => (save.data.track === 'short' ? '' : `${save.data.track}:`)
-const bestKey = () => cup ? 'cup' : isRace(save.data.track) ? `race:${save.data.track}:${save.data.style}${save.data.guns ? ':guns' : ''}` : `${onTrack()}${save.data.style}/${save.data.preset}${save.data.rivals ? '/rivals' : ''}${save.data.mode === 'traps' ? '/traps' : ''}${save.data.rush ? '/fast' : ''}`
+const bestKey = () => cup ? 'cup' : isRace(save.data.track) ? `race:${save.data.track}:${save.data.style}${save.data.guns ? ':guns' : ''}${save.data.storms && stormHere(1) ? ':storm' : ''}` : `${onTrack()}${save.data.style}/${save.data.preset}${save.data.rivals ? '/rivals' : ''}${save.data.mode === 'traps' ? '/traps' : ''}${save.data.rush ? '/fast' : ''}`
 const secs = (t) => (t ? t.toFixed(2) : '–')
 const say = (text, time = 1.6) => {
   flash = text
@@ -130,7 +132,7 @@ function showSetup() {
     else if (it.id === 'preset') {
       it.value = race ? 'Kart' : save.data.preset
       it.options = (race ? ['Kart'] : presetNames()).map((value) => ({ value, label: value }))
-    } else if (['rivals', 'mode', 'aim', 'rush', 'guns'].includes(it.id)) it.value = save.data[it.id]
+    } else if (['rivals', 'mode', 'aim', 'rush', 'guns', 'storms'].includes(it.id)) it.value = save.data[it.id]
     else it.value = TUNING.car[it.id]
   }
 }
@@ -169,6 +171,12 @@ function setRivalCount(n) {
 /** With or without guns is another race, so it starts again. */
 function setGuns(on) {
   save.data.guns = on
+  save.save()
+  showSetup()
+  restart()
+}
+function setStorms(on) {
+  save.data.storms = on
   save.save()
   showSetup()
   restart()
@@ -271,7 +279,8 @@ const setupMenu = createMenu(
 )
 /** What there is to set in a race: how you steer and how many you race. */
 const gunsItem = { id: 'guns', label: 'Right stick', type: 'choice', value: save.data.guns, options: [{ value: true, label: 'Guns' }, { value: false, label: 'Nothing' }], secondary: true, onChange: setGuns }
-const raceSetupMenu = createMenu([setupMenu.items.find((it) => it.id === 'style'), gunsItem, setupMenu.items.find((it) => it.id === 'rivals'), { id: 'back', label: 'Back', secondary: true }], { style: 'console' })
+const stormsItem = { id: 'storms', label: 'Storms', type: 'choice', value: save.data.storms, options: [{ value: true, label: 'On' }, { value: false, label: 'Off' }], secondary: true, onChange: setStorms }
+const raceSetupMenu = createMenu([setupMenu.items.find((it) => it.id === 'style'), gunsItem, stormsItem, setupMenu.items.find((it) => it.id === 'rivals'), { id: 'back', label: 'Back', secondary: true }], { style: 'console' })
 const setupNow = () => (world.race ? raceSetupMenu : setupMenu)
 const overMenu = createMenu(
   [
@@ -281,7 +290,7 @@ const overMenu = createMenu(
   ],
   { style: 'console' }
 )
-menuItems.push(...[...titleMenu.items, ...setupMenu.items, gunsItem].filter((it) => it.type && it.id !== 'track'))
+menuItems.push(...[...titleMenu.items, ...setupMenu.items, gunsItem, stormsItem].filter((it) => it.type && it.id !== 'track'))
 setPreset(save.data.preset)
 
 const settingsScreen = createSettingsScreen({
@@ -301,7 +310,7 @@ const pauseButton = () => ({ x: fit.w - fit.safe.right - 88, y: fit.safe.top + 2
 const inside = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h
 
 function restart() {
-  world = newWorld({ rivals: save.data.rivals, mode: save.data.mode, aim: save.data.aim, rush: save.data.rush, round: cup?.race ?? 2, guns: save.data.guns, seed: 1 + Math.floor(Math.random() * 1e9) })
+  world = newWorld({ rivals: save.data.rivals, mode: save.data.mode, aim: save.data.aim, rush: save.data.rush, round: cup?.race ?? 2, guns: save.data.guns, storm: save.data.storms, seed: 1 + Math.floor(Math.random() * 1e9) })
   sim = world.cars[0].s
   view.reset(sim)
   acc = 0
@@ -466,6 +475,23 @@ function playerEvent(e) {
     twistAt = world.t
     sounds.event(e)
     return say(sim.laps === world.race.laps - 1 ? `Last lap: ${TWISTS[a].toLowerCase()}` : TWISTS[a], 2.6)
+  }
+  if (kind === 'storm') {
+    twistAt = world.t
+    sounds.event(['thunder'], 0.45)
+    return say(a === 1 ? `${b} coming` : `${b} at full strength`, 3)
+  }
+  if (kind === 'gust') {
+    sounds.event(e)
+    return
+  }
+  if (kind === 'splash' || kind === 'bolt' || kind === 'struck') {
+    view.event(e)
+    const far = kind === 'bolt' ? away(a, b) * 0.6 : a === me ? 0 : away(a.s.x, a.s.y)
+    sounds.event([kind === 'bolt' ? 'thunder' : kind], far)
+    if (kind === 'bolt') buzz(clamp(0.5 - far, 0, 0.5), 0.3, 200)
+    if (kind === 'struck' && a === me) say('Struck by lightning', 1.4)
+    return
   }
   if (['light', 'go', 'chain', 'jump', 'land', 'finish', 'tyre', 'strip'].includes(kind)) {
     view.event(e)
@@ -1032,6 +1058,7 @@ function frame(now) {
   input.update(dt)
   update(dt)
   sounds.update(state.screen === 'playing' ? sim : null, settings.data.engine)
+  sounds.weather(state.screen === 'playing' ? world.storm : null)
   draw(dt)
   if (debug) drawDebug()
 }

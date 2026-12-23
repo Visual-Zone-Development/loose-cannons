@@ -1,0 +1,179 @@
+// What the weather does to everything drawn: wet and snowy ground, puddles, sand, fog and headlights. It is
+// written into three.js's own shaders once, so the road, the trees and the cars all share it, and every part
+// that isn't needed costs nothing. The puddles and cleared snow are the storm's own mask (storm.js).
+import { THREE } from './models.js'
+import { LANES } from './storm.js'
+
+const rgb = (c) => {
+  const q = new THREE.Color(c)
+  return new THREE.Vector3(q.r, q.g, q.b)
+}
+const blank = new THREE.DataTexture(new Uint8Array(2), 1, 1, THREE.RGFormat)
+blank.needsUpdate = true
+/** Shared by every material. */
+export const U = {
+  uAmount: { value: 0 }, uSnow: { value: 0 }, uWet: { value: 0 }, uDust: { value: 0 }, uDustC: { value: rgb('#e0b070') }, uFog: { value: 0 }, uFogC: { value: rgb('#c8d2dc') },
+  uSee: { value: new THREE.Vector2(420, 900) }, uMid: { value: new THREE.Vector2() }, uSky: { value: rgb('#9fb6dc') }, uTime: { value: 0 },
+  uBeams: { value: 0 }, uCars: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },
+  uMask: { value: blank }, uGrid: { value: new THREE.Vector4(1, LANES, 200, 1) }
+}
+/** How each storm looks at full strength: the light, the ground, how far you see, and what falls. */
+const LOOKS = {
+  rain: { sky: '#8794c4', bounce: '#454a70', sun: '#b4c0e0', power: 0.32, fill: 0.75, wet: 1, mirror: '#7f9fe6', fog: 0.35, fogC: '#59658c', see: [520, 1200], spray: '#cfdcf5' },
+  night: { sky: '#5a6cc0', bounce: '#2a2450', sun: '#8ea4ff', power: 0.2, fill: 0.58, wet: 1, mirror: '#5367b4', beams: 1, fog: 0.5, fogC: '#101330', see: [420, 1000], spray: '#8d9fd8' },
+  snow: { sky: '#c8d4ff', bounce: '#8088b0', sun: '#ffeedd', power: 0.5, fill: 0.85, snow: 1, fog: 0.55, fogC: '#cdd8ec', see: [480, 1050], spray: '#ffffff' },
+  sand: { sky: '#ffd9a0', bounce: '#a06a40', sun: '#ffc27a', power: 0.62, fill: 0.85, dust: 0.85, fog: 0.8, fogC: '#dca765', see: [330, 840], spray: '#e6bb7c' },
+  fog: { sky: '#d4deea', bounce: '#8890a8', sun: '#fff0e0', power: 0.34, fill: 0.95, wet: 0.45, mirror: '#c4d2e0', fog: 0.92, fogC: '#c3cfda', see: [300, 680], spray: '#dfe7ee' },
+  mud: { sky: '#b0a0c0', bounce: '#6a4a50', sun: '#ffb070', power: 0.55, fill: 0.8, wet: 0.85, mirror: '#b0a4b8', fog: 0.3, fogC: '#8a6a60', see: [520, 1200], spray: '#b4683c' }
+}
+export const sprayOf = (storm) => (storm?.amt > 0.15 ? LOOKS[storm.kind].spray : null)
+
+const COMMON = `
+uniform float uAmount, uSnow, uWet, uFog, uBeams, uDust, uTime; uniform vec3 uFogC, uSky, uDustC; uniform vec2 uSee, uMid; uniform vec4 uCars[4], uGrid; uniform sampler2D uMask;
+varying vec3 vAt; varying float vUp;
+float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float soft21(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y); }
+float blots(vec2 p) { return soft21(p) * .6 + soft21(p * 2.3 + 7.) * .4; }
+`
+/** Colour before the light falls on it. kind: 'road' and 'runoff' lie on the mask, 'land' is flat ground, 'car' stays clean. */
+const surface = (kind) => {
+  const lane = kind === 'road' || kind === 'runoff'
+  return `
+float pool = 0.;
+if (uSnow + uWet + uDust > 0.) {
+  float thick = 1.;
+  ${lane ? `// Along the road by its texture's own measure; each way has a hundred to itself.
+  float row = floor((vMapUv.y + 50.) / 100.), off = (vMapUv.y - row * 100.) * 160.;
+  vec2 mask = texture2D(uMask, vec2((vMapUv.x * 15.094 + .5) / uGrid.x, (row * uGrid.y + clamp((off / uGrid.z * .5 + .5) * uGrid.y, .5, uGrid.y - .5)) / uGrid.w)).rg;
+  thick = 1. - mask.r * .92;` : ''}
+  float snow = uSnow * ${kind === 'car' ? '0.' : kind === 'land' || lane ? 'smoothstep(.0, .3, blots(vAt.xz * .012) + thick * .3 + uSnow - 1.) * thick' : 'smoothstep(.2, .6, vUp) * (vAt.y < 5. ? .4 : .9)'};
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .9, 1.) * (.93 + .07 * soft21(vAt.xz * .05)), snow);
+  ${lane || kind === 'land' ? `float wet = uWet * (1. - snow);
+  diffuseColor.rgb *= mix(1., ${kind === 'land' ? '.78' : '.52'}, wet);` : ''}
+  ${lane ? 'float line = 1. - .5 * uAmount; pool = step(.01, uWet) * smoothstep(line - .02, line + .02, mask.g + (blots(vAt.xz * .03) - .5) * .16);' : ''}
+  ${kind === 'car' ? '' : `diffuseColor.rgb = mix(diffuseColor.rgb, uDustC, uDust * .8 * ${lane || kind === 'land' ? 'smoothstep(.4, .64, blots(vAt.xz * vec2(.004, .011)))' : 'smoothstep(.35, .75, vUp) * .45'});`}
+}
+`
+}
+/** Colour after the light: headlights, sky in the puddles, and fog further from the player. */
+const air = (kind) => `
+{
+  if (uBeams > 0.) {
+    float beam = 0.;
+    for (int i = 0; i < 4; i++) {
+      vec2 q = vAt.xz - uCars[i].xy; float a = dot(q, uCars[i].zw), s = abs(dot(q, vec2(-uCars[i].w, uCars[i].z))), w = 14. + a * .42;
+      beam += smoothstep(10., 60., a) * (1. - smoothstep(300., 600., a)) * (1. - smoothstep(w * .55, w, s)) * (1. - a / 720.) + .4 * (1. - smoothstep(20., 100., length(q)));
+    }
+    outgoingLight += diffuseColor.rgb * vec3(1., .93, .76) * min(beam, 1.6) * uBeams * 1.6;
+  }
+  ${kind === 'road' || kind === 'runoff' ? `if (pool > 0.) {
+    vec3 mirror = uSky * (.3 + .16 * soft21(vAt.xz * vec2(.006, .02))) + uSky * .12 * smoothstep(.86, 1., fract(soft21(vAt.xz * .09) * 7. - uTime * 2.));
+    outgoingLight = mix(outgoingLight, mirror, pool * .8);
+  }` : ''}
+  if (uFog > 0.) outgoingLight = mix(outgoingLight, uFogC, uFog * smoothstep(uSee.x, uSee.y, length((vAt.xz - uMid) * vec2(1., 1.2)) + (blots(vAt.xz * .004 + uTime * .08) - .5) * 300.)${kind === 'car' ? ' * .2' : ''});
+}
+#include <opaque_fragment>`
+
+const kindOf = (m) => m.userData.kind ?? 'car'
+/** Every lit or plain material three.js builds goes through here. userData.kind says what it is; 'plain' is left alone. */
+THREE.Material.prototype.onBeforeCompile = function (shader) {
+  const kind = kindOf(this)
+  if (kind === 'plain' || !shader.vertexShader.includes('#include <project_vertex>') || !shader.fragmentShader.includes('#include <opaque_fragment>')) return
+  Object.assign(shader.uniforms, U)
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt; varying float vUp;').replace('#include <project_vertex>', `#include <project_vertex>
+  vec4 here = vec4(transformed, 1.);
+  #ifdef USE_INSTANCING
+  here = instanceMatrix * here;
+  #endif
+  vAt = (modelMatrix * here).xyz;
+  vUp = 1.;
+  #if defined(LAMBERT) && !defined(FLAT_SHADED)
+  vUp = inverseTransformDirection(transformedNormal, viewMatrix).y;
+  #endif`)
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>${COMMON}`).replace('#include <color_fragment>', `#include <color_fragment>${surface(kind)}`).replace('#include <opaque_fragment>', air(kind))
+}
+THREE.Material.prototype.customProgramCacheKey = function () {
+  return `weather-${kindOf(this)}`
+}
+
+let masks = null
+/** Set the scene's light and the ground to the storm as it is now; without one, back to a dry day. flash: 0 to 1, lightning. */
+export function applyWeather(place, storm, { limit, flash = 0 }) {
+  const t = storm?.amt ?? 0, L = t ? LOOKS[storm.kind] : {}, C = place.C, mix = (a, b) => place.tint.set(a).lerp(place.other.set(b ?? a), t)
+  place.hemi.color.copy(mix(C.sky, L.sky))
+  place.hemi.groundColor.copy(mix(C.bounce, L.bounce))
+  place.hemi.intensity = C.fill * (1 + ((L.fill ?? 1) - 1) * t) + flash * 2.6
+  place.sun.color.copy(mix(C.sun, L.sun))
+  place.sun.intensity = C.power * (1 + ((L.power ?? 1) - 1) * t)
+  U.uAmount.value = t
+  // Old ruts don't show through snow.
+  place.ruts.opacity = 0.45 * (1 - (L.snow ?? 0) * t * 0.85)
+  for (const [u, k] of [['uSnow', 'snow'], ['uWet', 'wet'], ['uDust', 'dust'], ['uFog', 'fog'], ['uBeams', 'beams']]) U[u].value = (L[k] ?? 0) * t
+  if (!t) return
+  U.uFogC.value.copy(rgb(L.fogC))
+  if (L.mirror) U.uSky.value.copy(rgb(L.mirror))
+  // The fog closes in as it builds.
+  U.uSee.value.set(L.see[0] * (2 - t), L.see[1] * (2 - t))
+  const m = storm.mask
+  if (masks?.of !== m) {
+    masks?.map.dispose()
+    const map = new THREE.DataTexture(m.data, m.w, m.h, THREE.RGFormat)
+    map.minFilter = map.magFilter = THREE.LinearFilter
+    map.wrapS = THREE.RepeatWrapping
+    map.unpackAlignment = 1
+    masks = { of: m, map, version: -1 }
+    U.uMask.value = map
+    U.uGrid.value.set(m.w, LANES, limit, m.h)
+  }
+  if (masks.version !== m.version) {
+    masks.version = m.version
+    masks.map.needsUpdate = true
+  }
+}
+
+/** Rain, snow, sand or leaves in the air round the camera: how many, how big, how fast (x, y, z a second), colour, how solid. */
+const FALLS = {
+  rain: { n: 700, size: [1.3, 78, 1.3], speed: [-120, -1500, 130], colours: ['#cfe0ff'], solid: 0.5 },
+  night: { n: 700, size: [1.2, 78, 1.2], speed: [-120, -1500, 130], colours: ['#a8bcff'], solid: 0.42 },
+  snow: { n: 800, size: [5.5, 5.5, 5.5], speed: [-170, -190, 60], colours: ['#ffffff'], solid: 0.95 },
+  sand: { n: 380, size: [120, 1.6, 2], speed: [900, -30, 0], colours: ['#ffe3b0'], solid: 0.4, blown: true },
+  mud: { n: 340, size: [11, 2, 7], speed: [420, -130, 160], colours: ['#e8792b', '#d9402f', '#f2b33d', '#b8541f'], solid: 1, tumble: true }
+}
+const BOX = [1700, 430, 1300]
+export function createFall() {
+  const mesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.62, 1), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }), 800)
+  mesh.material.userData.kind = 'plain'
+  mesh.frustumCulled = false
+  mesh.renderOrder = 8
+  mesh.count = 0
+  const seeds = Array.from({ length: 800 }, () => [Math.random(), Math.random(), Math.random(), 0.6 + Math.random() * 0.8]), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), at = new THREE.Vector3(), size = new THREE.Vector3(), tint = new THREE.Color()
+  let kind = null, wind = 9, t = 0
+  return {
+    mesh,
+    /** share: how many of them the Graphics setting allows. */
+    draw(storm, cam, dt, share) {
+      const F = storm?.amt && FALLS[storm.kind]
+      mesh.count = 0
+      if (!F) return
+      t += dt * (F.blown ? 0.6 + (storm.gust ?? 0) * 1.1 : 1)
+      const turn = F.blown ? storm.wind : 0, n = Math.min(800, Math.round(F.n * storm.amt * share * (F.blown ? 0.6 + (storm.gust ?? 0) * 0.9 : 1)))
+      if (kind !== storm.kind) seeds.forEach((_, i) => mesh.setColorAt(i, tint.set(F.colours[i % F.colours.length])))
+      const fresh = kind !== storm.kind || Math.abs(wind - turn) > 1e-3
+      kind = storm.kind
+      wind = turn
+      if (fresh && mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+      mesh.material.opacity = F.solid
+      const c = Math.cos(turn), s = Math.sin(turn), v = [F.speed[0] * c - F.speed[2] * s, F.speed[1], F.speed[0] * s + F.speed[2] * c], wrap = (a, b) => ((a % b) + b) % b
+      for (let i = 0; i < n; i++) {
+        const [a, b, d, k] = seeds[i]
+        at.set(cam.x - BOX[0] / 2 + wrap(a * BOX[0] + v[0] * t * k - cam.x, BOX[0]), 6 + wrap(b * BOX[1] + v[1] * t * k, BOX[1]), cam.y + 60 - BOX[2] / 2 + wrap(d * BOX[2] + v[2] * t * k - cam.y, BOX[2]))
+        if (F.tumble) e.set(t * 3 * k + i, t * 2 * k, i)
+        else if (F.blown) e.set(0, -turn + (a - 0.5) * 0.12, 0)
+        else e.set(0.09, 0, -0.08)
+        mesh.setMatrixAt(i, m.compose(at, q.setFromEuler(e), size.set(F.size[0] * k, F.size[1] * k, F.size[2] * k)))
+      }
+      mesh.count = n
+      mesh.instanceMatrix.needsUpdate = true
+    }
+  }
+}

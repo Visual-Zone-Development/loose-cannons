@@ -3,6 +3,7 @@
 import { side } from './course.js'
 import { GUNS, gunplay, harm, throughCut } from './guns.js'
 import { WAY, waySide, wayAt } from './ways.js'
+import { newStorm, stormHazards, stormHere, stormy } from './storm.js'
 import { DT, HALF, KART, LIMIT, N, S, START, TRACKS, TUNING, clamp, dirAt, near, noIn, trackId, wrap } from './sim.js'
 
 /** Every number of the race worth tuning. Seconds and world units (a car is 54 long). */
@@ -57,8 +58,8 @@ export function rampAt() {
   return { k, x, y, h }
 }
 
-/** Set the cars of a fresh world on the grid, the player last. round: 0 to 2, how far into a cup; rivals warm up. guns: see guns.js. */
-export function lineUp(w, round = 2, guns = false) {
+/** Set the cars of a fresh world on the grid, the player last. round: 0 to 2, how far into a cup; rivals warm up. guns: see guns.js. storm: whether one may come, see storm.js. */
+export function lineUp(w, round = 2, guns = false, storm = false) {
   w.guns = guns
   w.pickups = []
   if (!guns) Object.assign(w, { traps: [], crates: [] })
@@ -83,12 +84,14 @@ export function lineUp(w, round = 2, guns = false) {
   const deal = shuffled(w, SKILL.slice(1)), made = TRACKS[trackId].made
   for (const c of w.cars) c.skill = c.id ? { ...deal[c.id - 1], top: deal[c.id - 1].top + (roll(w) - 0.5) * 2 * FORM - (made ? NEW.slower + (2 - round) * NEW.warming : 0), fluff: made ? NEW.fluff : 0 } : SKILL[0]
   w.race = { count: RACE.count, laps: TRACKS[trackId].race, t: 0, order: [], ramp: rampAt(), twists: shuffled(w, Object.keys(TWISTS)), strips, twisted: 0 }
+  const kind = storm && stormHere(w.seed)
+  w.storm = kind ? newStorm(w, kind) : null
   for (const c of w.cars) placeCar(c)
 }
 export function placeCar(c) {
   const [back, off] = GRID[c.id], k = START + back, [x, y, h] = side(k, off)
   Object.assign(c.s, { on: null, x, y, h, px: x, py: y, ph: h, aim: h, k: (k + N) % N })
-  Object.assign(c, { safe: 0, shield: 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, health: GUNS.health, gun: null, gap: 0, spin: 0, turn: 0, calm: 9, time: 0, best: 0, place: c.id ? c.id : 4 })
+  Object.assign(c, { safe: 0, shield: 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, wet: false, health: GUNS.health, gun: null, gap: 0, spin: 0, turn: 0, calm: 9, time: 0, best: 0, place: c.id ? c.id : 4 })
 }
 
 /** First to last: those who have finished, then by how far they have come. */
@@ -160,7 +163,7 @@ export function racer(w, car, skill = car.skill ?? SKILL[car.id], how = 'drift')
   // Round what lies on the road, and over a boost strip.
   if (how === 'drift') {
     for (const q of w.race.strips) if (on(q) && ahead(q) > 0 && ahead(q) < 34) lane = q.off
-    for (const q of w.hazards) if (on(q) && ahead(q) > 0 && ahead(q) < 38 && Math.abs(q.off - lane) < 56) lane = q.off > 0 ? q.off - 64 : q.off + 64
+    for (const q of [...w.hazards, ...stormHazards(w)]) if (on(q) && ahead(q) > 0 && ahead(q) < 38 && Math.abs(q.off - lane) < 56) lane = q.off > 0 ? q.off - 64 : q.off + 64
   }
   // Over a crate when unarmed, on whichever side is nearer.
   if (w.guns && how === 'drift' && !car.gun) {
@@ -236,6 +239,7 @@ export function beforeStep(w, car, I, C) {
   }
   if (more) C = { ...C, top: C.top * (1 + more) }
   // Oil takes most of the grip for a moment, whatever you do with the stick.
+  if (w.storm) C = stormy(w, car, C)
   if (car.slick > 0) C = { ...C, grip: C.grip * 0.22, driftGrip: C.driftGrip * 0.35, turn: C.turn * 0.7 }
   if (car.air > 0) {
     // Nothing to steer against up there; the throttle keeps the speed.
@@ -298,6 +302,8 @@ export function afterStep(w, car) {
 
 /** Something new on the track for everyone, as the leader starts a lap. */
 function twist(w) {
+  // A storm is surprise enough: nothing else lands on the road.
+  if (w.storm) return void w.race.twisted++
   const R = w.race, T = RACE.twist, kind = R.twists[R.twisted++ % R.twists.length]
   for (let tries = 0, left = T.patches; left && tries < 60; tries++) {
     const k = Math.floor(roll(w) * N), ahead = (j) => (k - j + N) % N
