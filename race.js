@@ -1,6 +1,7 @@
 // The drift race: grid, countdown, positions, finish, the jump, boost chains, and the drivers who race you.
 // No shooting. Like combat.js it only wraps the driving in sim.js; stepWorld() there calls in here.
 import { side } from './course.js'
+import { hookPull, hookPosts, wantsHook } from './hook.js'
 import { DT, KART, LIMIT, N, S, START, TRACKS, TUNING, clamp, dirAt, near, noIn, trackId, wrap } from './sim.js'
 
 /** Every number of the race worth tuning. Seconds and world units (a car is 54 long). */
@@ -55,20 +56,22 @@ export function rampAt() {
   return { k, x, y, h }
 }
 
-/** Set the cars of a fresh world on the grid, the player last. round: 0 to 2, how far into a cup; rivals warm up. */
-export function lineUp(w, round = 2) {
+/** Set the cars of a fresh world on the grid, the player last. round: 0 to 2, how far into a cup; rivals warm up. hook: see hook.js. */
+export function lineUp(w, round = 2, hook = false) {
+  w.posts = hook ? hookPosts() : []
+  w.hooks = hook
   // Seeds close together start alike; a few turns set them apart.
   for (let i = 0; i < 6; i++) roll(w)
   // Who is quick today: the three rivals' skills, dealt out afresh each race.
   const deal = shuffled(w, SKILL.slice(1)), made = TRACKS[trackId].made
-  for (const c of w.cars) c.skill = c.id ? { ...deal[c.id - 1], top: deal[c.id - 1].top + (roll(w) - 0.5) * 2 * FORM - (made ? NEW.slower + (2 - round) * NEW.warming : 0), fluff: made ? NEW.fluff : 0 } : SKILL[0]
+  for (const c of w.cars) c.skill = c.id ? { ...deal[c.id - 1], top: deal[c.id - 1].top + (roll(w) - 0.5) * 2 * FORM - (made ? NEW.slower + (2 - round) * NEW.warming : 0), fluff: made ? NEW.fluff : 0, eager: 0.4 } : SKILL[0]
   w.race = { count: RACE.count, laps: TRACKS[trackId].race, t: 0, order: [], ramp: rampAt(), twists: shuffled(w, Object.keys(TWISTS)), strips: [], twisted: 0 }
   for (const c of w.cars) placeCar(c)
 }
 export function placeCar(c) {
   const [back, off] = GRID[c.id], k = START + back, [x, y, h] = side(k, off)
   Object.assign(c.s, { x, y, h, px: x, py: y, ph: h, aim: h, k: (k + N) % N })
-  Object.assign(c, { safe: 0, shield: 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, time: 0, best: 0, place: c.id ? c.id : 4 })
+  Object.assign(c, { safe: 0, shield: 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, hook: null, hookWait: 0, hookHeld: false, time: 0, best: 0, place: c.id ? c.id : 4 })
 }
 
 /** First to last: those who have finished, then by how far they have come. */
@@ -143,6 +146,7 @@ export function racer(w, car, skill = car.skill ?? SKILL[car.id], how = 'drift')
     // Sliding, the car travels to the outside of where it points: point further in.
     if (s.drift) to += clamp(wrap(s.h - Math.atan2(s.vy, s.vx)), -0.6, 0.6) * 0.55
   }
+  if (w.hooks && how === 'drift' && skill.eager) I.fire = wantsHook(w, car, () => roll(w), skill.eager)
   I.mx = Math.cos(to) * pace
   I.my = Math.sin(to) * pace
   return I
@@ -162,6 +166,11 @@ export function beforeStep(w, car, I, C) {
   if (car.id && !car.time) {
     const gap = w.cars[0].prog - car.prog
     more += gap > 0 ? clamp(gap / RACE.chase[0], 0, 1) * RACE.chase[1] : -clamp(-gap / RACE.ease[0], 0, 1) * RACE.ease[1]
+  }
+  if (w.hooks) {
+    const [drift, pull] = hookPull(w, car)
+    more += pull
+    if (!drift) I = { ...I, drift: false }
   }
   if (more) C = { ...C, top: C.top * (1 + more) }
   // Oil takes most of the grip for a moment, whatever you do with the stick.
