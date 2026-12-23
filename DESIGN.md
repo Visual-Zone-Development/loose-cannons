@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.12.0*
+*Status: a test, not the game · Version: 0.13.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -62,8 +62,8 @@ drive, so neither is listed, and the title screen says a controller or keyboard 
 
 ## Guns in the races
 On unless Car setup → Right stick says Nothing. Rules, numbers (`GUNS`) and the rivals' use of them are in `guns.js`; the driving is untouched.
-- **A gun comes from a crate** and is gone when its shots are: blaster 10, scatter 4, rocket 2, bouncer 6. Crates stand in pairs, four to six
-  pairs a lap. The gun shows on the roof, so everyone sees who is armed. Shots keep the car's own speed (point at a car and you hit it).
+- **A gun comes from a crate** and is gone when its shots are: blaster 10, scatter 4, rocket 2, bouncer 6. Crates stand four across where the roads join
+  (see Room, then chaos). The gun shows on the roof, so everyone sees who is armed. Shots keep the car's own speed (point at a car and you hit it).
 - **Health is 100** and a blaster hit takes 9. A hit does nothing to the driving. At nothing the car spins for 1.1 s and comes back whole,
   2.5 s untouchable. A small bar shows over a car that has lost some; under 35 it smokes. In scripted races the player is
   wrecked about once a race.
@@ -76,17 +76,31 @@ On unless Car setup → Right stick says Nothing. Rules, numbers (`GUNS`) and th
 - **Rivals** shoot at whoever they pick at random, not at someone just hit, and go for the gate, hay that would land in front of
   someone else, and signs. They take an open shortcut about two times in three, and sometimes miss the turning.
 
-## Forks
-Every race track splits in two places. `ways.js` finds them: a second road beside a stretch of the first, behind an island, where the
-road turns least in all, so that both are about as long. One has three boost strips and takes the same time as the road; the other has two guns and a
-repair and costs a scripted driver about 0.4 s. A board on the island shows which. Rivals choose by what they need.
-A car on a way counts as being beside its stretch of road (`locateOn`), whatever else is nearer, so places and laps hold.
+## Room, then chaos
+The rhythm of a lap, after Mario Kart (asked for 2026-12-23): long forks to breathe and pick a road in, and places where the roads join and it all
+happens at once.
+- **Roads** are 310 wide, the other roads of a fork 240 (the older tracks are 190).
+- **Forks:** every race track splits twice, for 42 to 70% of the lap in all, 5 to 9 seconds each. The other road is a curve of its own across open ground
+  (`ways.js`), not a lane beside the first. One has boost strips, enough to make up for its extra length; the other has two guns and two repairs and costs
+  a scripted driver about half a second. A board where they part shows which.
+- **Joins:** a row of four crates right across the road, then hay on both sides. No crates on the main road inside a fork. On the
+  last lap crates come back twice as fast.
+- **Where a car is:** a car on another road remembers it (`s.on`) until it is back, and that road says how far round the lap it is. The nearest piece
+  of track would be wrong, and once threw cars across the map.
+
+## The set maps and cups
+Six maps that are always there, the best of thousands, in `tracks.js`: Sunny cup (Picnic Park, Palm Bay, Timber Valley) and Sunset cup (Driftwood Coast,
+Pinewood Pass, Lantern Loop). Drive starts the Sunny cup. Each map can also be raced alone, with its best time kept.
+`test/find-tracks.mjs` finds tracks: two long forks, drifting at least 10% quicker than full stick with the forks and boosts in play, and races of four that all
+finish with nobody ever stuck. Everything a track needs is three numbers, so the list of good ones is small. **Run it again after changing `maker.js`,
+`ways.js`, the road's width or the Kart handling:** the numbers stand for other tracks then, and the set maps would change.
+Stretch: maps drawn by hand, with a landmark each.
 
 ## The Surprise cup
-What Drive starts. Three races by the drift race's rules, 10, 7, 4 and 2 points, level points settled by the last race.
-- **A new track every race.** `maker.js` turns a number into a track: a random branching shape on a grid, the road round its outside,
+For a change: three races by the drift race's rules, each on a track from the list of about 300 good ones, 10, 7, 4 and 2 points, level points settled by the last race.
+- **A different track every race.** `maker.js` turns a number into a track: a random branching shape on a grid, the road round its outside,
   every row and column pushed to and fro so that it weaves. It throws away any that come near themselves, are too tight or short, or
-  have no straight for the start or one longer than 125 points. Roads are 250 wide (190 on the older tracks). A lap is about 18 to 28 s. About half have a ramp. The setting and name come from the
+  have no straight for the start or one longer than 125 points. A lap is about 17 to 28 s. About half have a ramp. The setting and name come from the
   number too. `test/cup.test.mjs` checks 24 of them, and that drifting beats full stick there.
 - **Surprises.** When the leader starts lap two, and again on lap three, four patches of one thing land: oil (little grip for a moment), loose
   tyres over half the road, or boost strips. Two different ones a race, and the first stays. Never close ahead of a car, and a
@@ -202,6 +216,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   Settings, so the handling is judged without them. No music.
 
 ## Changelog
+- 0.13.0: Six set maps in two cups, forks as long roads of their own, wider lanes, crates and hay where the roads join.
 - 0.12.0: Forks on every race track, wider roads, a gate that takes three hits, hay as the thing to shoot.
 - 0.11.0: Guns in the races: pickups, health, a shortcut on nearly every track, bales, and signs that give perks.
 - 0.10.1: The hook taken out.

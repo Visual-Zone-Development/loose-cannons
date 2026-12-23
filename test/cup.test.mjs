@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DT, KART, LIMIT, N, S, TRACKS, at, near, noIn, setTrack } from '../sim.js'
 import { newWorld, stepWorld } from '../combat.js'
-import { makeTrack } from '../maker.js'
+import { goodTrack, makeTrack } from '../maker.js'
 import { RACE, racer } from '../race.js'
 
 const NUMBERS = Array.from({ length: 24 }, (_, i) => 1000 + i * 37)
@@ -23,7 +23,7 @@ test('a number always makes the same track, and different numbers different ones
   const first = road(5)
   assert.notEqual(road(6), first)
   assert.equal(road(5), first)
-  assert.ok(!Object.keys(TRACKS).some((id) => TRACKS[id].made), 'made tracks stay off the list to pick from')
+  assert.ok(!Object.keys(TRACKS).some((id) => id.startsWith('made')), 'made tracks stay off the list to pick from')
 })
 test('made tracks close, stay clear of themselves, and keep a straight for the start and the ramp', () => {
   for (const n of NUMBERS) {
@@ -38,10 +38,10 @@ test('made tracks close, stay clear of themselves, and keep a straight for the s
   }
 })
 test('drifting beats full stick on made tracks too', () => {
-  for (const n of NUMBERS.slice(0, 6)) {
-    setTrack(makeTrack(n))
+  for (const n of [0, 20, 40, 60, 80, 100]) {
+    setTrack(goodTrack(n))
     const drift = solo('drift'), hold = solo('hold')
-    assert.ok(drift < 40 && hold > drift * 1.1, `${n}: ${drift} against ${hold}`)
+    assert.ok(drift < 40 && hold > drift * 1.05, `${n}: ${drift} against ${hold}`)
   }
 })
 

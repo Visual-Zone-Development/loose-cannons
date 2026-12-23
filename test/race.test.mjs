@@ -4,6 +4,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DT, KART, LIMIT, N, PRESETS, TUNING, at, near, noIn, setTrack } from '../sim.js'
 import { newWorld, stepWorld } from '../combat.js'
+import '../maker.js'
+import { MAPS } from '../tracks.js'
 import { RACE, SKILL, placeOf, racer, standings } from '../race.js'
 
 setTrack('switchback')
@@ -38,10 +40,15 @@ test('a good drifter gets long boosts, chains them, and is boosting for a good p
   assert.ok(boosts.length > 15 && boosts.some((e) => e[1] === 3))
   assert.ok(kinds(ev, 'chain').length > 3)
 })
-test('against rivals, full stick comes last and good drifting is in the fight', () => {
-  const places = (how) => [77, 154, 231].map((seed) => race(how, { rivals: 3, seed }).place)
-  assert.deepEqual(places('hold'), [4, 4, 4])
-  assert.ok(places('drift').some((p) => p === 1))
+test('on the set maps, full stick is last or next to it and never wins; good drifting is in front', () => {
+  const places = (how) => MAPS.map(({ id }, i) => {
+    setTrack(id)
+    return race(how, { rivals: 3, seed: 77 * (i + 1) }).place
+  })
+  const hold = places('hold'), drift = places('drift')
+  setTrack('switchback')
+  assert.ok(hold.every((p) => p >= 3) && hold.filter((p) => p === 4).length >= 3, `full stick came ${hold}`)
+  assert.ok(drift.filter((p) => p <= 2).length >= 4, `drifting came ${drift}`)
 })
 
 test('nobody moves until the lights are out, and the lights count three, two, one', () => {

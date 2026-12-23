@@ -2,9 +2,10 @@
   "$schema": "https://raw.githubusercontent.com/Visual-Zone-Development/pushplay-kit/v1/schema/manifest.schema.json",
   "id": "top-down-racer",
   "name": "Top-Down Racer",
-  "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Pick your road at every fork, grab a gun, shoot open the shortcut and drop hay in front of your rivals. Every race of the cup is on a brand new track. On four more tracks you can fight as well. Duel with charged shots everyone sees coming, set off traps beside the track, or lob bombs where they are about to be. This is a test build: try it all and tune the car until it feels right.",
-  "version": "0.12.0",
+  "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Pick your road at every fork, grab a gun, shoot open the shortcut and drop hay in front of your rivals. Six maps in two cups, and a Surprise cup with a different track every race. On four more tracks you can fight as well. Duel with charged shots everyone sees coming, set off traps beside the track, or lob bombs where they are about to be. This is a test build: try it all and tune the car until it feels right.",
+  "version": "0.13.0",
   "whatsNew": {
+    "0.13.0": "Six race maps that are always there, in two new cups. Forks are now long roads of their own that part and meet again, lanes are wider still, and where the roads join there is a full row of guns and hay on both sides. The Surprise cup still mixes things up",
     "0.12.0": "More than one way round: every track now splits in two places, one road with boosts, the other with guns and repairs. Wider roads, a shortcut gate that takes three hits, and hay to drop across the road or into a fork behind you",
     "0.11.0": "Guns in the races: pick one up, use its few shots well. Cars have plenty of health, so it takes many hits to wreck one. Better still, shoot the track: open a shortcut, block the road with bales, spill oil and tyres, or hit a sign for speed, repairs or shots",
     "0.10.1": "The hook is gone again: back to pure drifting while we work out the gun",

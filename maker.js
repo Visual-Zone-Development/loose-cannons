@@ -1,9 +1,10 @@
 // Makes new race tracks, a different one for every number. The road runs round the outside of a random
 // branching shape on a grid, so it always closes, never crosses itself and is nearly all bends.
+import { GOOD, MAPS } from './tracks.js'
 import { TRACKS, even, spline, wrap } from './sim.js'
 
 /** cell: how far apart neighbouring stretches of road lie. A track is `cells` shapes of 2 by 2 of them. */
-const MAKER = { half: 125, cell: 750, cells: [4, 6], wide: 4, tall: 3, weave: [80, 190], edge: 620, closest: 424, tightest: 150, start: 46, ramp: 58, longest: 135, shortest: 1150, round: 34, loop: 92 }
+const MAKER = { half: 155, verge: 50, cell: 800, cells: [4, 6], wide: 4, tall: 3, weave: [80, 190], edge: 620, closest: 436, tightest: 118, start: 46, ramp: 58, longest: 135, shortest: 1150, round: 20, loop: 92 }
 const SETTINGS = ['circuit', 'forest', 'seaside', 'dusk']
 const FIRST = ['Copper', 'Foxglove', 'Tumble', 'Marrow', 'Bramble', 'Kettle', 'Magpie', 'Saffron', 'Thistle', 'Pepper', 'Juniper', 'Biscuit', 'Otter', 'Cinder', 'Plum', 'Walnut']
 const LAST = ['Loop', 'Bends', 'Hollow', 'Ring', 'Twist', 'Run', 'Corners', 'Mile', 'Park', 'Circuit']
@@ -85,17 +86,20 @@ function layOut(P) {
   for (let pass = 0; pass < MAKER.round; pass++) S = S.map((p, i) => [0, 1].map((j) => (S[(i - 2 + S.length) % S.length][j] + p[j] * 2 + S[(i + 2) % S.length][j]) / 4))
   return even(S)
 }
-/** The track for a number, ready for setTrack(). The same number always gives the same track. Returns its id. */
-export function makeTrack(number) {
-  const id = `made:${number}`
-  if (TRACKS[id]) return id
+/** One of the tracks found to be good beforehand, by its place in the list. Returns its id for setTrack(). */
+export function goodTrack(i) {
+  const [number, ...ways] = GOOD[i % GOOD.length]
+  return makeTrack(number, ways)
+}
+/** What a number makes: name, setting, road, ramp. */
+function draw(number) {
   let seed = (Math.imul(number + 11, 48271) >>> 0) % 2147483646 + 1
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   for (let i = 0; i < 5; i++) rnd()
   const setting = SETTINGS[Math.floor(rnd() * 4)], name = `${FIRST[Math.floor(rnd() * FIRST.length)]} ${LAST[Math.floor(rnd() * LAST.length)]}`
   for (let tries = 0; ; tries++) {
     // It has never come to this, but a game must not hang: another number's track will do.
-    if (tries > 4000) return makeTrack(number + 7919)
+    if (tries > 4000) return draw(number + 7919)
     const P = outline(rnd)
     if (rnd() < 0.5) P.reverse()
     // The road cuts the corners, so it comes out shorter than its outline. Laying it out is the slow part.
@@ -111,9 +115,20 @@ export function makeTrack(number) {
     // The start line goes on the longest straight, a grid's length in; the ramp on the next long one.
     const zero = first[0], N = S.length, second = others.find(([, n]) => n >= MAKER.ramp)
     S = S.map((_, i) => S[(i + zero) % N])
-    const track = { name, setting, race: 3, half: MAKER.half, made: true, ponds: [], S, W: Math.max(...S.map((p) => p[0])) + MAKER.edge, H: Math.max(...S.map((p) => p[1])) + MAKER.edge, ramp: second ? ((second[0] - zero + N) % N) + 24 : 0 }
-    // Left out of lists of tracks: those are the ones to pick from.
-    Object.defineProperty(TRACKS, id, { value: track, enumerable: false, configurable: true })
-    return id
+    return { name, setting, S, W: Math.max(...S.map((p) => p[0])) + MAKER.edge, H: Math.max(...S.map((p) => p[1])) + MAKER.edge, ramp: second ? ((second[0] - zero + N) % N) + 24 : 0 }
   }
+}
+const RACE = { race: 3, half: MAKER.half, verge: MAKER.verge, made: true, ponds: [] }
+/** The track for a number, ready for setTrack(). The same number always gives the same track. ways: the numbers of its other roads, see ways.js. Returns its id. */
+export function makeTrack(number, ways = []) {
+  const id = `made:${number}`
+  // Left out of lists of tracks: those are the ones to pick from.
+  if (!TRACKS[id]) Object.defineProperty(TRACKS, id, { value: { ...RACE, ...draw(number), ways }, enumerable: false, configurable: true })
+  return id
+}
+// The set maps are on the list of tracks from the start, but only laid out when first driven.
+for (const { id, name, number, ways } of MAPS) {
+  let laid = null
+  const lay = () => (laid ??= draw(number))
+  TRACKS[id] = { ...RACE, name, ways, get setting() { return lay().setting }, get S() { return lay().S }, get W() { return lay().W }, get H() { return lay().H }, get ramp() { return lay().ramp } }
 }

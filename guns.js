@@ -8,7 +8,7 @@ import { DT, HALF, LIMIT, N, TAU, TUNING, clamp, lerp, near, wrap } from './sim.
 /** Every number worth tuning. Distances in world units (a car is 54 long), times in seconds, harm out of 100 health. */
 export const GUNS = {
   health: 100, wreck: 1.1, safe: 2.5, smoking: 35,
-  crate: { radius: 42, back: 7 },
+  crate: { radius: 42, back: 7, last: 3.5 }, // last: on the last lap, when everything should kick off
   // size: how much wider than itself a car is to this gun. spray: how many at once and how far apart.
   blaster: { name: 'Blaster', shots: 10, gap: 0.2, speed: 1150, life: 0.55, harm: 9, size: 9 },
   scatter: { name: 'Scatter', shots: 4, gap: 0.6, speed: 1000, life: 0.3, harm: 5, size: 5, spray: [6, 0.2] },
@@ -95,8 +95,8 @@ function spring(w, q, by) {
   w.ev.push(['trap', q.x, q.y, by, q.kind])
   if (q.kind === 'gate') return (w.gate = T.gate)
   // A wall of hay. On the road it leaves the far side open; it shuts a way altogether, because there is another.
-  for (let i = 0; i < 5; i++) {
-    const off = q.s * ((q.way ? 74 : HALF - 20) - i * 37), [x, y, h] = q.way ? waySide(q.way, q.i, off) : side(q.k, off)
+  for (let i = 0; i < (q.way ? 7 : 6); i++) {
+    const off = q.s * ((q.way ? 111 : HALF - 20) - i * 37), [x, y, h] = q.way ? waySide(q.way, q.i, off) : side(q.k, off)
     w.hazards.push({ kind: 'bale', k: q.k, way: q.way, i: q.i, off, x, y, h, fx: q.x, fy: q.y, age: 0, life: T.life, by })
   }
 }
@@ -170,7 +170,7 @@ export function moveGun(w, car, fire) {
   if (!car.gun)
     for (const c of w.crates)
       if (!(c.down > 0) && Math.hypot(c.x - s.x, c.y - s.y) < GUNS.crate.radius) {
-        c.down = GUNS.crate.back
+        c.down = w.race.twisted >= w.race.laps - 1 ? GUNS.crate.last : GUNS.crate.back
         giveGun(car, KINDS[Math.floor(roll(w) * KINDS.length)])
         w.ev.push(['crate', car, c.x, c.y])
         break
@@ -248,7 +248,8 @@ export function gunplay(w, car, I) {
 /** Whether a computer driver is on its way through the open shortcut, and where it steers. */
 export function throughCut(w, car) {
   const { cut } = w, s = car.s, ai = car.ai
-  if (!cut) return null
+  // From a way there is no turning into it.
+  if (!cut || s.on) return (ai.cut = false), null
   const [t, off] = along(cut, s.x, s.y), ahead = (cut.ka - s.k + N) % N, inside = near(s.x, s.y)[1] > LIMIT + 6
   if (w.gate > 1 && !ai.cut && !ai.passed && ahead < 27) {
     ai.passed = true

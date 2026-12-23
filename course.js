@@ -53,7 +53,7 @@ let currentOf = null
 export function course() {
   if (currentOf === trackId) return current
   currentOf = trackId
-  CUT_HALF = TRACKS[trackId].race ? 100 : 80
+  CUT_HALF = TRACKS[trackId].race ? 115 : 80
   const { race, ramp = -999 } = TRACKS[trackId], ends = race ? findCut(ramp) : CUTS[trackId], [ka, kb] = ends ?? [0, 1], a = at(ka), b = at(kb), long = Math.hypot(b[0] - a[0], b[1] - a[1])
   const cut = { ka, kb, x: a[0], y: a[1], ux: (b[0] - a[0]) / long, uy: (b[1] - a[1]) / long, long, turn: Math.atan2(b[1] - a[1], b[0] - a[0]) }
   /** Where the shortcut crosses the rail, from either end. */
@@ -64,7 +64,7 @@ export function course() {
   }
   cut.gates = ends && [mouth(0, 4), mouth(long, -4)]
 
-  const ways = race ? findWays(ramp, (x, y) => ends && inCut(cut, x, y, 160)) : []
+  const ways = race ? findWays(ramp, (x, y) => ends && inCut(cut, x, y, 185)) : []
   let plain = 0
   const signs = targets.map(({ x, y }, i) => {
     const [k] = near(x, y), h = dirAt(k), spot = { x, y, h }
@@ -78,9 +78,11 @@ export function course() {
     return { ...spot, perk: plain++ % 2 ? 'shield' : 'ammo', far: 0 }
   })
   const apart = (i, j) => Math.min((i - j + N) % N, (j - i + N) % N)
-  // In a race the crates stand in pairs, one each side, so two cars can arm themselves at once.
-  const rows = Math.round(N / 270), pairs = Array.from({ length: rows }, (_, i) => Math.round(100 + (i * (N - 60)) / rows) % N).map((k) => (apart(k, ramp) < 45 ? (k + 75) % N : k))
-  const crates = race ? pairs.flatMap((k) => [[k, -44], [k, 44]]) : trackId === 'short' ? TEST_CRATES : Array.from({ length: Math.floor(N / 170) }, (_, i) => [90 + i * 170, i % 2 ? -66 : 66])
+  // In a race the forks are for room to drive, and where the roads join it all happens at once: a row of crates right
+  // across for everyone, and hay on both sides. One more row on any long stretch without either.
+  const split = (k, more = 0) => ways.some((q) => k > q.ka - more && k < q.kb + more), rows = ways.map((q) => (q.kb + 24) % N).map((k) => (apart(k, 20) < 46 ? 68 : k)) // never on the grid
+  if (race) for (let k = 70; k < N; k += 10) if (!split(k, 24) && apart(k, ramp) > 45 && apart(k, 20) > 40 && rows.every((q) => apart(k, q) > 270)) rows.push(k)
+  const crates = race ? rows.flatMap((k) => [-105, -35, 35, 105].map((off) => [k, off])) : trackId === 'short' ? TEST_CRATES : Array.from({ length: Math.floor(N / 170) }, (_, i) => [90 + i * 170, i % 2 ? -66 : 66])
 
   // Shields to drive over, few enough to race for, off the quick way round by turns.
   const some = Math.max(2, Math.round(N / 600)), shields = Array.from({ length: some }, (_, i) => [Math.round(110 + (i * N) / some) % N, i % 2 ? -62 : 62])
@@ -89,7 +91,7 @@ export function course() {
   const KINDS = race ? ['bales'] : ['tyres', 'oil']
   const traps = [], gap = N / Math.round(N / 118)
   for (let i = 0; i < Math.round(N / 118); i++)
-    place: for (const nudge of [0, 10, -10, 20, -20, 30])
+    place: for (const nudge of race && split(Math.round(66 + i * gap)) && i % 2 ? [] : [0, 10, -10, 20, -20, 30])
       for (const s of i % 2 ? [1, -1] : [-1, 1]) {
         const k = Math.round(66 + i * gap + nudge) % N, [x, y] = side(k, s * (LIMIT + 32))
         if (near(x, y)[1] < LIMIT + 28 || (ends && inCut(cut, x, y, 70)) || inWays(ways, x, y, 40) || (race && (apart(k, ramp) < 40 || apart(k, 20) < 30)) || signs.some((q) => Math.hypot(q.x - x, q.y - y) < 125 + q.far)) continue
@@ -98,8 +100,12 @@ export function course() {
       }
   // At each fork, hay that can shut the other way in.
   for (const way of ways) {
-    const i = 62, off = way.sign * (WAY.half + WAY.verge + 30), [x, y] = waySide(way, i, off)
+    const i = way.tip + 8, off = way.sign * (WAY.half + WAY.verge + 30), [x, y] = waySide(way, i, off)
     if (near(x, y)[1] > LIMIT + 24) traps.push({ kind: 'bales', k: near(...way.pts[i])[0], s: way.sign, x, y, way, i })
+    for (const s of [-1, 1]) {
+      const k = (way.kb + 58) % N, [x, y] = side(k, s * (LIMIT + 32))
+      if (near(x, y)[1] > LIMIT + 26 && !(ends && inCut(cut, x, y, 60)) && !inWays(ways, x, y, 40) && traps.every((q) => Math.hypot(q.x - x, q.y - y) > 130)) traps.push({ kind: 'bales', k, s, x, y })
+    }
   }
   // Hitting the bar at the way in opens both gates.
   if (ends) traps.push({ kind: 'gate', k: ka, s: 0, x: cut.gates[0].x, y: cut.gates[0].y })

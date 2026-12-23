@@ -6,11 +6,11 @@ import { DT, KART, LIMIT, N, TRACKS, at, near, noIn, setTrack, targets } from '.
 import { along, course, inCut, side } from '../course.js'
 import { newWorld, stepWorld } from '../combat.js'
 import { GUNS, KINDS, giveGun, harm } from '../guns.js'
-import { makeTrack } from '../maker.js'
+import { goodTrack } from '../maker.js'
 import { SKILL, racer } from '../race.js'
 
 setTrack('switchback')
-const MADE = [700, 703, 706, 709, 712, 715, 718, 721]
+const MADE = [0, 14, 28, 42, 56, 70, 84, 98]
 function world(rivals = 0, guns = true) {
   const w = newWorld({ guns, rivals }), [me] = w.cars
   w.race.count = 0
@@ -90,8 +90,8 @@ test('one shot brings the hay down across the road', () => {
     assert.ok(q.down > 0)
     return w
   }
-  const w = shootAt('bales'), wall = w.hazards.filter((z) => z.kind === 'bale'), open = 125 - Math.max(...wall.map((z) => -Math.sign(wall[0].off) * z.off))
-  assert.equal(wall.length, 5)
+  const w = shootAt('bales'), wall = w.hazards.filter((z) => z.kind === 'bale'), open = 155 - Math.max(...wall.map((z) => -Math.sign(wall[0].off) * z.off))
+  assert.equal(wall.length, 6)
   assert.ok(open > 50, 'there is always a way past on the road')
   const me = w.cars[0]
   put(me, wall[1].k, wall[1].off, 500)
@@ -129,7 +129,7 @@ test('a repair on a way mends a hurt car and is left alone by a whole one', () =
 test('made tracks fork twice, and most have a shortcut that saves real time', () => {
   let some = 0, forks = 0
   for (const n of MADE) {
-    setTrack(makeTrack(n))
+    setTrack(goodTrack(n))
     const { cut, traps, ways } = course()
     forks += ways.length
     assert.ok(traps.filter((q) => q.kind === 'bales').length >= 4, `${n}: hay`)
@@ -148,7 +148,7 @@ test('made tracks fork twice, and most have a shortcut that saves real time', ()
 test('an open shortcut can be driven and the lap still counts; shut, it is a wall', () => {
   let driven = 0
   for (const n of MADE) {
-    setTrack(makeTrack(n))
+    setTrack(goodTrack(n))
     for (const open of [true, false]) {
       const { w, me } = world(), { cut } = w
       if (!cut) continue
@@ -169,7 +169,7 @@ test('an open shortcut can be driven and the lap still counts; shut, it is a wal
         const [t, off] = along(cut, me.s.x, me.s.y)
         if (near(me.s.x, me.s.y)[1] > LIMIT + 10 && t > 0 && t < cut.long) {
           through = true
-          assert.ok(Math.abs(off) < 100)
+          assert.ok(Math.abs(off) < 115)
         }
       }
       if (open && through) driven++
@@ -185,7 +185,7 @@ test('races with guns finish, rivals shoot at cars and at the track, and nobody 
   const seen = new Set()
   let wrecks = 0
   for (const n of MADE.slice(0, 4)) {
-    setTrack(makeTrack(n))
+    setTrack(goodTrack(n))
     const w = newWorld({ guns: true, rivals: 3, seed: n }), me = w.cars[0]
     while (!me.time && w.t < 150) {
       stepWorld(w, racer(w, me), 'go', KART)

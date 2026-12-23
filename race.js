@@ -25,14 +25,14 @@ export const RAMP = { long: 74, half: 70, high: 20 }
 /** How each rival drives: what its car can do, the drift it waits for, and how often it lets go too soon. */
 export const SKILL = [
   { pace: 1, hold: 0.8, slip: 0.1 },
-  { pace: 1, hold: 0.8, slip: 0.15, top: 0.957 },
-  { pace: 1, hold: 0.8, slip: 0.3, top: 0.93 },
-  { pace: 1, hold: 0.4, slip: 0.3, top: 0.922 }
+  { pace: 1, hold: 0.8, slip: 0.15, top: 0.972 },
+  { pace: 1, hold: 0.8, slip: 0.3, top: 0.95 },
+  { pace: 1, hold: 0.4, slip: 0.3, top: 0.942 }
 ]
 /** How a rival's day is going: added to what its car can do, by turns and by chance. */
 const FORM = 0.012
 /** On a track nobody has seen before, the player learns it as they go: rivals are this much slower, and fluff this share of their bends. */
-const NEW = { slower: 0.03, warming: 0.012, fluff: 0.06 }
+const NEW = { slower: 0, warming: 0.012, fluff: 0.06 }
 export const TWISTS = { oil: 'Oil on the track', tyres: 'Loose tyres', strips: 'Boost strips' }
 /** Points for each place in a cup race. */
 export const POINTS = [10, 7, 4, 2]
@@ -71,10 +71,12 @@ export function lineUp(w, round = 2, guns = false) {
       const i = Math.round(way.pts.length * f), [x, y, h] = waySide(way, i, off)
       return { way, i, off, x, y, h, k: near(x, y)[0], down: 0 }
     }
-    if (way.kind === 'boost') strips.push(put(0.36, 34), put(0.52, -34), put(0.7, 20))
-    else if (guns) {
-      w.crates = [...w.crates, put(0.4, -36), put(0.4, 36)]
-      w.pickups.push(put(0.6, 0))
+    // A strip makes up for about 18 points of road: enough of them that the longer way round is worth it.
+    const n = clamp(Math.round(way.extra / 18) + (way.kind === 'boost' ? 3 : -1), way.kind === 'boost' ? 4 : 0, 9)
+    for (let i = 0; i < n; i++) strips.push(put(0.24 + (0.6 * i) / Math.max(1, n - 1), [44, -44, 0][i % 3]))
+    if (guns && way.kind === 'supply') {
+      w.crates = [...w.crates, put(0.45, -46), put(0.45, 46)]
+      w.pickups.push(put(0.62, -30), put(0.8, 40))
     }
   }
   // Who is quick today: the three rivals' skills, dealt out afresh each race.
@@ -123,6 +125,8 @@ function chooseWay(w, car, k) {
     // More likely for whoever needs what is on it.
     ai.way = roll(w) < (way.kind === 'supply' && w.guns ? (car.gun ? 0.3 : 0.65) : 0.5) ? way : null
   }
+  // Bumped on to the other road: carry on along that one.
+  if (car.s.on) ai.way = car.s.on
   if (!ai.way) return null
   const spot = wayAt([ai.way], car.s, 60)
   if (spot && spot.i < ai.way.pts.length - 6) return { way: ai.way, at: spot.i }

@@ -12,7 +12,8 @@ import { KART, TUNING, PRESETS, TRACKS, DT, H, S, W, clamp, noIn, setTrack, targ
 import { AIMS, EXTRAS, FIGHT, MODES, PERKS, cycleExtra, newWorld, setRivals, stepWorld } from './combat.js'
 import { course } from './course.js'
 import { GUNS } from './guns.js'
-import { makeTrack } from './maker.js'
+import { goodTrack } from './maker.js'
+import { CUPS, GOOD, MAPS } from './tracks.js'
 import { POINTS, TWISTS, isRace, placeOf, standings } from './race.js'
 import { TOOLS, TOOL_NAMES } from './tools.js'
 import { createView, noGraphicsChip } from './view.js'
@@ -35,7 +36,7 @@ const settings = createSettings(ID, { rumble: true, engine: false })
 const audio = createAudio({ settings })
 const sounds = createCarSounds(audio)
 // custom: the player's own tuning, kept beside the three presets once they change a number.
-const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, mode: 'duel', aim: 'off', rush: true, track: 'cup', met: '', cups: 0, guns: true })
+const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, mode: 'duel', aim: 'off', rush: true, track: 'sunny', met: '', cups: 0, won: {}, guns: true })
 
 /** The five numbers a player can change: label, lowest, highest, step. */
 const RANGES = { grip: ['Grip', 1, 14, 0.5], driftGrip: ['Grip in a drift', 0.5, 5, 0.1], turn: ['Turning', 2, 6, 0.1], accel: ['Acceleration', 250, 1200, 10], top: ['Top speed', 300, 800, 10] }
@@ -57,20 +58,28 @@ const state = {
   from: 'title', // where Settings returns to
   setup: false // the Car setup panel, over the pause screen
 }
-if (save.data.track !== 'cup' && !TRACKS[save.data.track]) save.data.track = 'cup'
-// The cup is what there is to try now: show it once to whoever had another track chosen.
-if (save.data.met !== 'cup') Object.assign(save.data, { met: 'cup', track: 'cup' })
-/** A cup: three races, each on a track nobody has driven before. Points by car id. */
+if (!CUPS[save.data.track] && !TRACKS[save.data.track]) save.data.track = 'sunny'
+// The set maps are what there is to try now: show them once to whoever had another track chosen.
+if (save.data.met !== 'maps') Object.assign(save.data, { met: 'maps', track: 'sunny' })
+if (!save.data.won || typeof save.data.won !== 'object') save.data.won = {}
+/** A cup in progress: three races, on its own maps or on made-up tracks. Points by car id. */
 const CUP_RACES = 3
 let cup = null
-const newTrack = () => setTrack(makeTrack(1 + Math.floor(Math.random() * 1e9)))
+let lastTrack = -1
+function newTrack() {
+  const i = Math.floor(Math.random() * GOOD.length)
+  lastTrack = i === lastTrack ? (i + 1) % GOOD.length : i
+  setTrack(goodTrack(lastTrack))
+}
+/** The track for the cup's race now. */
+const cupTrack = () => (cup.maps ? setTrack(cup.maps[cup.race]) : newTrack())
 /** Put the chosen track in place; a cup starts afresh. */
 function layTrack() {
-  cup = save.data.track === 'cup' ? { race: 0, points: [0, 0, 0, 0], last: null } : null
-  if (cup) newTrack()
+  cup = CUPS[save.data.track] ? { ...CUPS[save.data.track], id: save.data.track, race: 0, points: [0, 0, 0, 0] } : null
+  if (cup) cupTrack()
   else setTrack(save.data.track)
 }
-const racing = () => save.data.track === 'cup' || isRace(save.data.track)
+const racing = () => Boolean(CUPS[save.data.track]) || isRace(save.data.track)
 const trackName = () => TRACKS[trackId].name
 layTrack()
 function titleWorld() {
@@ -202,7 +211,7 @@ function cyclePreset() {
 
 const styleItem = (extra) => ({ id: 'style', label: 'Steering', type: 'choice', value: save.data.style, options: Object.entries(STYLES).map(([value, label]) => ({ value, label })), onChange: setStyle, ...extra })
 const presetItem = (extra) => ({ id: 'preset', label: 'Handling', type: 'choice', value: save.data.preset, options: [], onChange: setPreset, ...extra })
-const TRACK_NOTES = { switchback: 'The drift race: three laps, no shooting. Under half a minute a lap.', short: 'The first track. About 15 seconds a lap.', lakeside: 'Long straights and open bends. About 40 seconds.', forest: 'Two hairpins and a winding middle. About a minute.', grand: 'The long one. Close to a minute and a half.' }
+const TRACK_NOTES = { switchback: 'The first drift track. Under half a minute a lap.', short: 'The first track. About 15 seconds a lap.', lakeside: 'Long straights and open bends. About 40 seconds.', forest: 'Two hairpins and a winding middle. About a minute.', grand: 'The long one. Close to a minute and a half.' }
 const PRESET_NOTES = { Grippy: 'Holds the road and turns in fast.', Balanced: 'Grips, then slides if you push it.', Slidey: 'Lets go early and drifts for longer.', Custom: 'Your own numbers, from Car setup.' }
 
 const titleMenu = createMenu(
@@ -220,12 +229,12 @@ const titleMenu = createMenu(
       label: 'Track',
       type: 'choice',
       value: save.data.track,
-      options: [{ value: 'cup', label: 'Surprise cup' }, ...Object.entries(TRACKS).map(([value, { name }]) => ({ value, label: name }))],
+      options: [...Object.entries(CUPS), ...MAPS.map((q) => [q.id, q]), ...Object.entries(TRACKS).filter(([id]) => !MAPS.some((q) => q.id === id))].map(([value, { name }]) => ({ value, label: name })),
       onChange: pickTrack,
       get description() {
-        if (cup) return `Three races, each on a track nobody has seen before.${save.data.cups ? ` Cups won: ${save.data.cups}.` : ''}`
+        if (cup) return `${cup.note}${save.data.won[cup.id] ? ` Won: ${save.data.won[cup.id]}.` : ''}`
         const best = save.data.best[bestKey()]
-        return `${TRACK_NOTES[save.data.track]}${best ? ` Your best: ${best.toFixed(2)} s.` : ''}`
+        return `${MAPS.find((q) => q.id === save.data.track)?.note ?? TRACK_NOTES[save.data.track]}${best ? ` Your best: ${best.toFixed(2)} s.` : ''}`
       }
     },
     presetItem({
@@ -309,7 +318,7 @@ function drive() {
 }
 /** On from a result: the next race of the cup, a new cup, or the same race again. */
 function goOn() {
-  if (cup && ++cup.race < CUP_RACES) newTrack()
+  if (cup && ++cup.race < CUP_RACES) cupTrack()
   else if (cup) layTrack()
   drive()
 }
@@ -424,12 +433,12 @@ function raceTurn(dt) {
     result.last = cup.race === CUP_RACES - 1
     result.cupPlace = result.table.findIndex(([id]) => id === 0) + 1
     if (result.last && result.cupPlace === 1 && world.cars.length > 1) {
-      save.data.cups++
+      save.data.won[cup.id] = (save.data.won[cup.id] ?? 0) + 1
       save.save()
       sounds.event(['finish'])
     }
   }
-  overMenu.items.find((it) => it.id === 'again').label = !cup ? 'Race again' : result.last ? 'New cup' : 'Next race'
+  overMenu.items.find((it) => it.id === 'again').label = !cup ? 'Race again' : result.last ? 'Cup again' : 'Next race'
   overMenu.select('again')
   state.screen = 'gameover'
 }
@@ -783,18 +792,22 @@ function drawDrift(s) {
 let mapOf = null
 let mapPath = null
 let mapScale = 1
+let mapAt = [0, 0]
 /** Bottom left: the whole track and every car on it, the player's largest and on top. */
 function drawMap(safe) {
   if (mapOf !== trackId) {
     mapOf = trackId
-    mapScale = Math.min(230 / W, 150 / H)
+    // The ways may run outside the land the track itself takes up.
+    const all = [...S, ...(course().ways ?? []).flatMap((q) => q.pts)], span = (i) => [Math.min(...all.map((p) => p[i])), Math.max(...all.map((p) => p[i]))], [[x0, x1], [y0, y1]] = [span(0), span(1)]
+    mapScale = Math.min(230 / (x1 - x0), 150 / (y1 - y0))
+    mapAt = [x0, y1]
     mapPath = new Path2D()
     S.forEach(([x, y], i) => mapPath[i ? 'lineTo' : 'moveTo'](x * mapScale, y * mapScale))
     mapPath.closePath()
     for (const { pts } of course().ways ?? []) pts.forEach(([x, y], i) => mapPath[i ? 'lineTo' : 'moveTo'](x * mapScale, y * mapScale))
   }
   ctx.save()
-  ctx.translate(safe.left + 36, fit.h - safe.bottom - 36 - H * mapScale)
+  ctx.translate(safe.left + 36 - mapAt[0] * mapScale, fit.h - safe.bottom - 36 - mapAt[1] * mapScale)
   ctx.lineJoin = 'round'
   ctx.strokeStyle = '#1e1730d0'
   ctx.lineWidth = 11

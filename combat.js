@@ -81,7 +81,7 @@ export function newWorld({ mode = 'guns', rivals = 0, reload = 'reload', aim = '
     lineUp(w, round, guns)
     setLocate(locateOn)
     setDetour((s, d) => {
-      if (wayAt(w.ways, s, 14)) return true
+      if (s.on || wayAt(w.ways, s, 14)) return true
       if (!guns || !cut) return false
       const [t, off] = along(cut, s.x, s.y)
       return t > 0 && t < cut.long && Math.abs(off) < CUT_HALF + 12 && (w.gate > 0 || d > LIMIT + 4)

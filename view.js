@@ -144,7 +144,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
   })]))
   /** On the grass where the two roads part. */
   const atFork = (g, way) => {
-    const [x, y] = waySide(way, 62, -way.sign * (WAY.half + WAY.verge + 22))
+    const [x, y] = waySide(way, way.tip + 4, -way.sign * (WAY.half + WAY.verge + 18))
     g.position.set(x, 0, y)
   }
   // Wind streaming past a car that is flying down a straight or sits in another's slipstream.
