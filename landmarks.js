@@ -23,46 +23,7 @@ const flag = (x, y, z, c, h = 34) => [[cyl(1.4, 1.4, h, 4, x, y + h / 2, z), '#f
 /** Flat ground under a landmark: [colour, how wide, how deep, height, x, z]. */
 const lake = (a, b, c = '#4c9cc4', shore = '#e0b271', x = 0, z = 0) => [[shore, a + 24, b + 24, 0.9, x, z], ['#d9eef0', a + 5, b + 5, 1.2, x, z], [c, a, b, 1.5, x, z]]
 
-/** A wheel of cabins, w across, facing the camera. */
-const wheel = (R, y, cabins, frame, lights) => {
-  const parts = [], glow = []
-  for (const z of [-9, 9]) {
-    parts.push([ring(R, 3, 28, 0, y, z), frame], [ring(R * 0.55, 2, 20, 0, y, z), frame])
-    for (let i = 0; i < 12; i++) parts.push([bar(1.6, [0, y, z], [Math.cos((i / 12) * TAU) * R, y + Math.sin((i / 12) * TAU) * R, z], 4), frame])
-    for (const s of [-1, 1]) parts.push([bar(5, [s * R * 0.62, 0, z * 2.6], [0, y, z * 1.6], 5), '#f3ede2'])
-  }
-  parts.push([cyl(9, 9, 34, 10).rotateX(Math.PI / 2).translate(0, y, 0), '#f2b33d'])
-  range(12, (i, a) => {
-    const x = Math.cos(a) * R, h = y + Math.sin(a) * R
-    parts.push([box(20, 15, 22, x, h - 11, 0), cabins[i % cabins.length]], [box(23, 4, 25, x, h + 2, 0), '#f7efe2'])
-    if (lights) glow.push([ball(4, x * 0.9, y + (h - y) * 0.9, 13, 0), '#ffe08a'])
-  })
-  return { parts, glow }
-}
-
 export const LANDMARKS = {
-  /** A picnic for giants, on a checked blanket. */
-  feast: () => {
-    const parts = []
-    for (let i = 0; i < 10; i++) for (let j = 0; j < 7; j++) parts.push([box(33, 3, 33, (i - 4.5) * 33, 2, (j - 3) * 33), (i + j) % 2 ? '#f7efe2' : i % 2 ? '#d9483b' : '#e4604f'])
-    // Basket.
-    parts.push([box(120, 56, 76, -62, 31, -34), '#b9793f'])
-    for (const y of [14, 32, 50]) parts.push([box(124, 6, 80, -62, y, -34), '#d79a55'])
-    parts.push([box(116, 5, 70, -62, 60, -34), '#8a5630'], [box(70, 4, 78, -96, 64, -34), '#f7efe2'], [box(68, 5, 80, -96, 66, -34).rotateZ(0), '#5aa0d8'])
-    parts.push([new THREE.TorusGeometry(52, 5, 6, 14, Math.PI).rotateY(0).translate(-62, 60, -34), '#d79a55'])
-    // Melon slices.
-    for (const [x, z, t] of [[36, 58, 0.25], [96, 70, -0.35]]) {
-      const slice = (r, d) => new THREE.CylinderGeometry(r, r, d, 14, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2 + Math.PI).rotateY(t)
-      parts.push([slice(44, 18).translate(x, 48, z), '#3f8f4a'], [slice(39, 18.8).translate(x, 48, z), '#f3f0d0'], [slice(36, 19.6).translate(x, 48, z), '#ef5a55'])
-      for (const [a, b] of [[-18, 32], [0, 24], [18, 32], [-7, 38], [8, 38]]) parts.push([box(4, 7, 21, a, b, 0).rotateY(t).translate(x, 0, z), '#3a2338'])
-    }
-    // Flask, cup, apple, sandwiches.
-    parts.push([cyl(20, 20, 78, 12, 66, 42, -58), '#d9483b'], [cyl(20.6, 20.6, 14, 12, 66, 46, -58), '#f7efe2'], [cyl(16, 20, 12, 12, 66, 87, -58), '#8d95a8'], [cyl(15, 15, 20, 12, 66, 100, -58), '#f2b33d'])
-    parts.push([cyl(20, 14, 26, 12, 122, 17, -30), '#5aa0d8'], [cyl(16, 16, 2, 12, 122, 30, -30), '#7a4630'], [ring(10, 3, 10, 145, 17, -30), '#5aa0d8'])
-    parts.push([lumpy(23, 2, 0.05).translate(-20, 24, 56), '#d63c3c'], [cyl(2, 3, 14, 5, -20, 50, 56), '#6d4736'], [box(16, 3, 9, -11, 53, 56), '#58a64e'])
-    for (const [y, c, s] of [[7, '#f0d3a0', 1], [15, '#6fb04f', 1.08], [20, '#e4574a', 1.02], [25, '#f6d264', 1.08], [33, '#f0d3a0', 1]]) parts.push([new THREE.CylinderGeometry(48 * s, 48 * s, c === '#f0d3a0' ? 11 : 5, 3).translate(-104, y, 64), c])
-    return { parts }
-  },
   /** Balloons getting ready to go up. */
   balloons: () => {
     const parts = []
@@ -87,18 +48,6 @@ export const LANDMARKS = {
     parts.push([lumpy(56, 2, 0.06).scale(1.3, 0.55, 0.9).translate(-70, 22, 92), '#f2b33d'], [lumpy(57, 2, 0.06).scale(0.42, 0.56, 0.92).translate(-70, 22, 92), '#8d5bb8'], [box(26, 22, 26, 22, 12, 100), '#a8703c'])
     return { parts, ground: [['#8fb45a', 172, 140, 0.8, 0, 20]] }
   },
-  /** A pier over a lagoon, with a big wheel. */
-  pier: () => {
-    const { parts } = wheel(76, 104, ['#ef6f5a', '#f2b33d', '#35b3a6'], '#f7efe2')
-    const all = parts.map(([g, c]) => [g.translate(-30, 14, -26), c])
-    for (let i = 0; i < 17; i++) all.push([box(17, 5, 74, -128 + i * 17.4, 14, -26), i % 2 ? '#c08a58' : '#ad7746'])
-    for (let i = 0; i < 9; i++) for (const z of [-58, 8]) all.push([cyl(3.5, 3.5, 22, 6, -126 + i * 33, 7, z), '#7a543f'], [box(3, 15, 3, -126 + i * 33, 24, z), '#f7efe2'])
-    for (const z of [-58, 8]) all.push([box(284, 3, 3, 6, 31, z), '#f7efe2'])
-    // The kiosk at the end, and rowing boats.
-    all.push([cyl(26, 26, 32, 8, 104, 32, -26), '#f7efe2'], [cone(37, 26, 8, 104, 61, -26), '#35b3a6'], ...flag(104, 70, -26, '#ef6f5a', 30))
-    for (const [x, z, c, t] of [[-86, 62, '#ef6f5a', 0.3], [-10, 84, '#f2b33d', -0.2], [70, 58, '#f7efe2', 0.5]]) all.push([lumpy(17, 1, 0).scale(1.7, 0.6, 0.85).rotateY(t).translate(x, 5, z), c], [box(30, 3, 13).rotateY(t).translate(x, 14, z), '#7a543f'])
-    return { parts: all, ground: lake(176, 118, '#46b4c8', '#eebd74') }
-  },
   /** A sandcastle as big as a house, with its bucket and spade. */
   castle: () => {
     const s = '#e9b96a', d = '#d79f52', parts = []
@@ -121,25 +70,6 @@ export const LANDMARKS = {
     parts.push([cyl(40, 28, 56, 14, 136, 29, 62), '#e4574a'], [cyl(43, 43, 7, 14, 136, 56, 62), '#f7efe2'], [cyl(35, 35, 3, 14, 136, 60, 62), '#c98a45'])
     parts.push([bar(5, [116, 8, 118], [166, 74, 6], 7), '#3f8fd0'], [box(34, 5, 44).rotateX(0.3).rotateY(-0.42).translate(106, 7, 134), '#3f8fd0'])
     return { parts, ground: [['#eebd74', 188, 164, 0.9, 6, 10], ['#f4cd8c', 158, 134, 1.2, 0, 8]] }
-  },
-  /** A sawmill with its water wheel and stacks of logs. */
-  sawmill: () => {
-    const parts = []
-    parts.push([box(150, 62, 92, -14, 31, -42), '#b5482f'], [roof(170, 50, 116, -14, 61, -42), '#5a4358'])
-    for (let i = 0; i < 8; i++) parts.push([box(3, 62, 2, -84 + i * 20, 31, 5), '#93371f'])
-    parts.push([box(52, 48, 4, -40, 24, 6), '#3a2338'], [box(30, 24, 4, 30, 36, 6), '#ffd98a'], [box(34, 4, 5, 30, 50, 6), '#f3ede2'], [box(26, 40, 26, 22, 112, -60), '#8d8398'], [box(30, 6, 30, 22, 133, -60), '#6a6078'])
-    // The blade, half through a log.
-    range(18, (i, a) => parts.push([box(11, 11, 4).rotateZ(Math.PI / 4).translate(Math.cos(a) * 34, Math.sin(a) * 34, 0).translate(-46, 32, 52), '#dfe5ee']))
-    parts.push([cyl(34, 34, 5, 20).rotateX(Math.PI / 2).translate(-46, 32, 52), '#c3cddb'], [cyl(9, 9, 8, 10).rotateX(Math.PI / 2).translate(-46, 32, 52), '#e4574a'], [box(150, 12, 34, -46, 8, 62), '#8a6248'], ...log(128, 13, -46, 27, 68))
-    // The wheel, turning in the stream.
-    for (const x of [74, 100]) parts.push([ring(50, 5, 18, 0, 0, 0).rotateY(Math.PI / 2).translate(x, 48, -34), '#6d4736'], ...range(6, (_, a) => [box(5, 96, 6).rotateX(a / 2).translate(x, 48, -34), '#8a5a3c']))
-    range(14, (_, a) => parts.push([box(32, 20, 4).rotateX(-a).translate(87, 48 + Math.sin(a) * 47, -34 + Math.cos(a) * 47), '#a8703c']))
-    // The stacks.
-    for (const [x, z, n] of [[-104, 132, 2], [86, 122, 3]]) for (let r = 0; r < n; r++) for (let i = 0; i < n - r; i++) {
-      const a = (i - (n - r - 1) / 2) * 25
-      parts.push(...log(76, 11, x, 11 + r * 19, z + a * 0.9))
-    }
-    return { parts, ground: [['#a8693c', 196, 158, 0.7, -6, 24], ...lake(38, 128, '#4c9cc4', '#8a5a34', 88, -34)] }
   },
   /** A stump as wide as a road, with the axe still in it. */
   axe: () => {
@@ -168,46 +98,6 @@ export const LANDMARKS = {
     parts.push([box(58, 36, 40, 66, 58, -8), '#f7efe2'], [roof(66, 26, 50, 66, 75, -8), '#d9483b'], [box(12, 20, 3, 58, 52, 13), '#5b8fb8'], [box(12, 12, 3, 78, 60, 13), '#33405e'])
     parts.push([lumpy(16, 1, 0).scale(1.8, 0.6, 0.85).rotateY(0.4).translate(-122, 5, 60), '#3f8fd0'])
     return { parts, glow, ground: [...lake(176, 132, '#3f97b8', '#d9b07a', 0, 16), ['#d9eef0', 128, 92, 1.7, 0, 22]] }
-  },
-  /** An old ship, run aground. */
-  wreck: () => {
-    const h = [], parts = []
-    const hull = (x) => 44 * Math.sqrt(Math.max(0.03, 1 - Math.pow(Math.abs(x + 12) / 138, 2.6)))
-    for (let i = 0; i < 22; i++) {
-      const x = -140 + i * 12.6, w = hull(x), lift = Math.pow(Math.abs(x) / 135, 2) * 26
-      if (i !== 8 && i !== 9) for (let j = 0; j < 4; j++) for (const s of [-1, 1]) h.push([box(12, 15, 7, x, 10 + j * 14.4 + lift, s * w * (0.72 + j * 0.1)), ['#7a4a30', '#8d5a3a', '#7a4a30', '#c49a5c'][j]])
-      if (i > 1 && i < 20) h.push([box(11.4, 4, w * 1.75, x, 46 + lift, 0), i % 2 ? '#b08050' : '#a07246'])
-      if (i === 8 || i === 9) for (const s of [-1, 1]) h.push([box(4, 50, 5, x, 26, s * w * 0.8), '#5f3826'])
-    }
-    h.push([box(54, 36, 74, -112, 82, 0), '#a8703c'], [box(60, 6, 80, -112, 102, 0), '#c49a5c'], [box(3, 14, 13, -140, 84, -18), '#ffd98a'], ...[-22, 0, 22].map((x) => [box(12, 14, 3, -112 + x * 0.8, 84, 38), '#ffd98a']))
-    h.push([bar(5, [118, 72, 0], [186, 108, 0]), '#6d4736'])
-    for (const [x, t] of [[-58, 190], [54, 176]]) {
-      h.push([bar(6, [x, 40, 0], [x, t, 0], 7), '#6d4736'], [bar(3.5, [x, t - 26, -50], [x, t - 26, 50]), '#6d4736'], [bar(3.5, [x, t - 84, -58], [x, t - 84, 58]), '#6d4736'])
-      for (let i = 0; i < 6; i++) if (!(x > 0 && i > 3)) h.push([box(3, 54 - (i % 3) * 9, 17, x + 5, t - 54 + (i % 3) * 4, -44 + i * 17.6), i % 2 ? '#efe4cf' : '#e0d2b8'])
-    }
-    h.push([box(26, 16, 1.5, -44, 192, 0), '#2b2840'])
-    for (const [g, c] of h) parts.push([g.rotateY(0.0).rotateX(0.27).rotateZ(0.09).rotateY(-0.22).translate(0, 0, -14), c])
-    for (const [x, z, r] of [[-150, 40, 26], [-30, 66, 22], [130, 46, 32], [150, 10, 20], [60, 76, 17]]) parts.push([rock(r, x, z), '#7f7a90'])
-    parts.push([box(30, 20, 20, 10, 12, 98), '#a8703c'], [cyl(11, 11, 24, 9).rotateZ(Math.PI / 2).translate(-60, 11, 104), '#8a5636'], [box(32, 6, 22, 10, 22, 98), '#f2b33d'])
-    return { parts, ground: [['#e0b271', 208, 158, 0.8, 0, 14], ['#d9eef0', 190, 104, 1.2, 0, -12], ['#3f97b8', 184, 98, 1.5, 0, -14]] }
-  },
-  /** A peak with a waterfall down its face. */
-  falls: () => {
-    const parts = []
-    for (const [x, z, r, h, c] of [[0, -40, 104, 208, '#8c869c'], [-88, -20, 76, 134, '#7f7990'], [92, -26, 80, 150, '#837d94'], [-132, 24, 44, 66, '#756f86'], [136, 22, 46, 74, '#756f86']]) {
-      const g = new THREE.CylinderGeometry(r * 0.2, r, h, 8, 4), p = g.attributes.position
-      for (let i = 0; i < p.count; i++) { const k = 1 + 0.16 * Math.sin(p.getX(i) * 0.9 + p.getY(i) * 0.13) * Math.cos(p.getZ(i) * 0.7 + r); if (Math.abs(p.getY(i)) < h / 2 - 1) p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k) }
-      parts.push([g.translate(x, h / 2, z), c])
-      if (h > 130) parts.push([new THREE.CylinderGeometry(r * 0.02, r * 0.5, h * 0.36, 8).translate(x, h * 0.93, z), '#f4f2fa'])
-    }
-    // The water comes down in steps.
-    for (const [y0, y1, z0, z1, w] of [[136, 90, 14, 32, 30], [90, 40, 38, 54, 36], [40, 4, 60, 74, 44]]) for (let i = 0; i < 5; i++) parts.push([bar(w / 8, [(i - 2) * w / 5, y0, z0], [(i - 2) * w / 4.6, y1, z1 - 3], 5), i % 2 ? '#d9f1f8' : '#8fd0e6'])
-    for (const [y, z, w] of [[88, 34, 54], [38, 56, 64]]) parts.push([box(w, 7, 24, 0, y - 4, z), '#756f86'], [box(w * 0.72, 3, 22, 0, y + 1, z + 1), '#a9dcec'])
-    range(7, (i) => parts.push([ball(9 + (i % 3) * 3, (i - 3) * 10, 5, 78 + (i % 2) * 6, 1), '#f2fafc']))
-    for (const [x, z, r] of [[-78, 74, 22], [80, 80, 24], [-54, 116, 14], [104, 108, 15]]) parts.push([rock(r, x, z), '#8c869c'])
-    // A lookout, halfway up.
-    parts.push([box(46, 5, 34, 82, 126, 26), '#a8703c'], [bar(3, [66, 60, 38], [66, 126, 38]), '#6d4736'], [bar(3, [100, 50, 38], [100, 126, 38]), '#6d4736'], [box(46, 3, 3, 82, 142, 42), '#e3b57c'], ...[-20, 0, 20].map((x) => [box(3, 16, 3, 82 + x, 134, 42), '#e3b57c']), ...flag(100, 128, 26, '#e4574a', 40))
-    return { parts, ground: lake(108, 56, '#4c9cc4', '#8a5a34', 0, 104) }
   },
   /** A steam train crossing a timber bridge. */
   train: () => {
@@ -255,24 +145,6 @@ export const LANDMARKS = {
     }
     return { parts, glow, ground: [['#7a6f94', 150, 138, 0.8, 0, 18], ['#8f84a8', 128, 118, 1.1, 0, 18]] }
   },
-  /** A paper dragon, glowing, afloat on a pond. */
-  dragon: () => {
-    const parts = [], glow = [], at = (t) => [-158 + t * 236, 26 + Math.sin(t * 11.5 + 0.4) * 30 + t * t * 70, Math.sin(t * 7) * 30 - 6]
-    for (let i = 0; i < 30; i++) {
-      const t = i / 29, [x, y, z] = at(t), r = 9 + Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.62) * 17
-      glow.push([ball(r, x, y, z, 1), ['#ff7a3c', '#ff9a45', '#ffbf55'][i % 3]])
-      parts.push([cone(r * 0.42, r * 1.25, 4, x, y + r * 1.25, z), '#f7e08a'])
-    }
-    const [x, y, z] = at(1), hx = x + 26, hy = y + 6
-    glow.push([lumpy(31, 1, 0.05).scale(1.15, 0.92, 1).translate(hx, hy, z), '#ff5f3a'], [box(40, 14, 32, hx + 34, hy - 4, z), '#ff7a3c'], [box(34, 7, 28, hx + 30, hy - 20, z), '#ffbf55'])
-    for (const s of [-1, 1]) {
-      glow.push([ball(8, hx + 16, hy + 22, z + s * 15), '#fffbe8'])
-      parts.push([ball(4, hx + 21, hy + 25, z + s * 18, 0), '#2a2338'], [bar(3.4, [hx - 10, hy + 22, z + s * 12], [hx - 44, hy + 62, z + s * 24], 5), '#f7e08a'], [bar(2.8, [hx - 28, hy + 42, z + s * 17], [hx - 28, hy + 66, z + s * 34], 5), '#f7e08a'], [bar(1.6, [hx + 52, hy + 2, z + s * 13], [hx + 84, hy + 26, z + s * 34], 4), '#f7e08a'], [box(5, 9, 4, hx + 46, hy - 13, z + s * 12), '#fffbe8'])
-    }
-    range(9, (_, a) => glow.push([cone(9, 34, 4).rotateZ(-Math.PI / 2).translate(28, 0, 0).rotateX(0).rotateZ(a).translate(hx - 22, hy, z), '#f2b33d']))
-    for (const [a, b, c] of [[-120, 74, '#ff8a4a'], [-62, 96, '#ffd070'], [0, 78, '#ff7a90'], [58, 98, '#ffd070'], [116, 76, '#ff8a4a'], [-150, 34, '#ff7a90']]) { glow.push([box(15, 14, 15, a, 10, b), c]); parts.push([box(22, 3, 22, a, 3, b), '#6d4736']) }
-    return { parts, glow, ground: [...lake(184, 118, '#37568e', '#7a6f94', 0, 22)] }
-  }
 }
 
 /** Small things that stand by the road, a few kinds to a map. Each: { r, h, parts, glow }. */
@@ -306,7 +178,7 @@ export const TRIMMINGS = {
   lantern: () => ['#ff8a4a', '#ffc860', '#ff7a90'].map((c) => ({ r: 18, h: 72, parts: [[cyl(2.4, 3.2, 70, 6, 0, 35, 0), '#4a3a55'], [box(26, 3, 3, 10, 68, 0), '#4a3a55'], [cyl(7, 7, 2.4, 8, 20, 62, 0), '#4a3a55'], [cyl(6, 6, 2.4, 8, 20, 39, 0), '#4a3a55']], glow: [[lumpy(12, 1, 0).translate(20, 50.5, 0), c]] }))
 }
 
-/** A landmark ready to be put down. */
+/** A landmark ready to be put down: { body, light, ground }. */
 export const landmark = (name) => bake(LANDMARKS[name]())
 export const trimmings = (id) => (TRIMMINGS[id]?.() ?? []).map(bake)
 const bake = ({ parts, glow = [], size = 1, ...rest }) => ({ ...rest, ground: rest.ground?.map(([c, a, b, y, x, z]) => [c, a * size, b * size, y, x * size, z * size]), body: solid(parts.map(sized(size))), light: glow.length ? solid(glow.map(sized(size)), true) : null })

@@ -6,6 +6,7 @@ import { CUT_HALF, course, inCut } from './course.js'
 import { WAY, inWays, waySide } from './ways.js'
 import { RAMP, rampAt } from './race.js'
 import { landmark, trimmings } from './landmarks.js'
+import { MAPS } from './tracks.js'
 import { SCENERY, THREE, box, painted, pick, rampSolid, reseed, rnd, solid } from './models.js'
 
 const TAU = Math.PI * 2
@@ -284,8 +285,7 @@ export function buildScene() {
   const person = (x, y, z) => put(pick(crowdCache), x, y, z, rnd() * TAU, 0.9 + rnd() * 0.25)
 
   // The landmark goes down first, so everything else makes room for it.
-  // No track names one yet: which to use is still being chosen. (__lm lets a picture script try one.)
-  const mark = globalThis.__lm ?? TRACKS[trackId].landmark
+  const mark = MAPS.find((q) => q.id === trackId)?.landmark
   const place = (m, x, z, turn = 0) => {
     put(m.body, x, 0, z, turn)
     if (m.light) put(m.light, x, 0, z, turn, 1, 1, 'glow')

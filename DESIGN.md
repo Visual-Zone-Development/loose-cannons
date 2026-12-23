@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.13.0*
+*Status: a test, not the game · Version: 0.14.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -94,7 +94,19 @@ Pinewood Pass, Lantern Loop). Drive starts the Sunny cup. Each map can also be r
 `test/find-tracks.mjs` finds tracks: two long forks, drifting at least 10% quicker than full stick with the forks and boosts in play, and races of four that all
 finish with nobody ever stuck. Everything a track needs is three numbers, so the list of good ones is small. **Run it again after changing `maker.js`,
 `ways.js`, the road's width or the Kart handling:** the numbers stand for other tracks then, and the set maps would change.
-Stretch: maps drawn by hand, with a landmark each.
+Each has a landmark, picked by the owner from two mock-ups a map (2026-12-23), and small things to match along its roads:
+
+| Map | Landmark | Along the road |
+|---|---|---|
+| Picnic Park | Hot-air balloons | Checked blankets with hampers |
+| Palm Bay | Giant sandcastle | Sun umbrellas and towels |
+| Timber Valley | Giant axe in a stump | Stacks of logs |
+| Driftwood Coast | Lighthouse | Upturned boats, buoys, driftwood |
+| Pinewood Pass | Steam train on a bridge | Tents, campfires, rocks |
+| Lantern Loop | Pagoda | Lantern posts |
+
+They are scenery only: nothing to hit or shoot. `landmarks.js` holds the models, `tracks.js` where each stands, and
+`test/landmarks.test.mjs` checks that none is on a road or hides one. Stretch: maps drawn by hand.
 
 ## The Surprise cup
 For a change: three races by the drift race's rules, each on a track from the list of about 300 good ones, 10, 7, 4 and 2 points, level points settled by the last race.
@@ -216,6 +228,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   Settings, so the handling is judged without them. No music.
 
 ## Changelog
+- 0.14.0: A landmark for each set map, and things to match along its roads.
 - 0.13.0: Six set maps in two cups, forks as long roads of their own, wider lanes, crates and hay where the roads join.
 - 0.12.0: Forks on every race track, wider roads, a gate that takes three hits, hay as the thing to shoot.
 - 0.11.0: Guns in the races: pickups, health, a shortcut on nearly every track, bales, and signs that give perks.
