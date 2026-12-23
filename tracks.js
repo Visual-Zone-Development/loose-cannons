@@ -2,12 +2,12 @@
 // draws from. All were found by test/find-tracks.mjs; a number and its two ways' numbers are all it takes to lay one.
 // storm: what blows in during a race, see storm.js. landmark: which one from landmarks.js, and where its middle stands, off the road where cars pass.
 export const MAPS = [
-  { id: 'picnic', name: 'Picnic Park', number: 530, ways: [4220, 6874], storm: 'rain', landmark: { name: 'balloons', x: 1890, z: 2100 }, note: 'A gentle start, with a wide road out on both sides. About 19 seconds a lap.' },
+  { id: 'picnic', name: 'Picnic Park', number: 530, ways: [4220, 6874], storm: 'rain', landmark: { name: 'balloons', x: 1996, z: 2100 }, note: 'A gentle start, with a wide road out on both sides. About 19 seconds a lap.' },
   { id: 'palm', name: 'Palm Bay', number: 180, ways: [7224, 6779], storm: 'sand', landmark: { name: 'castle', x: 2000, z: 3100 }, note: 'Two long roads round the bay, and bends made for drifting. About 17 seconds a lap.' },
-  { id: 'timber', name: 'Timber Valley', number: 5445, ways: [5978, 7835], storm: 'mud', landmark: { name: 'axe', x: 3670, z: 2390 }, note: 'The long one: dirt roads that part twice through the trees. About 24 seconds a lap.' },
-  { id: 'driftwood', name: 'Driftwood Coast', number: 117, ways: [8481, 6874], storm: 'fog', landmark: { name: 'lighthouse', x: 550, z: 1650 }, note: 'Tight hairpins in the middle, sweeping roads outside. About 18 seconds a lap.' },
-  { id: 'pinewood', name: 'Pinewood Pass', number: 5469, ways: [4841, 7048], storm: 'snow', landmark: { name: 'train', x: 2760, z: 1240 }, note: 'Dirt, trees and never a straight. Drift or lose. About 18 seconds a lap.' },
-  { id: 'lantern', name: 'Lantern Loop', number: 524, ways: [4165, 3213], storm: 'night', landmark: { name: 'pagoda', x: 3480, z: 1620 }, note: 'The finale: bend after bend at dusk. About 23 seconds a lap.' }
+  { id: 'timber', name: 'Timber Valley', number: 5445, ways: [5978, 7835], storm: 'mud', landmark: { name: 'axe', x: 3421, z: 2390 }, note: 'The long one: dirt roads that part twice through the trees. About 24 seconds a lap.' },
+  { id: 'driftwood', name: 'Driftwood Coast', number: 117, ways: [8481, 6874], storm: 'fog', landmark: { name: 'lighthouse', x: 3562, z: 1650 }, note: 'Tight hairpins in the middle, sweeping roads outside. About 18 seconds a lap.' },
+  { id: 'pinewood', name: 'Pinewood Pass', number: 5469, ways: [4841, 7048], storm: 'snow', landmark: { name: 'train', x: 1270, z: 1240 }, note: 'Dirt, trees and never a straight. Drift or lose. About 18 seconds a lap.' },
+  { id: 'lantern', name: 'Lantern Loop', number: 524, ways: [4165, 3213], storm: 'night', landmark: { name: 'pagoda', x: 478, z: 1620 }, note: 'The finale: bend after bend at dusk. About 23 seconds a lap.' }
 ]
 /** Three maps each, raced in this order. The Surprise cup has none of its own: it draws from the list below. */
 export const CUPS = {

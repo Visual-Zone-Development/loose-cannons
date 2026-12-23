@@ -3,7 +3,7 @@
 import { KART, LIMIT, TUNING, clamp, lerp, targets, trackId, wrap } from './sim.js'
 import { FIGHT } from './combat.js'
 import { CUT_HALF, course } from './course.js'
-import { PITCH, buildScene } from './scene.js'
+import { PITCH, layScene } from './scene.js'
 import { U, applyWeather, createFall, layHills, sprayOf } from './land.js'
 import { hillsHere } from './hills.js'
 import { WEATHER } from './storm.js'
@@ -330,15 +330,21 @@ export function createView(canvas, { quality = 'high' } = {}) {
     const q = hillsHere()
     return q ? q.height(x, y) + q.smooth(cx, cy) - q.smooth(x, y) : 0
   }
+  /** Build the current track a little at a time: each step is short, and the last leaves it ready to draw. */
+  function* prepare() {
+    if (placeOf === trackId) return
+    const next = yield* layScene()
+    // The old one goes after the new one is first drawn, so what the two share in the graphics chip is kept.
+    if (place) old.push(place)
+    placeOf = trackId
+    place = next
+    place.scene.add(moving)
+    tier = null
+  }
+  const old = []
   /** Clean track, camera on the car. Also moves to the current track if it has changed. */
   function reset(s) {
-    if (placeOf !== trackId) {
-      place?.dispose()
-      placeOf = trackId
-      place = buildScene()
-      place.scene.add(moving)
-      tier = null
-    }
+    for (const _ of prepare());
     layHills(hillsHere())
     lift = liftFor(s.x, s.y, s.x, s.y)
     ajar = 0
@@ -696,6 +702,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     renderer.setViewport(r.x, bottom, r.w, r.h)
     renderer.setScissor(r.x, bottom, r.w, r.h)
     renderer.render(place.scene, camera)
+    while (old.length) old.pop().dispose()
   }
 
   const ray = new THREE.Vector3()
@@ -709,6 +716,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     draw,
     event,
     reset,
+    prepare,
     shake: (much) => (trauma = Math.min(1, trauma + much)),
     /** The point of the track, at shot height, under a point of the screen. */
     toTrack(px, py) {

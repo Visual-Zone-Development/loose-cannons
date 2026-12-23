@@ -35,8 +35,10 @@ export function onWay(way, x, y, more = 0) {
 /** The track's nearest point and its distance, looked up from a coarse grid: thousands of drawings ask. */
 function lookup() {
   const cell = 45, margin = 900, reach = LIMIT + 900, nx = Math.ceil((W + margin * 2) / cell), ny = Math.ceil((H + margin * 2) / cell), d = new Float32Array(nx * ny).fill(reach), ks = new Int16Array(nx * ny).fill(-1), r = Math.ceil((LIMIT + 330) / cell)
+  // Read the same way whichever way round the track was turned.
+  const turned = (x) => (TRACKS[trackId].mirror ? W - x : x)
   for (let i = 0; i < N; i += 4) {
-    const [x, y] = at(i), cx = (x + margin) / cell - 0.5, cy = (y + margin) / cell - 0.5
+    const [x, y] = at(i), cx = (turned(x) + margin) / cell - 0.5, cy = (y + margin) / cell - 0.5
     for (let b = Math.max(0, Math.floor(cy - r)); b <= Math.min(ny - 1, cy + r); b++)
       for (let a = Math.max(0, Math.floor(cx - r)); a <= Math.min(nx - 1, cx + r); a++) {
         const q = Math.hypot(a - cx, b - cy) * cell
@@ -47,7 +49,7 @@ function lookup() {
       }
   }
   return (x, y) => {
-    const a = Math.round((x + margin) / cell - 0.5), b = Math.round((y + margin) / cell - 0.5)
+    const a = Math.round((turned(x) + margin) / cell - 0.5), b = Math.round((y + margin) / cell - 0.5)
     return a < 0 || b < 0 || a >= nx || b >= ny ? [-1, reach] : [ks[b * nx + a], d[b * nx + a]]
   }
 }
@@ -90,6 +92,8 @@ function pave(line) {
 
 /** A function that draws way number n on the current track, or null where it doesn't work out. clearOf(x, y): ground that is taken. ramp: the ramp's track point, where nothing may turn off. */
 export function wayDrawer(ramp, clearOf) {
+  // On a track turned over left for right, everything to one side goes to the other.
+  const flip = TRACKS[trackId].mirror ? -1 : 1
   let seed = 1
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   const nearest = lookup(), room = LIMIT + WAY.half + WAY.verge + 12 + WAY.gap, sea = TRACKS[trackId].setting === 'seaside' ? H - 230 : Infinity
@@ -107,12 +111,12 @@ export function wayDrawer(ramp, clearOf) {
     const span = Math.round(N * (WAY.span[0] + rnd() * (WAY.span[1] - WAY.span[0]))), ka = 52 + Math.floor(rnd() * (N - 52 - 24 - span)), kb = ka + span
     if (kb > N - 24 || (ramp > 0 && ((ramp > ka - 60 && ramp < ka + 95) || (ramp > kb - 110 && ramp < kb + 25)))) return null
     // From straight ahead, bearing off to one side; across the land between the track's own line pushed outwards and the direct line.
-    const s0 = rnd() < 0.5 ? -1 : 1, t0 = dirAt(ka) + s0 * (0.15 + rnd() * 0.45), t1 = dirAt(kb) - (rnd() < 0.7 ? s0 : -s0) * (0.15 + rnd() * 0.45), A = at(ka), B = at(kb)
+    const s0 = rnd() < 0.5 ? -flip : flip, t0 = dirAt(ka) + s0 * (0.15 + rnd() * 0.45), t1 = dirAt(kb) - (rnd() < 0.7 ? s0 : -s0) * (0.15 + rnd() * 0.45), A = at(ka), B = at(kb)
     const out = s0 * (room + 40 + rnd() * 620), blend = rnd() < 0.35 ? rnd() * 0.35 : 0.5 + rnd() * 0.5, count = Math.max(2, Math.round(span / 85)), from = [A[0] + Math.cos(t0) * 330, A[1] + Math.sin(t0) * 330], to = [B[0] - Math.cos(t1) * 330, B[1] - Math.sin(t1) * 330]
     const P = [A, [A[0] + Math.cos(t0 * 0.5 + dirAt(ka) * 0.5) * 150, A[1] + Math.sin(t0 * 0.5 + dirAt(ka) * 0.5) * 150], from]
     let ok = free(...from, ka, kb, 0.1) >= 0 && free(...to, ka, kb, 0.9) >= 0
     for (let i = 1; i < count && ok; i++) {
-      const f = i / count, k = Math.round(ka + span * (0.12 + f * 0.76)), h = dirAt(k), [px, py] = at(k), hump = 0.75 + 0.25 * Math.sin(f * Math.PI), x = (px - Math.sin(h) * out * hump) * blend + (from[0] + (to[0] - from[0]) * f) * (1 - blend) + (rnd() - 0.5) * 190, y = (py + Math.cos(h) * out * hump) * blend + (from[1] + (to[1] - from[1]) * f) * (1 - blend) + (rnd() - 0.5) * 190
+      const f = i / count, k = Math.round(ka + span * (0.12 + f * 0.76)), h = dirAt(k), [px, py] = at(k), hump = 0.75 + 0.25 * Math.sin(f * Math.PI), x = (px - Math.sin(h) * out * hump) * blend + (from[0] + (to[0] - from[0]) * f) * (1 - blend) + (rnd() - 0.5) * 190 * flip, y = (py + Math.cos(h) * out * hump) * blend + (from[1] + (to[1] - from[1]) * f) * (1 - blend) + (rnd() - 0.5) * 190
       ok = free(x, y, ka, kb, 0.1 + f * 0.8) >= 0
       P.push([x, y])
     }

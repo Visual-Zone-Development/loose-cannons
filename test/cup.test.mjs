@@ -4,7 +4,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DT, KART, LIMIT, N, S, TRACKS, at, near, noIn, setTrack } from '../sim.js'
 import { newWorld, stepWorld } from '../combat.js'
-import { goodTrack, makeTrack } from '../maker.js'
+import { clockwise, goodTrack, makeTrack } from '../maker.js'
+import { MAPS } from '../tracks.js'
 import { RACE, racer } from '../race.js'
 
 const NUMBERS = Array.from({ length: 24 }, (_, i) => 1000 + i * 37)
@@ -93,4 +94,11 @@ test('rivals change form: the same one does not win every time', () => {
     return w.cars.slice(1).sort((a, b) => b.skill.top - a.skill.top)[0].id
   })
   assert.equal(new Set(best).size, 3)
+})
+test('every race goes round clockwise, on the set maps, Switchback and the Surprise cup', () => {
+  for (const id of [...MAPS.map((q) => q.id), 'switchback', ...Array.from({ length: 40 }, (_, i) => goodTrack(i * 7))]) {
+    setTrack(id)
+    assert.ok(clockwise(S), id)
+  }
+  setTrack('switchback')
 })

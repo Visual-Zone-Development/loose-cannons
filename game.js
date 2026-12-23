@@ -11,6 +11,7 @@ import { createTheme, createUI, loadFonts } from './ui.js'
 import { KART, TUNING, PRESETS, TRACKS, DT, H, S, W, clamp, noIn, setTrack, targets, trackId } from './sim.js'
 import { AIMS, EXTRAS, FIGHT, MODES, PERKS, cycleExtra, newWorld, setRivals, stepWorld } from './combat.js'
 import { course } from './course.js'
+import { hillsHere } from './hills.js'
 import { GUNS } from './guns.js'
 import { goodTrack } from './maker.js'
 import { CUPS, GOOD, MAPS } from './tracks.js'
@@ -200,7 +201,32 @@ function pickTrack(id) {
   save.data.track = id
   save.save()
   showSetup()
-  toTitle('track')
+  // Not until the player stops on one, so running through the list is free.
+  laying = { wait: 0.3, steps: null }
+}
+/** A new track on its way to the title: how long until it starts, and what is left to do. The last picture stays up until then. */
+let laying = null
+let lastPicture = null
+function* layTitle() {
+  layTrack()
+  yield
+  course()
+  yield
+  hillsHere()
+  yield
+  yield* view.prepare()
+  world = titleWorld()
+  sim = world.cars[0].s
+  acc = 0
+  view.reset(sim)
+}
+/** Get on with it for a few milliseconds, or all the way. */
+function keepLaying(dt, all = false) {
+  if (!all && (!lastPicture || (laying.wait -= dt) > 0)) return
+  laying.steps ??= layTitle()
+  const until = performance.now() + 7
+  do if (laying.steps.next().done) return void (laying = lastPicture = null)
+  while (all || performance.now() < until)
 }
 function setAim(k) {
   save.data.aim = k
@@ -321,6 +347,7 @@ function restart() {
   result = null
 }
 function drive() {
+  if (laying) keepLaying(0, true)
   restart()
   state.screen = 'playing'
   say(cup?.race ? `Race ${cup.race + 1} of ${CUP_RACES}: ${trackName()}` : cup ? raceLine(save.data.style, save.data.guns) : world.race ? raceLine(save.data.style, save.data.guns) : modeLine(save.data.style, save.data.mode), 6)
@@ -338,6 +365,7 @@ function pause() {
   save.save()
 }
 function toTitle(focus = 'play') {
+  laying = lastPicture = null
   layTrack()
   world = titleWorld()
   sim = world.cars[0].s
@@ -584,9 +612,12 @@ function playerEvent(e) {
 function update(dt) {
   switch (state.screen) {
     case 'title': {
-      advance(dt, null, 'go', PRESETS.Balanced)
-      for (const e of world.ev) if (e[0] !== 'wall' && e[0] !== 'boost') view.event(e)
-      world.ev.length = 0
+      if (laying) keepLaying(dt)
+      else {
+        advance(dt, null, 'go', PRESETS.Balanced)
+        for (const e of world.ev) if (e[0] !== 'wall' && e[0] !== 'boost') view.event(e)
+        world.ev.length = 0
+      }
       const choice = titleMenu.update(input, dt)
       if (choice === 'play') drive()
       if (choice === 'settings') openSettings('title')
@@ -985,10 +1016,14 @@ function draw(dt) {
       ...(text > 1 ? { subtitle: '' } : {}),
       menu: titleMenu,
       art: (c, r) => {
+        if (lastPicture) return void c.drawImage(lastPicture, r.x, r.y, r.w, r.h)
         view.draw(fit.w, fit.h, r, sim, dt, al, drawOpts())
         // Copied across while the picture is still there, so the menu's fade covers it.
-        const k = stage.width / fit.w
-        c.drawImage(stage, r.x * k, r.y * k, r.w * k, r.h * k, r.x, r.y, r.w, r.h)
+        const k = stage.width / fit.w, from = [stage, r.x * k, r.y * k, r.w * k, r.h * k]
+        c.drawImage(...from, r.x, r.y, r.w, r.h)
+        if (!laying) return
+        lastPicture = Object.assign(document.createElement('canvas'), { width: r.w * k, height: r.h * k })
+        lastPicture.getContext('2d').drawImage(...from, 0, 0, r.w * k, r.h * k)
       },
       status: text < 1.5 ? { tone: 'info', text: 'Needs a controller or a keyboard', detail: 'a mouse can aim' } : null
     })

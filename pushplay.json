@@ -3,8 +3,9 @@
   "id": "top-down-racer",
   "name": "Top-Down Racer",
   "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Pick your road at every fork, grab a gun, shoot open the shortcut and drop hay in front of your rivals. Six hilly maps in two cups, with cliffs and waterfalls, each with its own landmark and its own storm that blows in mid-race, and a Surprise cup with a different track every race. On four more tracks you can fight as well. Duel with charged shots everyone sees coming, set off traps beside the track, or lob bombs where they are about to be. This is a test build: try it all and tune the car until it feels right.",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "whatsNew": {
+    "0.17.0": "Storms are much tougher: far less grip, slides that cost you speed, more puddles, stronger gusts, twice the lightning, and thicker fog and sand. Every race now goes round clockwise. Changing track on the title screen no longer freezes the game",
     "0.16.0": "Every map now climbs into the hills: roads on ledges, cliffs between them and waterfalls down the rock. Uphill is a little slower, downhill a little quicker. Meadows, grass, stones and old skid marks fill in the rest",
     "0.15.0": "Storms! Lap one is dry, then the weather turns, and by the last lap it is at full strength. Each map has its own: thunder and puddles, sand and gusts, mud, sea fog, a blizzard, and a night storm driven by headlights. Turn them off in Car setup if you like it dry",
     "0.14.0": "Every map now has a landmark: hot-air balloons, a giant sandcastle, an axe stuck in a huge stump, a lighthouse, a steam train and a pagoda. The roadsides match, from picnic blankets to glowing lanterns",

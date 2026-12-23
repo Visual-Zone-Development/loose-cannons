@@ -107,8 +107,8 @@ function distanceGrid(margin, ways) {
   }
 }
 
-/** Build the current track. Returns { scene, sun, from, dispose }. */
-export function buildScene() {
+/** Build the current track, resting now and then so whoever asked can get on with something else. Returns { scene, sun, from, dispose }. */
+export function* layScene() {
   const C = SETTINGS[TRACKS[trackId].setting ?? SETTING_OF[trackId]], scene = new THREE.Scene(), rubbish = []
   const keep = (x) => (rubbish.push(x), x)
   reseed(11)
@@ -121,6 +121,7 @@ export function buildScene() {
   Object.assign(sun.shadow.camera, { left: -900, right: 900, top: 900, bottom: -900, near: 100, far: 3600 })
   scene.add(sun, sun.target)
 
+  yield
   // --- Baking: solids and flat strips gather by square and by material ---
   const heaps = new Map()
   const heap = (x, z, kind) => {
@@ -179,14 +180,17 @@ export function buildScene() {
     }
   }
 
+  yield
   // --- The road and its edges ---
   const { cut, traps, ways = [] } = course(), hills = hillsHere(), steep = hills ? hills.steep : () => 0, lie = hills ? hills.height : () => 0
   const R = HALF, bend = (i, w = 18) => wrap(dirAt(i + w) - dirAt(i - w))
   // Only what shows either side of the road.
   strip('runoff', -R - 48, -R + 22, 0.8, 0.8, { sway: 10 })
   strip('runoff', R - 22, R + 48, 0.8, 0.8, { sway: 10 })
+  yield
   strip('road', -R, R, 1.8, 1.8)
   for (const s of [-1, 1]) {
+    yield
     const flat = (a, b, ...rest) => strip('solid', Math.min(s * a, s * b), Math.max(s * a, s * b), ...rest)
     // No edge where a way turns off.
     const fork = (i) => ways.length > 0 && inWays(ways, ...side(i, s * R), -WAY.verge - 4)
@@ -268,6 +272,7 @@ export function buildScene() {
       }
   } else for (const o of [-36, -20, 20, 38]) strip('ruts', o - 5, o + 5, 2.2, 2.2, { sway: 7 })
 
+  yield
   // --- What stands around it ---
   const MARGIN = 900, away = distanceGrid(MARGIN, ways), taken = new Map()
   const near = (x, z, f) => {
@@ -324,6 +329,7 @@ export function buildScene() {
   }
   const bits = mark ? trimmings(trackId) : []
   for (let k = 20; bits.length && k < N; k += 26) {
+    if (k % 240 < 30) yield
     const s = rnd() < 0.5 ? -1 : 1, m = pick(bits), [x, z] = side(k, s * (LIMIT + 30 + m.r))
     if (!room(x, z, m.r, m.h)) continue
     take(x, z, m.r + 4)
@@ -396,6 +402,7 @@ export function buildScene() {
   }
   // People along the rails, and the camp behind them.
   for (let k = 0; k < N; k += 24) {
+    if (k % 240 < 30) yield
     const s = rnd() < 0.5 ? -1 : 1, [x, z] = side(k, s * (LIMIT + 34)), h = dirAt(k)
     if (rnd() < 0.25 || !room(x, z, 20, 20)) continue
     for (let i = 0; i < 9; i++) {
@@ -405,6 +412,7 @@ export function buildScene() {
   }
   const vans = C.van.map(SCENERY.van), tents = C.tent.map(SCENERY.tent), huts = C.huts?.map(SCENERY.hut)
   for (let i = 0; i < (N / 4) * C.busy; i++) {
+    if (i % 60 === 0) yield
     const [x, z] = side(Math.floor(rnd() * N), (rnd() < 0.5 ? -1 : 1) * (LIMIT + 80 + rnd() * 190)), q = rnd(), turn = rnd() * TAU
     const [model, r, h, t] = huts && q > 0.68 ? [pick(huts), 82, 90, pick([0, 0.3, -0.3])] : q < C.vans ? [pick(vans), 48, 46, turn] : [pick(tents), 48, 72, turn]
     if (!room(x, z, r, h)) continue
@@ -413,6 +421,7 @@ export function buildScene() {
   }
   const trees = Object.fromEntries(['pine', 'oak', 'palm'].map((k) => [k, C.trees.includes(k) ? [1, 2, 3].map(() => SCENERY[k]()) : []]))
   for (let i = 0; i < (W + MARGIN * 2) * (H + MARGIN * 2) * C.density; i++) {
+    if (i % 150 === 0) yield
     const x = rnd() * (W + MARGIN * 2) - MARGIN, z = rnd() * (H + MARGIN * 2) - MARGIN, s = 0.8 + rnd() * 0.75, tall = s * (0.9 + rnd() * 0.3), kind = pick(C.trees)
     if (!room(x, z, 32 * s, (kind === 'oak' ? 98 : 118) * tall)) continue
     take(x, z, 26 * s)
@@ -420,7 +429,8 @@ export function buildScene() {
   }
 
   // Meadows, grass and stones wherever nothing else is, and rubber from races gone by.
-  const plants = plantMeadows(C, { away, steep, lie, free: (x, z) => away(x, z) > LIMIT + 26 && steep(x, z) < HILLS.steep - 0.1 && !(C.sea && z > H - 200) && !inCut(cut, x, z, 30) && !near(x, z, ([a, b, r]) => Math.hypot(a - x, b - z) < r * 0.9) }, keep)
+  yield
+  const plants = yield* plantMeadows(C, { away, steep, lie, free: (x, z) => away(x, z) > LIMIT + 26 && steep(x, z) < HILLS.steep - 0.1 && !(C.sea && z > H - 200) && !inCut(cut, x, z, 30) && !near(x, z, ([a, b, r]) => Math.hypot(a - x, b - z) < r * 0.9) }, keep)
   for (const m of plants) scene.add(m)
   const stone = solid([[new THREE.IcosahedronGeometry(13, 0).scale(1.2, 0.7, 1).translate(0, 4, 0), '#8f889c']])
   for (let i = 0; i < 420; i++) {
@@ -437,6 +447,7 @@ export function buildScene() {
     }
   }
 
+  yield
   // --- Turn the heaps into meshes ---
   const lit = (o) => keep(new THREE.MeshLambertMaterial(o))
   const materials = {
@@ -452,6 +463,7 @@ export function buildScene() {
   // What each is to the weather: see land.js.
   for (const [k, kind] of [['road', 'road'], ['runoff', 'runoff'], ['rubber', 'thing'], ['glow', 'plain'], ['ruts', 'plain']]) materials[k].userData.kind = kind
   for (const h of heaps.values()) {
+    yield
     const g = keep(new THREE.BufferGeometry())
     g.setAttribute('position', new THREE.Float32BufferAttribute(h.position, 3))
     if (h.normal.length) g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(h.normal, (v) => Math.round(v * 127)), 3, true))
@@ -556,7 +568,7 @@ function onLand(g, lie) {
 }
 const PETALS = ['#ffd84a', '#f7f2ff', '#ff7fae', '#a9a4ff', '#ff8a4a'], BLADES = ['#4f8a35', '#75a844', '#93bd50']
 /** Flowers in drifts and tufts of grass, many copies of two small models: one draw for each in every square of land. */
-function plantMeadows(C, { free, lie }, keep) {
+function* plantMeadows(C, { free, lie }, keep) {
   const flower = keep(new THREE.OctahedronGeometry(4.8, 0).scale(1, 0.6, 1).translate(0, 7, 0)), tuft = keep(toGeometry(solid([-1, 0, 1].map((i) => [new THREE.ConeGeometry(2.6, 14, 3, 1, true).rotateZ(i * 0.42).translate(i * 3, 6, 0), '#ffffff'])))), squares = new Map()
   const put = (kind, x, z, s, c) => {
     const key = `${kind}${Math.floor(x / SQUARE)},${Math.floor(z / SQUARE)}`
@@ -565,6 +577,7 @@ function plantMeadows(C, { free, lie }, keep) {
   }
   const { flowers, grass } = C.meadow
   for (let i = 0; i < W * H * flowers; i++) {
+    if (i % 90 === 0) yield
     const cx = rnd() * W, cz = rnd() * H, c = Math.floor(rnd() * PETALS.length), R = 50 + rnd() * 110
     for (let j = 0; j < 26; j++) {
       const a = rnd() * TAU, d = Math.sqrt(rnd()) * R, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, s = 0.8 + rnd() * 0.8, p = rnd() < 0.82 ? c : 1
@@ -572,6 +585,7 @@ function plantMeadows(C, { free, lie }, keep) {
     }
   }
   for (let i = 0; i < W * H * grass; i++) {
+    if (i % 2500 === 0) yield
     const x = rnd() * W, z = rnd() * H, s = 0.8 + rnd() * 0.9, c = pick(BLADES)
     if (free(x, z)) put('tuft', x, z, s, c)
   }

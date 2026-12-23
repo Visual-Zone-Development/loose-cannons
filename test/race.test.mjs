@@ -57,7 +57,8 @@ test('nobody moves until the lights are out, and the lights count three, two, on
   assert.deepEqual(w.cars.map((c) => c.s.x), from)
   assert.deepEqual(kinds(ev, 'light').map((e) => e[1]), [3, 2, 1])
   assert.equal(kinds(go(w, 0.3, { ...noIn(), mx: 1 }), 'go').length, 1)
-  assert.ok(w.cars[0].s.vx > 0)
+  const { vx, vy, h } = w.cars[0].s
+  assert.ok(vx * Math.cos(h) + vy * Math.sin(h) > 0, 'forwards')
 })
 test('the player starts last, and places follow how far each car has come', () => {
   const w = newWorld({ rivals: 3 })

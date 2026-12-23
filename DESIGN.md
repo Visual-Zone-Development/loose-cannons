@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.16.0*
+*Status: a test, not the game · Version: 0.17.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -118,19 +118,28 @@ mock-ups: all six kinds, and "a real change" to the driving. Rules and every num
 | Map | Storm | What is special |
 |---|---|---|
 | Picnic Park | Thunderstorm | Puddles slow you; lightning marks a spot for 1.5 s, then strikes it |
-| Palm Bay | Sandstorm | A gust every 5 s or so pushes every car the same way; you see less far |
+| Palm Bay | Sandstorm | A gust every 4 s or so pushes every car the same way; you see less far |
 | Timber Valley | Autumn gale | The least grip after snow, and puddles of mud |
 | Driftwood Coast | Sea fog | Hides the road ahead; the small map shows it |
 | Pinewood Pass | Blizzard | Fresh snow is the slipperiest; where cars have been it is nearly dry, and slowly snows over |
 | Lantern Loop | Night storm | Dark but for headlights, with puddles and lightning |
 
-- **What it does to the car:** at full strength the grip is 36 to 66% of dry, a drift holds less, and cars pick up speed more slowly. Drifts
-  charge a touch quicker and boosts last a little longer, so drifting is still the way to win (a test checks all six). The dry handling (`KART`) is never changed.
+- **What it does to the car:** at full strength the grip is 26 to 48% of dry, a drift holds less, cars pick up speed more slowly, and a slide
+  gives back less of its speed (`carry`). That last one is what costs time: less grip alone cost a good driver about a second a race, and 0.17.0 made
+  it five or six after the owner asked for tougher. Drifting is still the way to win (a test checks all six). The dry handling (`KART`) is never changed.
 - **What you see is what the car feels:** puddles and cleared snow are one small picture (`mask`), written by the rules and drawn on the road by
   `land.js`. A puddle never covers the whole road.
 - **Fair to see:** cars show through fog and sand, the ramp stays clear of snow, and rivals steer round the same lightning and puddles. Reduced shake also softens the flash.
 - Surprise cup tracks have one about half the time, chosen by their setting. Switchback and the four fighting tracks have none.
 - Car setup → Storms turns them off. Best times with and without are kept apart.
+
+## Which way round
+Every race goes clockwise (the owner, 2026-12-23). A track drawn the other way is turned over, left for right (`mirror`), rather than driven backwards, so its
+bends, forks, shortcut and balance are exactly those it was picked for. The four fighting tracks aren't races and stay as they were: tests hold their handling to the last digit.
+
+## Changing track on the title
+The last picture stays up while the new track is built a few milliseconds at a time (`keepLaying` in `game.js`, `layScene` in `scene.js`), once the player
+has stopped on one for 0.3 s. Drive finishes it at once.
 
 ## Hills and cliffs
 Picked by the owner from three mock-ups (2026-12-23), after No Plates. `hills.js` gives one height for every spot of a track, worked out from the roads:
@@ -264,6 +273,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   Settings, so the handling is judged without them. No music.
 
 ## Changelog
+- 0.17.0: Tougher storms, every race clockwise, and no freeze when the title changes track.
 - 0.16.0: Hills, cliffs and waterfalls on every race map, and richer ground.
 - 0.15.0: Storms that build through a race, a different one on each set map.
 - 0.14.0: A landmark for each set map, and things to match along its roads.

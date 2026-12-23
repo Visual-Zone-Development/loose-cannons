@@ -91,6 +91,8 @@ export function goodTrack(i) {
   const [number, ...ways] = GOOD[i % GOOD.length]
   return makeTrack(number, ways)
 }
+/** Whether a closed line of points goes round clockwise on the screen. */
+export const clockwise = (S) => S.reduce((sum, [x, y], i) => sum + x * S[(i + 1) % S.length][1] - S[(i + 1) % S.length][0] * y, 0) > 0
 /** What a number makes: name, setting, road, ramp. */
 function draw(number) {
   let seed = (Math.imul(number + 11, 48271) >>> 0) % 2147483646 + 1
@@ -115,7 +117,11 @@ function draw(number) {
     // The start line goes on the longest straight, a grid's length in; the ramp on the next long one.
     const zero = first[0], N = S.length, second = others.find(([, n]) => n >= MAKER.ramp)
     S = S.map((_, i) => S[(i + zero) % N])
-    return { name, setting, S, W: Math.max(...S.map((p) => p[0])) + MAKER.edge, H: Math.max(...S.map((p) => p[1])) + MAKER.edge, ramp: second ? ((second[0] - zero + N) % N) + 24 : 0 }
+    // Every race goes round clockwise: a track drawn the other way is turned over, left for right, which changes
+    // nothing about how it drives. Its other roads are turned over with it, see ways.js.
+    const wide = Math.max(...S.map((p) => p[0])) + MAKER.edge, mirror = !clockwise(S)
+    if (mirror) S = S.map(([x, y]) => [wide - x, y])
+    return { name, setting, mirror, S, W: wide, H: Math.max(...S.map((p) => p[1])) + MAKER.edge, ramp: second ? ((second[0] - zero + N) % N) + 24 : 0 }
   }
 }
 const RACE = { race: 3, hills: true, half: MAKER.half, verge: MAKER.verge, made: true, ponds: [] }
@@ -130,5 +136,5 @@ export function makeTrack(number, ways = []) {
 for (const { id, name, number, ways } of MAPS) {
   let laid = null
   const lay = () => (laid ??= draw(number))
-  TRACKS[id] = { ...RACE, name, ways, get setting() { return lay().setting }, get S() { return lay().S }, get W() { return lay().W }, get H() { return lay().H }, get ramp() { return lay().ramp } }
+  TRACKS[id] = { ...RACE, name, ways, get setting() { return lay().setting }, get mirror() { return lay().mirror }, get S() { return lay().S }, get W() { return lay().W }, get H() { return lay().H }, get ramp() { return lay().ramp } }
 }
