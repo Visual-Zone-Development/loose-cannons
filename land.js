@@ -39,7 +39,7 @@ vec2 landTilt(vec2 p) { return uTall < .5 ? vec2(0.) : vec2(landAt(p + vec2(20.,
 `
 const COMMON = `
 uniform float uAmount, uSnow, uWet, uFog, uBeams, uDust, uTime; uniform vec3 uFogC, uSky, uDustC, uRock; uniform vec2 uSee, uMid; uniform vec4 uCars[4], uGrid; uniform sampler2D uMask;
-varying vec3 vAt; varying float vUp;
+varying vec3 vAt; varying float vUp; varying vec2 vLand;
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float soft21(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y); }
 float blots(vec2 p) { return soft21(p) * .6 + soft21(p * 2.3 + 7.) * .4; }
@@ -50,11 +50,14 @@ const surface = (kind) => {
   return `
 float pool = 0.;
 ${kind === 'land' ? `// Rock where it is steep, in layers that follow the height.
-float up = landAt(vAt.xz), rock = uTall * smoothstep(${HILLS.steep.toFixed(2)}, ${(HILLS.steep + 0.09).toFixed(2)}, length(landTilt(vAt.xz)) + (blots(vAt.xz * .03) - .5) * .28);
-vec3 bare = uRock * (.92 + .72 * floor(blots(vec2(vAt.x * .012 + up * .002, up * .03)) * 5.) / 4.);
-diffuseColor.rgb = mix(diffuseColor.rgb, bare, rock);` : ''}
+float up = vLand.x, rock = 0.; vec3 bare = uRock;
+if (vLand.y > ${(HILLS.steep - 0.15).toFixed(2)}) {
+  rock = smoothstep(${HILLS.steep.toFixed(2)}, ${(HILLS.steep + 0.09).toFixed(2)}, vLand.y + (blots(vAt.xz * .03) - .5) * .28);
+  bare *= .92 + .72 * floor(blots(vec2(vAt.x * .012 + up * .002, up * .03)) * 5.) / 4.;
+  diffuseColor.rgb = mix(diffuseColor.rgb, bare, rock);
+}` : ''}
 ${kind === 'water' ? `// White where it falls, blue where it lies.
-float drop = length(landTilt(vAt.xz)), run = landAt(vAt.xz) * .03 + uTime * 1.6;
+float drop = vLand.y, run = vLand.x * .03 + uTime * 1.6;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.93, .98, 1.), max(smoothstep(.35, .8, drop) * (.45 + .55 * step(.42, soft21(vec2(vAt.x * .16, run)))), step(.74, soft21(vAt.xz * vec2(.07, .03) + uTime * .3))));` : ''}
 if (uSnow + uWet + uDust > 0.) {
   float thick = 1.;
@@ -106,7 +109,7 @@ THREE.Material.prototype.onBeforeCompile = function (shader) {
   if (!shader.vertexShader.includes('#include <project_vertex>')) return
   Object.assign(shader.uniforms, U)
   // Everything stands on the land, each corner on its own spot; its shadow too, since shadows are drawn this same way.
-  shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>${LAND}varying vec3 vAt; varying float vUp;`)
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>${LAND}varying vec3 vAt; varying float vUp; varying vec2 vLand;`)
     .replace('#include <project_vertex>', `
   vec4 mvPosition = vec4(transformed, 1.);
   #ifdef USE_INSTANCING
@@ -116,25 +119,23 @@ THREE.Material.prototype.onBeforeCompile = function (shader) {
   vAt = mvPosition.xyz;
   ${rigid ? 'vec2 middle = modelMatrix[ 3 ].xz; mvPosition.y += landAt(middle) + dot(landTilt(middle), mvPosition.xz - middle)' : 'mvPosition.y += landAt(mvPosition.xz)'}${kind === 'car' ? ' + uTall * 1.5' : kind === 'runoff' ? ' - uTall * 3.' : ''};
   mvPosition = viewMatrix * mvPosition;
+  ${kind === 'land' || kind === 'water' ? 'vLand = uTall < .5 ? vec2(0.) : vec2(landAt(vAt.xz), length(landTilt(vAt.xz)));' : ''}
   gl_Position = projectionMatrix * mvPosition;`)
     .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n#if defined(USE_SHADOWMAP) || defined(DISTANCE)\n${rigid ? 'worldPosition.y += landAt(modelMatrix[ 3 ].xz) + dot(landTilt(modelMatrix[ 3 ].xz), worldPosition.xz - modelMatrix[ 3 ].xz);' : 'worldPosition.y += landAt(worldPosition.xz);'}\n#endif`)
     .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
   #if defined(LAMBERT) && !defined(FLAT_SHADED)
   {
-    vec4 spot = vec4(position, 1.);
-    #ifdef USE_INSTANCING
-    spot = instanceMatrix * spot;
-    #endif
-    vec2 tilt = landTilt((modelMatrix * spot).xz);
     vec3 n = inverseTransformDirection(transformedNormal, viewMatrix);
     vUp = n.y;
-    transformedNormal = normalize((viewMatrix * vec4(n.x - tilt.x * max(n.y, 0.), n.y, n.z - tilt.y * max(n.y, 0.), 0.)).xyz);
+    ${kind === 'road' || kind === 'runoff' ? `// The road takes the light by its slope; what stands on the land stands upright.
+    vec2 tilt = landTilt((modelMatrix * vec4(position, 1.)).xz);
+    transformedNormal = normalize((viewMatrix * vec4(n.x - tilt.x, n.y, n.z - tilt.y, 0.)).xyz);` : ''}
   }
   #else
   vUp = 1.;
   #endif`)
   if (kind === 'plain' || !shader.fragmentShader.includes('#include <opaque_fragment>')) return
-  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>${kind === 'land' || kind === 'water' ? LAND : ''}${COMMON}`).replace('#include <color_fragment>', `#include <color_fragment>${surface(kind)}`).replace('#include <opaque_fragment>', air(kind))
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>${COMMON}`).replace('#include <color_fragment>', `#include <color_fragment>${surface(kind)}`).replace('#include <opaque_fragment>', air(kind))
 }
 THREE.Material.prototype.customProgramCacheKey = function () {
   return `land-${kindOf(this)}`

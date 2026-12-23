@@ -182,7 +182,9 @@ export function buildScene() {
   // --- The road and its edges ---
   const { cut, traps, ways = [] } = course(), hills = hillsHere(), steep = hills ? hills.steep : () => 0, lie = hills ? hills.height : () => 0
   const R = HALF, bend = (i, w = 18) => wrap(dirAt(i + w) - dirAt(i - w))
-  strip('runoff', -R - 48, R + 48, 0.8, 0.8, { sway: 10 })
+  // Only what shows either side of the road.
+  strip('runoff', -R - 48, -R + 22, 0.8, 0.8, { sway: 10 })
+  strip('runoff', R - 22, R + 48, 0.8, 0.8, { sway: 10 })
   strip('road', -R, R, 1.8, 1.8)
   for (const s of [-1, 1]) {
     const flat = (a, b, ...rest) => strip('solid', Math.min(s * a, s * b), Math.max(s * a, s * b), ...rest)
@@ -209,7 +211,8 @@ export function buildScene() {
   ways.forEach((way, w) => {
     const on = { n: way.pts.length - 1, side: (i, o) => waySide(way, i, o).slice(0, 2), dir: (i) => way.dirs[Math.min(i, way.dirs.length - 1)] }, W2 = WAY.half
     const nearer = (more, o) => (i) => near2(on.side(i, o)) < more
-    strip('runoff', -W2 - 30, W2 + 30, 0.7, 0.7, { on, row: w + 1 })
+    strip('runoff', -W2 - 30, -W2 + 8, 0.7, 0.7, { on, row: w + 1 })
+    strip('runoff', W2 - 8, W2 + 30, 0.7, 0.7, { on, row: w + 1 })
     strip('road', -W2, W2, 1.6, 1.6, { on, row: w + 1 })
     for (const s of [-1, 1]) {
       const flat = (a, b, ...rest) => strip('solid', Math.min(s * a, s * b), Math.max(s * a, s * b), ...rest), joined = nearer(R + 6, s * W2)
@@ -373,7 +376,7 @@ export function buildScene() {
     const m = new THREE.Mesh(face, boards[shown++ % boards.length])
     m.position.set(x, 48, z)
     m.rotation.y = turn
-    m.frustumCulled = !hills
+    m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, lie(x, z), 0), 90)
     scene.add(m)
   }
   const tyres = (C.kerb ?? ['#3a3048', '#e8604c']).map((c) => SCENERY.tyre(c))
@@ -457,7 +460,8 @@ export function buildScene() {
     const m = new THREE.Mesh(g, materials[h.kind])
     m.castShadow = h.kind === 'solid' || h.kind === 'clean'
     m.receiveShadow = h.kind !== 'rubber'
-    m.renderOrder = h.kind === 'rubber' || h.kind === 'ruts' ? 1 : 0
+    // The road before the run-off before the grass, so none is painted only to be covered.
+    m.renderOrder = { road: 1, runoff: 2, rubber: 1, ruts: 1 }[h.kind] ?? 0
     m.matrixAutoUpdate = false
     if (hills) onLand(g, lie)
     scene.add(m)
@@ -467,13 +471,30 @@ export function buildScene() {
     m.position.set(x, y, z)
     m.rotation.y = turn
     m.receiveShadow = true
-    m.frustumCulled = !hills
+    if (material.userData.kind === 'land') m.renderOrder = 3
+    // Culled by where the land puts it.
+    geo.computeBoundingSphere()
+    m.boundingSphere = geo.boundingSphere.clone()
+    if (hills) {
+      m.boundingSphere.center.y += lie(x, z)
+      m.boundingSphere.radius += Math.min(2000, m.boundingSphere.radius)
+    }
     scene.add(m)
   }
   const land = keep(grassy(C)), [wide, deep] = hills ? [hills.wide, hills.deep] : [W + 5000, H + 5000]
   land.repeat.set(wide / 900, deep / 900)
-  // A little under the road, which follows the land more closely than these squares can.
-  flat(new THREE.PlaneGeometry(wide, deep, ...(hills ? [Math.round(wide / 38), Math.round(deep / 38)] : [])), Object.assign(lit({ map: land, flatShading: Boolean(hills) }), { userData: { kind: 'land' } }), hills ? wide / 2 - PAD : W / 2, hills ? -4.5 : 0, hills ? deep / 2 - PAD : H / 2)
+  const ground = Object.assign(lit({ map: land, flatShading: Boolean(hills) }), { userData: { kind: 'land' } })
+  if (!hills) flat(new THREE.PlaneGeometry(wide, deep), ground, W / 2, 0, H / 2)
+  else {
+    // In tiles, so only those on screen are drawn, and a little under the road, which follows the land more closely
+    // than these squares can.
+    const nx = Math.ceil(wide / 1000), nz = Math.ceil(deep / 1000), w = wide / nx, d = deep / nz
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+      const g = new THREE.PlaneGeometry(w, d, Math.round(w / 38), Math.round(d / 38)), uv = g.attributes.uv
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, (i + uv.getX(k)) / nx, (nz - 1 - j + uv.getY(k)) / nz)
+      flat(g, ground, (i + 0.5) * w - PAD, -4.5, (j + 0.5) * d - PAD)
+    }
+  }
   if (falls.length) {
     const stream = Object.assign(lit({ color: '#4fb0cc' }), { userData: { kind: 'water' } }), pond = (a, b) => new THREE.RingGeometry(0, 1, 30, 8).scale(a, b, 1)
     for (const [x, z] of falls) {

@@ -28,11 +28,11 @@ const MOST_MARKS = 2400
 
 /**
  * three.js leaves out what it takes to be off the screen, but it doesn't know that hills lift things (land.js), so
- * on high ground it would leave out the cars. Nothing that moves may be left out.
+ * on high ground it would leave out the cars. So nothing that moves is left to it: see `away` in createView.
  */
 const alwaysDrawn = (o) => o.traverse((m) => (m.frustumCulled = false))
 /** Meshes made as they are needed and used again: draw(n, place) shows n of them. */
-function pool(scene, make) {
+function pool(scene, make, away = () => false) {
   const all = []
   return (n, place) => {
     while (all.length < n) {
@@ -44,6 +44,7 @@ function pool(scene, make) {
     all.forEach((m, i) => {
       m.visible = i < n
       if (i < n) place(m, i)
+      if (away(m.position)) m.visible = false
     })
   }
 }
@@ -117,6 +118,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
   const camera = new THREE.PerspectiveCamera(FOV, 1.6, 200, 6000)
   const moving = new THREE.Group()
   const cam = { x: 0, y: 0, z: 1 }
+  /** Well off the screen, wherever the land puts it. */
+  const away = (p) => Math.abs(p.x - cam.x) * cam.z > 1150 || Math.abs(p.z - cam.y) * cam.z > 1050
   let place = null, placeOf = null, space = [0, 0], tier = null, trauma = 0, flash = 0, struck = null, spray = null, clock = 0, lift = 0, parts = [], rect = { x: 0, y: 0, w: 1, h: 1 }
 
   // --- What moves ---
@@ -133,8 +136,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
   moving.add(aimLine)
   const bolt = boltGeometry(), pellet = boltGeometry().scale(0.7, 0.8, 0.8), ball = ballGeometry(9), plain = (color) => new THREE.MeshBasicMaterial({ color, toneMapped: false })
   const boltPaint = [plain('#ffe36b'), ...PAINT.slice(1).map(([c]) => plain(new THREE.Color(c).lerp(new THREE.Color('#ffffff'), 0.45)))], pelletPaint = plain('#ffa85a'), ballPaint = plain('#a8ff66')
-  const bolts = pool(moving, () => new THREE.Mesh(bolt, boltPaint[0])), pellets = pool(moving, () => new THREE.Mesh(pellet, pelletPaint)), balls = pool(moving, () => new THREE.Mesh(ball, ballPaint))
-  const rockets = pool(moving, createRocket), mines = pool(moving, createMine), crates = pool(moving, createCrate)
+  const bolts = pool(moving, () => new THREE.Mesh(bolt, boltPaint[0]), away), pellets = pool(moving, () => new THREE.Mesh(pellet, pelletPaint), away), balls = pool(moving, () => new THREE.Mesh(ball, ballPaint), away)
+  const rockets = pool(moving, createRocket, away), mines = pool(moving, createMine, away), crates = pool(moving, createCrate, away)
   const shieldsUp = pool(moving, () => {
     const g = new THREE.Group(), { board } = createSign('shield')
     board.scale.setScalar(0.8)
@@ -142,7 +145,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     g.add(board, createPad())
     g.userData = { board }
     return g
-  })
+  }, away)
   const offers = Object.fromEntries(['speed', 'shield'].map((k) => [k, pool(moving, () => {
     const g = new THREE.Group(), { board, post } = createSign(k)
     board.rotation.x = -(Math.PI / 2 - PITCH)
@@ -150,29 +153,29 @@ export function createView(canvas, { quality = 'high' } = {}) {
     post.scale.y = 1.5
     g.add(board, post)
     return g
-  })]))
+  }, away)]))
   /** On the grass where the two roads part. */
   const atFork = (g, way) => {
     const [x, y] = waySide(way, way.tip + 4, -way.sign * (WAY.half + WAY.verge + 18))
     g.position.set(x, 0, y)
   }
   // Wind streaming past a car that is flying down a straight or sits in another's slipstream.
-  const strips = pool(moving, () => createStrip(RACE.strip.long, RACE.strip.half))
-  const balers = pool(moving, createTrap.bales), bales = pool(moving, createBale)
+  const strips = pool(moving, () => createStrip(RACE.strip.long, RACE.strip.half), away)
+  const balers = pool(moving, createTrap.bales, away), bales = pool(moving, createBale, away)
   const health = PAINT.map(() => {
     const h = createHealth(-(Math.PI / 2 - PITCH))
     h.g.visible = false
     moving.add(h.g)
     return h
   })
-  const wind = pool(moving, () => new THREE.Mesh(box(70, 1.5, 2.6, 0, 0, 0), flat('#ffffff', 0.5)))
+  const wind = pool(moving, () => new THREE.Mesh(box(70, 1.5, 2.6, 0, 0, 0), flat('#ffffff', 0.5)), away)
   let gusts = []
   const signs = Object.fromEntries(['speed', 'shield', 'ammo'].map((perk) => [perk, pool(moving, () => {
     const g = new THREE.Group(), { board, post } = createSign(perk)
     g.add(board, post)
     g.userData = { board, post }
     return g
-  })]))
+  }, away)]))
   const flat = (color, opacity) => new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false, toneMapped: false })
   const ringOf = (r0, r1) => new THREE.RingGeometry(r0, r1, 48).rotateX(-Math.PI / 2)
   // A charge line for each car: where the shot will go, filling up until it does. The same yellow for
@@ -195,7 +198,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     const g = new THREE.Group()
     g.add(new THREE.Mesh(ballGeometry(11), plain('#fff3c0')), new THREE.Mesh(ballGeometry(17), flat('#ffc21f', 0.5)))
     return g
-  })
+  }, away)
   // Traps, what they leave, and bombs with the circle where each will land.
   const cards = Object.fromEntries(['tyres', 'oil', 'gate', 'bales'].map((k) => [k, trapCard(k)]))
   const symbols = pool(moving, () => {
@@ -203,10 +206,10 @@ export function createView(canvas, { quality = 'high' } = {}) {
     m.scale.set(62, 62, 1)
     m.renderOrder = 6
     return m
-  })
-  const stacks = pool(moving, createTrap.tyres), barrels = pool(moving, createTrap.oil), oils = pool(moving, createOil), bombs = pool(moving, createBomb)
+  }, away)
+  const stacks = pool(moving, createTrap.tyres, away), barrels = pool(moving, createTrap.oil, away), oils = pool(moving, createOil, away), bombs = pool(moving, createBomb, away)
   let tyreCount = 0
-  const tyres = pool(moving, () => createTyre(tyreCount++))
+  const tyres = pool(moving, () => createTyre(tyreCount++), away)
   const B = TOOLS.lob.blast, rim = ringOf(B - 6, B), edge = ringOf(B + 2, B + 5), disc = new THREE.CircleGeometry(B, 48).rotateX(-Math.PI / 2)
   const landings = pool(moving, () => {
     const g = new THREE.Group(), fill = new THREE.Mesh(disc, flat('#e8402f', 0.5))
@@ -215,7 +218,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     for (const m of g.children) m.renderOrder = 3
     g.userData.fill = fill
     return g
-  })
+  }, away)
   const aimRing = new THREE.Mesh(ringOf(B - 4, B), flat('#ffffff', 0.85))
   aimRing.renderOrder = 3
   aimRing.visible = false
@@ -229,7 +232,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
   })
   let ajar = 0
   const blastBall = ballGeometry(1)
-  const blasts = pool(moving, () => new THREE.Mesh(blastBall, new THREE.MeshBasicMaterial({ color: '#ffcf55', transparent: true, depthWrite: false })))
+  const blasts = pool(moving, () => new THREE.Mesh(blastBall, new THREE.MeshBasicMaterial({ color: '#ffcf55', transparent: true, depthWrite: false })), away)
   const fall = createFall()
   moving.add(fall.mesh)
   // Where lightning is about to strike: a ring closing on a spot that fills; then the bolt itself.
@@ -239,7 +242,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     for (const m of g.children) m.renderOrder = 3
     g.userData = { fill, closing }
     return g
-  })
+  }, away)
   const zigzag = [[0, 0], [16, 70], [-10, 95], [20, 190], [-6, 215], [30, 420]].flatMap(([x, y], i, all) => {
     if (!i) return []
     const [a, b] = all[i - 1], long = Math.hypot(x - a, y - b)
@@ -385,8 +388,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
 
   function drawCar(k, car, x, y, h, world) {
     const { group, top, gun, front, ring, bumper } = cars[k], s = car.s, turn = car.turn ?? 0
-    group.visible = true
     group.position.set(x, 1.9 + (car.height ?? 0), y)
+    group.visible = !away(group.position)
     gun.visible = world?.mode !== 'race' || Boolean(car.gun)
     group.rotation.y = -(h + turn)
     // The body leans out of a turn, and squats under a boost.

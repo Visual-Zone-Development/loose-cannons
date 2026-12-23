@@ -249,7 +249,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   pines, Grand tour a seaside, Test loop dusk.
 - **How it is drawn:** three.js, kept in `vendor/three` so the game needs no build step. `models.js` makes
   every model from simple solids, `scene.js` lays a track out and bakes all that stands still into one mesh
-  per square of land, `view.js` draws what moves. About 100 draw calls and 250,000 triangles a frame, half of it hills, flowers and grass.
+  per square of land, `view.js` draws what moves. About 110 draw calls and 160,000 triangles a frame. The build machine draws without a graphics chip and has 15 s to take its picture: after adding scenery, compare frame times with the last release in the `bare` quality.
 - **The camera's angle never changes the rules.** Sticks and mouse are turned from screen to track
   (`onTrack`, `toTrack`), so shots go where the thumb points on the screen. Signs stand where they cover the
   spot a shot must reach. Nothing tall may hide the road or a sign: `room()` in `scene.js` checks.
