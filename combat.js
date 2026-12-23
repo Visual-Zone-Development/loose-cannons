@@ -3,7 +3,6 @@
 // It wraps the driving in sim.js without changing it: every car is still moved by step(). Nothing
 // here draws or reads a controller, and all chance comes from the world's own seed.
 import { CUT_HALF, along, course, side } from './course.js'
-import { moveHook } from './hook.js'
 import { afterStep, beforeStep, isRace, lineUp, moveRace, placeCar, racer } from './race.js'
 import { moveTools, tactics, useTools } from './tools.js'
 import { DT, H, KART, LIMIT, N, PRESETS, S, START, TAU, TUNING, W, at, clamp, dirAt, lerp, near, newSim, noIn, setDetour, step, targets, wrap } from './sim.js'
@@ -67,7 +66,7 @@ function newCar(id, k = START, off = 0) {
 const GRID = [null, [START + 9, -46], [START + 9, 46], [START + 18, 0]]
 
 /** On a race track there is no fighting, whatever the mode asked for: see race.js. rivals: how many computer cars, 0 to 3. reload: a key of RELOADS. rush: gain speed on straights. */
-export function newWorld({ mode = 'guns', rivals = 0, reload = 'reload', aim = 'off', rush = false, round = 2, hook = false, seed = 7 } = {}) {
+export function newWorld({ mode = 'guns', rivals = 0, reload = 'reload', aim = 'off', rush = false, round = 2, seed = 7 } = {}) {
   if (isRace()) mode = 'race'
   const { crates, shields, traps, cut } = course()
   const w = { t: 0, mode, reload, aim, rush, seed, cut, gate: 0, traps: traps.map((q) => ({ ...q, down: 0 })), hazards: [], bombs: [], volley: 0, cars: [newCar(0)], shots: [], mines: [], blasts: [], crates: (mode === 'guns' ? crates : []).map(([k, off]) => ({ k, off, x: side(k, off)[0], y: side(k, off)[1], down: 0 })), pickups: (mode === 'guns' ? [] : shields).map(([k, off]) => ({ k, off, x: side(k, off)[0], y: side(k, off)[1], down: 0 })), ev: [] }
@@ -76,7 +75,7 @@ export function newWorld({ mode = 'guns', rivals = 0, reload = 'reload', aim = '
   placeSigns(w)
   setRivals(w, rivals)
   if (mode === 'race') {
-    lineUp(w, round, hook)
+    lineUp(w, round)
     setDetour(null)
     return w
   }
@@ -533,7 +532,6 @@ function stepRace(w, I, style, tuning = KART) {
     const mine = car.id === 0 && I && !car.time
     const [J, C] = beforeStep(w, car, mine ? I : racer(w, car), mine ? tuning : KART)
     if (!(w.race.count > 0)) step(car.s, { ...J, fire: false }, mine ? style : 'go', C)
-    if (w.hooks && !(w.race.count > 0)) moveHook(w, car, Boolean(J.fire))
     afterStep(w, car)
     for (const e of car.s.ev) w.ev.push([e[0], ...e.slice(1), car])
     car.s.ev.length = 0

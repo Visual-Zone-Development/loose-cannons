@@ -3,7 +3,6 @@
 // screen are drawn.
 import { H, LIMIT, N, TRACKS, TUNING, W, at, dirAt, ponds, targets, trackId, wrap } from './sim.js'
 import { CUT_HALF, course, inCut } from './course.js'
-import { hookPosts } from './hook.js'
 import { RAMP, rampAt } from './race.js'
 import { SCENERY, THREE, box, painted, pick, rampSolid, reseed, rnd, solid } from './models.js'
 
@@ -166,7 +165,7 @@ export function buildScene() {
   }
 
   // --- The road and its edges ---
-  const { cut, traps } = course(), posts = hookPosts()
+  const { cut, traps } = course()
   const R = TUNING.half, bend = (i, w = 18) => wrap(dirAt(i + w) - dirAt(i - w))
   strip('runoff', -R - 48, R + 48, 0.8, 0.8, { sway: 10 })
   strip('road', -R, R, 1.8, 1.8)
@@ -242,7 +241,6 @@ export function buildScene() {
   const room = (x, z, r, h = 0, clear = LIMIT + 18 + r * 0.7) => {
     if (C.sea && z + r > H - 70) return false
     for (const q of traps) if (Math.abs(q.x - x) < r + 75 && z - q.y > -50 - r && z - q.y < h * HIDES + r + 60) return false
-    for (const q of posts) if (Math.abs(q.x - x) < r + 55 && z - q.y > -45 - r && z - q.y < h * HIDES + r + 40) return false
     if (inCut(cut, x, z, r + 26)) return false
     const back = h * HIDES
     for (let t = 0; t <= back + 30; t += 30) for (const o of [-r * 0.7, 0, r * 0.7]) if (away(x + o, z - Math.min(t, back)) < (t ? TUNING.half + 40 : clear) || (t && inCut(cut, x + o, z - Math.min(t, back)))) return false

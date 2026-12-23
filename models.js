@@ -184,8 +184,6 @@ export function rampSolid(long, half, high) {
   for (const z of [-42, 0, 42]) for (const x of [-14, 12]) parts.push([new THREE.ShapeGeometry(shape([[x - 8, -15], [x, -15], [x + 13, 0], [x, 15], [x - 8, 15], [x + 5, 0]])).rotateX(-Math.PI / 2).translate(0, 0.8, z).rotateZ(slope).translate(0, high / 2, 0), '#ffffff'])
   return solid(parts, true)
 }
-/** A post for the hook: striped, with a ring on top to catch. */
-export const createPost = () => mesh([[cyl(13, 16, 8, 10, 0, 4, 0), DARK], ...Array.from({ length: 5 }, (_, i) => [cyl(6.5, 6.5, 11, 8, 0, 13 + i * 11, 0), i % 2 ? DARK : '#ffcf33']), [new THREE.TorusGeometry(11, 3.4, 6, 14).translate(0, 76, 0), '#ffcf33']])
 /** A boost strip, flat on the road and pointing right. */
 export const createStrip = (long, half) => {
   const arrow = (x) => [new THREE.ShapeGeometry(shape([[x - 9, -half + 7], [x, -half + 7], [x + 16, 0], [x, half - 7], [x - 9, half - 7], [x + 6, 0]])).rotateX(-Math.PI / 2).translate(0, 0.6, 0), '#ffffff']

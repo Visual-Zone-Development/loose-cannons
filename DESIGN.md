@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.10.0*
+*Status: a test, not the game · Version: 0.10.1*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -17,7 +17,7 @@ attacks. Driving skill comes first, items second. References: GeneRally and Circ
 | Steering style | Point and go / Point to steer / Classic | **Point and go**: it felt good on the Deck. The others stay in the menu for now |
 | What makes driving fun | Drift and boost / brake and line / beat the clock | **Drift and boost** chosen 2026-12-23 and being tried in the drift race. On the older tracks full stick all the way is the fastest way round, so nothing was asked of the driver |
 | What brings a player back | New tracks, surprises, a cup | Being tried in the Surprise cup, after the driving "felt good" (2026-12-23). The Kart handling is settled for now: don't change it in passing |
-| What makes it unlike other racers | Hook / paint the road by drifting / wrecking ball / echoes of last lap / last place changes the track | **Hook** being tried (2026-12-23); paint is next in line if it isn't it |
+| What makes it unlike other racers | A gun that fits the drift race / paint the road by drifting / others | Open. A **hook** for posts and rivals was tried in 0.10.0 and turned down by the owner (2026-12-23); it is in the git history |
 | Handling | Grippy / Balanced / Slidey, or custom numbers | Open: this test is to choose it |
 | What the right stick is for | Duel / Traps / Lob / Guns | Open: 0.6.0 is to choose it. Guns, as in 0.5.1, was a mess in a pack, hard to block and too easy to hit with |
 | Weapons | Scatter, rocket, bouncer, mines | Open: only in Guns for now |
@@ -33,11 +33,11 @@ attacks. Driving skill comes first, items second. References: GeneRally and Circ
 | Controller | Point and go | Point to steer, Classic |
 |---|---|---|
 | Left stick | Steers and sets speed | Picks the direction / turns the car |
-| RT | Hook in races; power shot (hold), trap shot, lob or blaster elsewhere | Accelerate (analogue) |
+| RT | Power shot (hold), trap shot, lob or blaster | Accelerate (analogue) |
 | LT | Drift | Brake (analogue) |
 | LB | Block (pulling the stick back hard brakes) | Drift |
 | Left stick click | – | Block |
-| RB | Shove the way you aim (Guns: extra weapon) | Hook, power shot, trap shot, lob or blaster |
+| RB | Shove the way you aim (Guns: extra weapon) | Power shot, trap shot, lob or blaster |
 | Right stick click | – | Shove (Guns: extra weapon) |
 | D-pad | Pick an extra weapon (Guns) | same |
 | Right stick | Aim; in Lob, how far you push it is how far you throw | same |
@@ -59,19 +59,6 @@ drive, so neither is listed, and the title screen says a controller or keyboard 
   place to read the values out. Changing one makes a fourth handling, Custom, which is kept.
 - Best laps are kept per steering style and handling, and laps with rivals apart from laps alone. A lap during which either changed isn't saved,
   and changing a Custom number clears Custom's best laps.
-
-## The hook
-On in every race unless Car setup → Right stick says Nothing. Rules and numbers (`HOOK`) are in `hook.js`; the car drives exactly the
-same when nothing is hooked (a test holds that).
-- **Hold fire to catch, let go to be slung.** Aim with the right stick; without aiming it takes the post of the bend ahead, or else the car
-  in front. A yellow ring shows what it would catch. 2.2 s to throw again, 0.8 s after a miss.
-- **Posts** stand inside the sharper bends, up to six a track. The rope swings the car round at full speed. How far round it went sets
-  the boost: 0.4, 0.85 or 1.4 radians for the three stages. It counts for chains, so drift, hook and drift again. Nothing holds beyond 1.5 s.
-- **Rivals:** the rope gives the one behind 20% more speed and costs the one in front 6%. Close up, you are slung past. The one in front
-  tears loose by boosting, and is told so.
-- **Balance**, from scripted drivers: used well it is mostly a little quicker than drifting alone, up to 13% on some tracks. Hooks without
-  drifting stay slower than drifting. Throwing it all the time gains nothing. Rivals bother with about two posts in five.
-- **Look:** plain for the test, not chosen from mock-ups. If the hook stays, its look gets chosen like the rest.
 
 ## The Surprise cup
 What Drive starts. Three races by the drift race's rules, 10, 7, 4 and 2 points, level points settled by the last race.
@@ -193,6 +180,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   Settings, so the handling is judged without them. No music.
 
 ## Changelog
+- 0.10.1: The hook taken out.
 - 0.10.0: The hook: swing round posts, pull up to rivals.
 - 0.9.0: The Surprise cup: a new track every race, surprises from lap to lap, rivals whose form changes, points.
 - 0.8.0: The drift race: the track Switchback, its own handling, boost chains, a jump, countdown, places and results.

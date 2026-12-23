@@ -29,13 +29,13 @@ export function modeLine(style, mode) {
 }
 
 /** The same for a race, where the drift is everything. */
-export const raceLine = (style, hook) => (hook ? `Hold ${controlNames(style).fire} to hook a yellow post or a car, let go to sling.` : `Hold ${controlNames(style).drift} through a bend, let go for a boost.`)
+export const raceLine = (style) => `Hold ${controlNames(style).drift} through a bend, let go for a boost.`
 
 /** Every control in one short line, for the menus and the start of a drive. */
-export function controlLine(style, racing = false, hook = false) {
+export function controlLine(style, racing = false) {
   const n = controlNames(style)
   const move = { go: `${n.stick} steers and sets speed`, steer: `${n.stick} picks the direction, ${n.gas} goes`, classic: `${n.stick} turns the car, ${n.gas} goes` }[style]
-  return `${move}. ${racing ? `Hold ${n.drift} to drift, let go for a boost${hook ? `. Hold ${n.fire} to hook` : ''}` : `${n.drift} drifts, ${n.fire} fires, ${n.block} blocks`}${n.brake ? `, ${n.brake} brakes` : ''}.`
+  return `${move}. ${racing ? `Hold ${n.drift} to drift, let go for a boost` : `${n.drift} drifts, ${n.fire} fires, ${n.block} blocks`}${n.brake ? `, ${n.brake} brakes` : ''}.`
 }
 
 /** Dead zone and full-scale point of a stick, as on the design page. */

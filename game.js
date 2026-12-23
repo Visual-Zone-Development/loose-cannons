@@ -10,7 +10,6 @@ import { createSettingsScreen } from './settings.js'
 import { createTheme, createUI, loadFonts } from './ui.js'
 import { KART, TUNING, PRESETS, TRACKS, DT, H, S, W, clamp, noIn, setTrack, targets, trackId } from './sim.js'
 import { AIMS, EXTRAS, FIGHT, MODES, PERKS, cycleExtra, newWorld, setRivals, stepWorld } from './combat.js'
-import { HOOK } from './hook.js'
 import { makeTrack } from './maker.js'
 import { POINTS, TWISTS, isRace, placeOf, standings } from './race.js'
 import { TOOLS, TOOL_NAMES } from './tools.js'
@@ -34,7 +33,7 @@ const settings = createSettings(ID, { rumble: true, engine: false })
 const audio = createAudio({ settings })
 const sounds = createCarSounds(audio)
 // custom: the player's own tuning, kept beside the three presets once they change a number.
-const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, mode: 'duel', aim: 'off', rush: true, track: 'cup', met: '', cups: 0, hook: true })
+const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, mode: 'duel', aim: 'off', rush: true, track: 'cup', met: '', cups: 0 })
 
 /** The five numbers a player can change: label, lowest, highest, step. */
 const RANGES = { grip: ['Grip', 1, 14, 0.5], driftGrip: ['Grip in a drift', 0.5, 5, 0.1], turn: ['Turning', 2, 6, 0.1], accel: ['Acceleration', 250, 1200, 10], top: ['Top speed', 300, 800, 10] }
@@ -45,7 +44,6 @@ if (!PRESETS[save.data.preset] && !(save.data.preset === 'Custom' && save.data.c
 if (![0, 1, 2, 3].includes(save.data.rivals)) save.data.rivals = 3
 if (!MODES[save.data.mode]) save.data.mode = 'duel'
 if (!AIMS[save.data.aim]) save.data.aim = 'off'
-if (typeof save.data.hook !== 'boolean') save.data.hook = true
 if (typeof save.data.rush !== 'boolean') save.data.rush = true
 
 const theme = createTheme({ accent: '#ffcf33', onAccent: '#241c00', info: '#4db8ff' })
@@ -73,7 +71,7 @@ const racing = () => save.data.track === 'cup' || isRace(save.data.track)
 const trackName = () => TRACKS[trackId].name
 layTrack()
 function titleWorld() {
-  const w = newWorld({ mode: save.data.mode, rivals: 3, rush: save.data.rush, hook: save.data.hook })
+  const w = newWorld({ mode: save.data.mode, rivals: 3, rush: save.data.rush })
   if (w.race) Object.assign(w.race, { count: 0.5, laps: Infinity })
   return w
 }
@@ -101,7 +99,7 @@ view.reset(sim)
 
 /** Each track has its own best laps; laps alone, laps in traffic, with shortcuts to open and with fast straights are kept apart. */
 const onTrack = () => (save.data.track === 'short' ? '' : `${save.data.track}:`)
-const bestKey = () => cup ? 'cup' : isRace(save.data.track) ? `race:${save.data.track}:${save.data.style}${save.data.hook ? ':hook' : ''}` : `${onTrack()}${save.data.style}/${save.data.preset}${save.data.rivals ? '/rivals' : ''}${save.data.mode === 'traps' ? '/traps' : ''}${save.data.rush ? '/fast' : ''}`
+const bestKey = () => cup ? 'cup' : isRace(save.data.track) ? `race:${save.data.track}:${save.data.style}` : `${onTrack()}${save.data.style}/${save.data.preset}${save.data.rivals ? '/rivals' : ''}${save.data.mode === 'traps' ? '/traps' : ''}${save.data.rush ? '/fast' : ''}`
 const secs = (t) => (t ? t.toFixed(2) : '–')
 const say = (text, time = 1.6) => {
   flash = text
@@ -120,7 +118,7 @@ function showSetup() {
     else if (it.id === 'preset') {
       it.value = race ? 'Kart' : save.data.preset
       it.options = (race ? ['Kart'] : presetNames()).map((value) => ({ value, label: value }))
-    } else if (['rivals', 'mode', 'aim', 'rush', 'hook'].includes(it.id)) it.value = save.data[it.id]
+    } else if (['rivals', 'mode', 'aim', 'rush'].includes(it.id)) it.value = save.data[it.id]
     else it.value = TUNING.car[it.id]
   }
 }
@@ -155,13 +153,6 @@ function setRivalCount(n) {
   if (world.race) restart()
   else setRivals(world, n)
   showSetup()
-}
-/** With or without the hook is another race, so it starts again. */
-function setHook(on) {
-  save.data.hook = on
-  save.save()
-  showSetup()
-  restart()
 }
 function setRush(on) {
   if (on !== save.data.rush) mixedLap = true
@@ -211,7 +202,7 @@ const titleMenu = createMenu(
       label: 'Drive',
       verb: 'Drive',
       get description() {
-        return input.mode === 'touch' ? 'Needs a controller or a keyboard.' : controlLine(save.data.style, racing(), save.data.hook)
+        return input.mode === 'touch' ? 'Needs a controller or a keyboard.' : controlLine(save.data.style, racing())
       }
     },
     {
@@ -260,8 +251,7 @@ const setupMenu = createMenu(
   { style: 'console' }
 )
 /** What there is to set in a race: how you steer and how many you race. */
-const hookItem = { id: 'hook', label: 'Right stick', type: 'choice', value: save.data.hook, options: [{ value: true, label: 'Hook' }, { value: false, label: 'Nothing' }], secondary: true, onChange: setHook }
-const raceSetupMenu = createMenu([setupMenu.items.find((it) => it.id === 'style'), hookItem, setupMenu.items.find((it) => it.id === 'rivals'), { id: 'back', label: 'Back', secondary: true }], { style: 'console' })
+const raceSetupMenu = createMenu([setupMenu.items.find((it) => it.id === 'style'), setupMenu.items.find((it) => it.id === 'rivals'), { id: 'back', label: 'Back', secondary: true }], { style: 'console' })
 const setupNow = () => (world.race ? raceSetupMenu : setupMenu)
 const overMenu = createMenu(
   [
@@ -271,7 +261,7 @@ const overMenu = createMenu(
   ],
   { style: 'console' }
 )
-menuItems.push(...[...titleMenu.items, ...setupMenu.items, hookItem].filter((it) => it.type && it.id !== 'track'))
+menuItems.push(...[...titleMenu.items, ...setupMenu.items].filter((it) => it.type && it.id !== 'track'))
 setPreset(save.data.preset)
 
 const settingsScreen = createSettingsScreen({
@@ -291,7 +281,7 @@ const pauseButton = () => ({ x: fit.w - fit.safe.right - 88, y: fit.safe.top + 2
 const inside = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h
 
 function restart() {
-  world = newWorld({ rivals: save.data.rivals, mode: save.data.mode, aim: save.data.aim, rush: save.data.rush, round: cup?.race ?? 2, hook: save.data.hook, seed: 1 + Math.floor(Math.random() * 1e9) })
+  world = newWorld({ rivals: save.data.rivals, mode: save.data.mode, aim: save.data.aim, rush: save.data.rush, round: cup?.race ?? 2, seed: 1 + Math.floor(Math.random() * 1e9) })
   sim = world.cars[0].s
   view.reset(sim)
   acc = 0
@@ -304,7 +294,7 @@ function restart() {
 function drive() {
   restart()
   state.screen = 'playing'
-  say(cup?.race ? `Race ${cup.race + 1} of ${CUP_RACES}: ${trackName()}` : cup ? raceLine(save.data.style, save.data.hook) : world.race ? raceLine(save.data.style, save.data.hook) : modeLine(save.data.style, save.data.mode), 6)
+  say(cup?.race ? `Race ${cup.race + 1} of ${CUP_RACES}: ${trackName()}` : cup ? `${trackName()}. ${raceLine(save.data.style)}` : world.race ? raceLine(save.data.style) : modeLine(save.data.style, save.data.mode), 6)
 }
 /** On from a result: the next race of the cup, a new cup, or the same race again. */
 function goOn() {
@@ -432,7 +422,6 @@ function raceTurn(dt) {
   overMenu.select('again')
   state.screen = 'gameover'
 }
-const CAR_NAMES = ['You', 'Blue', 'Yellow', 'Purple']
 const ordinal = (n) => `${n}${['', 'st', 'nd', 'rd'][n] ?? 'th'}`
 function finishRace(place) {
   const me = world.cars[0], key = bestKey(), old = save.data.best[key], best = !cup && !mixedLap && (!old || me.time < old)
@@ -456,16 +445,6 @@ function playerEvent(e) {
     twistAt = world.t
     sounds.event(e)
     return say(sim.laps === world.race.laps - 1 ? `Last lap: ${TWISTS[a].toLowerCase()}` : TWISTS[a], 2.6)
-  }
-  if (['hook', 'unhook', 'nohook'].includes(kind)) {
-    view.event(e)
-    if (kind !== 'nohook' || a === me) sounds.event(e, a === me ? 0 : away(a.s.x, a.s.y))
-    if (a === me && kind === 'hook') buzz(0.2, 0.3, 70)
-    if (a !== me && kind === 'hook' && b === me) {
-      say(`${CAR_NAMES[a.id]} hooked you: boost to break free`, 1.6)
-      buzz(0.35, 0.3, 160)
-    }
-    return
   }
   if (['light', 'go', 'chain', 'jump', 'land', 'finish', 'tyre', 'strip'].includes(kind)) {
     view.event(e)
@@ -694,7 +673,7 @@ function drawTable(c, r) {
     c.font = ui.font('body', 700, 24)
     c.textAlign = 'left'
     c.fillText(String(i + 1), r.x + 28, y + 1)
-    c.fillText(CAR_NAMES[id], r.x + 106, y + 1)
+    c.fillText(['You', 'Blue', 'Yellow', 'Purple'][id], r.x + 106, y + 1)
     c.textAlign = 'right'
     c.fillText(String(points), r.x + r.w - 28, y + 1)
   })
@@ -717,36 +696,6 @@ function drawDrift(s) {
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillText(tag, x + 12 * k + tagW / 2, mid + 1)
-  if (world.hooks) {
-    // The hook, over it: solid when it can be thrown, filling up while it can't, white while it holds.
-    const me = world.cars[0], up = y - h - 10, middle = up + h / 2, name = controlNames(save.data.style).fire === 'click or F' ? 'F' : controlNames(save.data.style).fire
-    ctx.font = ui.font('body', 700, 18)
-    const nameW = Math.max(tagW, ctx.measureText(name).width + 18), full = me.hook ? 1 : 1 - me.hookWait / HOOK.again, cx = x + w - 28 * k
-    ctx.fillStyle = PLATE
-    ctx.beginPath()
-    ctx.roundRect(x, up, w, h, 12)
-    ctx.fill()
-    ctx.fillStyle = '#eef0f5'
-    ctx.beginPath()
-    ctx.roundRect(x + 12 * k, middle - 14 * k, nameW, 28 * k, 8)
-    ctx.fill()
-    ctx.fillStyle = PLATE
-    ctx.fillText(name, x + 12 * k + nameW / 2, middle + 1)
-    ctx.textAlign = 'left'
-    ctx.font = ui.font('body', 600, 22)
-    ctx.fillStyle = full >= 1 ? '#fff' : '#a9b0bf'
-    ctx.fillText('Hook', x + nameW + 26 * k, middle + 1)
-    ctx.lineWidth = 6 * k
-    ctx.strokeStyle = '#5a5f6a'
-    ctx.beginPath()
-    ctx.arc(cx, middle, 11 * k, 0, Math.PI * 2)
-    ctx.stroke()
-    ctx.fillStyle = ctx.strokeStyle = me.hook ? '#fff' : '#ffcf33'
-    ctx.beginPath()
-    ctx.arc(cx, middle, (full >= 1 ? 13 : 11) * k, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * full)
-    if (full >= 1) ctx.fill()
-    else ctx.stroke()
-  }
   stages.forEach((to, i) => {
     const from = i ? stages[i - 1] : 0, left = x + tagW + 24 * k + i * (bar + 6 * k), full = clamp((sim.charge - from) / (to - from), 0, 1)
     const part = (width, colour) => {

@@ -4,10 +4,9 @@ import { KART, TUNING, clamp, lerp, targets, trackId, wrap } from './sim.js'
 import { FIGHT } from './combat.js'
 import { CUT_HALF, course } from './course.js'
 import { PITCH, buildScene } from './scene.js'
-import { HOOK, hookTarget } from './hook.js'
 import { RACE } from './race.js'
 import { TOOLS } from './tools.js'
-import { PAINT, THREE, ballGeometry, boltGeometry, box, createBomb, createBumper, createCar, createCrate, createGate, createMine, createOil, createPad, createPost, createRocket, createSign, createStrip, createTrap, createTyre, ringMaterial, shieldRings, solid, toGeometry } from './models.js'
+import { PAINT, THREE, ballGeometry, boltGeometry, box, createBomb, createBumper, createCar, createCrate, createGate, createMine, createOil, createPad, createRocket, createSign, createStrip, createTrap, createTyre, ringMaterial, shieldRings, solid, toGeometry } from './models.js'
 
 const TAU = Math.PI * 2
 const SPARK = ['#ffffff', '#4db8ff', '#ffb01f', '#e05cff']
@@ -131,21 +130,6 @@ export function createView(canvas, { quality = 'high' } = {}) {
   })
   // Wind streaming past a car that is flying down a straight or sits in another's slipstream.
   const strips = pool(moving, () => createStrip(RACE.strip.long, RACE.strip.half))
-  const flat = (color, opacity) => new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false, toneMapped: false })
-  const ringOf = (r0, r1) => new THREE.RingGeometry(r0, r1, 48).rotateX(-Math.PI / 2)
-  const hookPoles = pool(moving, createPost)
-  // A rope for each car, one long and stretched to fit, and a ring round what the player would catch.
-  const ropes = PAINT.map(() => {
-    const m = new THREE.Mesh(box(1, 4, 4, 0.5, 0, 0), flat('#fff0b8', 1))
-    m.visible = false
-    m.renderOrder = 4
-    moving.add(m)
-    return m
-  })
-  const catchRing = new THREE.Mesh(ringOf(27, 34), flat('#ffcf33', 0.95))
-  catchRing.visible = false
-  catchRing.renderOrder = 3
-  moving.add(catchRing)
   const wind = pool(moving, () => new THREE.Mesh(box(70, 1.5, 2.6, 0, 0, 0), flat('#ffffff', 0.5)))
   let gusts = []
   const signs = Object.fromEntries(['speed', 'shield', 'ammo'].map((perk) => [perk, pool(moving, () => {
@@ -154,6 +138,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
     g.userData = { board, post }
     return g
   })]))
+  const flat = (color, opacity) => new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false, toneMapped: false })
+  const ringOf = (r0, r1) => new THREE.RingGeometry(r0, r1, 48).rotateX(-Math.PI / 2)
   // A charge line for each car: where the shot will go, filling up until it does. The same yellow for
   // everyone, so it always means danger; the ball of light on the car says whose it is.
   const lineBar = (wide, high) => box(1, high, wide, 0.5, 0, 0), glowBall = ballGeometry(1)
@@ -250,8 +236,6 @@ export function createView(canvas, { quality = 'high' } = {}) {
       if (a.id === 0) trauma = Math.min(1, trauma + 0.4)
       burst(12, b, c, 230, 0.4, 7, ['#f4efe6', '#e23a28'], 14)
     }
-    if (e === 'hook') burst(6, a.s.x, a.s.y, 120, 0.25, 4, ['#fff0b8', '#ffcf33'], 20)
-    if (e === 'unhook' && b) burst(6 + b * 4, a.s.x, a.s.y, 200, 0.35, 6, ['#ffcf33', '#ffffff'], 16)
     if (e === 'strip') burst(8, a.s.x, a.s.y, 200, 0.35, 6, ['#ff7a1f', '#ffffff'], 10)
     if (e === 'land') {
       if (a.id === 0) trauma = Math.min(1, trauma + 0.25)
@@ -325,7 +309,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     const { group, top, gun, front, ring, bumper } = cars[k], s = car.s, turn = car.turn ?? 0
     group.visible = true
     group.position.set(x, 1.9 + (car.height ?? 0), y)
-    gun.visible = world?.mode !== 'race' || world.hooks
+    gun.visible = world?.mode !== 'race'
     group.rotation.y = -(h + turn)
     // The body leans out of a turn, and squats under a boost.
     top.rotation.x = clamp(-s.yaw * 0.035, -0.13, 0.13)
@@ -478,24 +462,6 @@ export function createView(canvas, { quality = 'high' } = {}) {
       g.position.set(b.x, 4.6, b.y)
       g.userData.fill.scale.setScalar(Math.max(0.05, b.age / TOOLS.lob.flight))
     })
-    const poles = world.posts ?? []
-    hookPoles(poles.length, (m, i) => m.position.set(poles[i].x, 0, poles[i].y))
-    ropes.forEach((m, i) => {
-      const car = world.cars[i], h = car?.hook
-      m.visible = Boolean(h)
-      if (!h) return
-      const from = cars[i].group.position, q = h.post ? { x: h.post.x, y: 74, z: h.post.y } : { x: cars[h.car.id].group.position.x, y: 20, z: cars[h.car.id].group.position.z }
-      const f = Math.min(1, h.age / HOOK.throw), dx = q.x - from.x, dy = q.y - from.y - 20, dz = q.z - from.z, flatLong = Math.hypot(dx, dz)
-      m.position.set(from.x, from.y + 20, from.z)
-      m.rotation.set(0, -Math.atan2(dz, dx), Math.atan2(dy, flatLong), 'YXZ')
-      m.scale.x = Math.max(1, Math.hypot(dx, dy, dz) * f)
-    })
-    const mine = world.cars[0], target = world.hooks && !mine.hook && !(mine.hookWait > 0) && !(mine.air > 0) && !mine.time && !(world.race.count > 0) ? hookTarget(world, mine) : null, spotted = target && (target.post ?? target.car.s)
-    catchRing.visible = Boolean(spotted)
-    if (spotted) {
-      catchRing.position.set(spotted.x, target.car ? 4.4 : 3.6, spotted.y)
-      catchRing.scale.setScalar(1.1 + Math.sin(world.t * 9) * 0.09)
-    }
     const flash = world.race?.strips ?? []
     strips(flash.length, (m, i) => {
       m.position.set(flash[i].x, 3.2, flash[i].y)
@@ -581,7 +547,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     })
     // The charge line or the landing ring says it better, when there is one.
     const me = world?.cars[0]
-    aimLine.visible = Boolean(s.aiming) && (!world?.race || (world.hooks && !me.hook && !(me.hookWait > 0))) && !(me && (me.spin > 0 || me.charge > 0 || me.spot))
+    aimLine.visible = Boolean(s.aiming) && !world?.race && !(me && (me.spin > 0 || me.charge > 0 || me.spot))
     aimLine.position.set(x, 0, y)
     aimLine.rotation.y = -s.aim
     if (world) drawWorld(world, dt)
