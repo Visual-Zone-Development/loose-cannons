@@ -5,6 +5,7 @@ import { H, HALF, LIMIT, N, TRACKS, near as near0, W, at, dirAt, ponds, targets,
 import { CUT_HALF, course, inCut } from './course.js'
 import { WAY, inWays, waySide } from './ways.js'
 import { RAMP, rampAt } from './race.js'
+import { landmark, trimmings } from './landmarks.js'
 import { SCENERY, THREE, box, painted, pick, rampSolid, reseed, rnd, solid } from './models.js'
 
 const TAU = Math.PI * 2
@@ -124,8 +125,8 @@ export function buildScene() {
     if (!heaps.has(key)) heaps.set(key, { kind, position: [], normal: [], color: [], uv: [] })
     return heaps.get(key)
   }
-  const put = (model, x, y, z, turn = 0, s = 1, sy = s) => {
-    const h = heap(x, z, 'solid'), c = Math.cos(turn), n = Math.sin(turn), { position: p, normal: m, color: k } = model
+  const put = (model, x, y, z, turn = 0, s = 1, sy = s, kind = 'solid') => {
+    const h = heap(x, z, kind), c = Math.cos(turn), n = Math.sin(turn), { position: p, normal: m, color: k } = model
     for (let i = 0; i < p.length; i += 3) {
       h.position.push(x + (p[i] * c + p[i + 2] * n) * s, y + p[i + 1] * sy, z + (p[i + 2] * c - p[i] * n) * s)
       h.normal.push(m[i] * c + m[i + 2] * n, m[i + 1], m[i + 2] * c - m[i] * n)
@@ -136,6 +137,7 @@ export function buildScene() {
     const p = at(k), h = dirAt(k)
     return [p[0] - Math.sin(h) * o, p[1] + Math.cos(h) * o]
   }
+  const grounds = []
   const TRACK = { n: N, side, dir: dirAt }
   const paint = new THREE.Color()
   const near2 = ([x, z]) => near0(x, z)[1]
@@ -281,6 +283,27 @@ export function buildScene() {
   const crowdCache = SHIRTS.flatMap((s) => HEADS.slice(0, 4).map((h) => SCENERY.person(s, h)))
   const person = (x, y, z) => put(pick(crowdCache), x, y, z, rnd() * TAU, 0.9 + rnd() * 0.25)
 
+  // The landmark goes down first, so everything else makes room for it.
+  // No track names one yet: which to use is still being chosen. (__lm lets a picture script try one.)
+  const mark = globalThis.__lm ?? TRACKS[trackId].landmark
+  const place = (m, x, z, turn = 0) => {
+    put(m.body, x, 0, z, turn)
+    if (m.light) put(m.light, x, 0, z, turn, 1, 1, 'glow')
+  }
+  if (mark) {
+    const m = landmark(mark.name)
+    place(m, mark.x, mark.z)
+    take(mark.x, mark.z, 180)
+    for (const [c, a, b, y, dx, dz] of m.ground ?? []) grounds.push([c, a, b, y, mark.x + dx, mark.z + dz])
+  }
+  const bits = mark ? trimmings(trackId) : []
+  for (let k = 20; bits.length && k < N; k += 26) {
+    const s = rnd() < 0.5 ? -1 : 1, m = pick(bits), [x, z] = side(k, s * (LIMIT + 30 + m.r))
+    if (!room(x, z, m.r, m.h)) continue
+    take(x, z, m.r + 4)
+    place(m, x, z, m.light ? 0 : (rnd() - 0.5) * 1.2)
+  }
+
   // Grandstands, each facing the road.
   const stand = SCENERY.stand(C.roof), stands = []
   for (let k = 40; k < N; k += 60)
@@ -373,6 +396,7 @@ export function buildScene() {
   const lit = (o) => keep(new THREE.MeshLambertMaterial(o))
   const materials = {
     solid: painted,
+    glow: keep(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })),
     runoff: lit({ map: keep(speckled(C.runoff, '#7c3d24', '#f0b070', 9000)) }),
     road: lit({ map: keep(speckled(C.road, '#3e3560', '#d9cfe6', 16000)) }),
     rubber: keep(new THREE.MeshBasicMaterial({ color: '#2b2140', transparent: true, opacity: 0.15, depthWrite: false })),
@@ -382,7 +406,7 @@ export function buildScene() {
     const g = keep(new THREE.BufferGeometry())
     g.setAttribute('position', new THREE.Float32BufferAttribute(h.position, 3))
     if (h.normal.length) g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(h.normal, (v) => Math.round(v * 127)), 3, true))
-    if (h.kind === 'solid') g.setAttribute('color', new THREE.BufferAttribute(Uint16Array.from(h.color, (v) => Math.min(65535, v * 65535)), 3, true))
+    if (h.kind === 'solid' || h.kind === 'glow') g.setAttribute('color', new THREE.BufferAttribute(Uint16Array.from(h.color, (v) => Math.min(65535, v * 65535)), 3, true))
     if (h.uv.length && (h.kind === 'road' || h.kind === 'runoff')) g.setAttribute('uv', new THREE.Float32BufferAttribute(h.uv, 2))
     const m = new THREE.Mesh(g, materials[h.kind])
     m.castShadow = h.kind === 'solid'
@@ -406,6 +430,7 @@ export function buildScene() {
     flat(new THREE.CircleGeometry(1, 40).scale(a + 26, b + 26, 1), sand, x, 0.9, z, -tilt)
     flat(new THREE.CircleGeometry(1, 40).scale(a, b, 1), water, x, 1.5, z, -tilt)
   }
+  for (const [c, a, b, y, x, z] of grounds) flat(new THREE.CircleGeometry(1, 40).scale(a, b, 1), lit({ color: c }), x, y, z)
   if (C.sea) {
     // The beach and the sea run along the bottom of the map, beside the start.
     const foam = lit({ color: '#eaf6f2' })

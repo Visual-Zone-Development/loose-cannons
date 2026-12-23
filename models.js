@@ -10,9 +10,9 @@ export const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
 export const pick = (a) => a[Math.floor(rnd() * a.length)]
 
 export const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y, z)
-const cyl = (r0, r1, h, n, x = 0, y = 0, z = 0) => new THREE.CylinderGeometry(r0, r1, h, n).translate(x, y, z)
+export const cyl = (r0, r1, h, n, x = 0, y = 0, z = 0) => new THREE.CylinderGeometry(r0, r1, h, n).translate(x, y, z)
 /** A round thing with uneven sides, so its facets catch the light differently. */
-const lumpy = (r, detail, amount) => {
+export const lumpy = (r, detail, amount) => {
   const g = new THREE.IcosahedronGeometry(r, detail), p = g.attributes.position
   for (let i = 0; i < p.count; i++) {
     const n = 1 + amount * Math.sin(p.getX(i) * 0.31 + p.getY(i) * 0.7) * Math.cos(p.getZ(i) * 0.43 + r)

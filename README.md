@@ -6,7 +6,7 @@ is for and what is still undecided is in [DESIGN.md](DESIGN.md).
 
 - `sim.js`: the handling numbers, the tracks and the physics step. `combat.js`: shields, blocking, the old guns,
   perk signs and rivals. `race.js`: the drift race. `ways.js`: forks in the road. `tracks.js`: the set maps, the cups and the list of good tracks. `guns.js`: guns, health and what there is to shoot in a race. `maker.js`: new tracks for the cup. `tools.js`: power shot, traps, lob and shove. `course.js`: where signs, crates, traps
-  and shortcuts stand. `scene.js`, `models.js`, `view.js`: the 3D
+  and shortcuts stand. `scene.js`, `models.js`, `landmarks.js` (landmark ideas for the set maps, not shown yet), `view.js`: the 3D
   drawing.
   `controls.js`: controller, keyboard and mouse. `game.js`: the screens.
 - `node --test` checks that the handling hasn't changed by accident, and the fighting rules.
