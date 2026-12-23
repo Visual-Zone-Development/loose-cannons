@@ -8,25 +8,25 @@ import { DT, LIMIT, N, START, TRACKS, at, clamp, dirAt, lerp, trackId } from './
 import { MAPS } from './tracks.js'
 
 /**
- * Each at full strength. grip, drift, accel, top: shares of what the car has in the dry. charge: how much quicker a
- * drift charges, and boost: how much longer the boost lasts, since cars slide so much more.
+ * Each at full strength. grip, drift, accel, top: shares of what the car has in the dry. carry: of the speed a
+ * slide gives back in the dry, how much it still does. This is what makes sliding about cost time; grip alone hardly does.
  */
 export const STORMS = {
-  rain: { name: 'Thunderstorm', grip: 0.5, drift: 0.64, accel: 0.84, top: 0.95, charge: 1.05, boost: 1.12, puddles: true, lightning: true },
-  sand: { name: 'Sandstorm', grip: 0.62, drift: 0.74, accel: 0.86, top: 0.95, charge: 1.05, boost: 1.1, gusts: true },
-  mud: { name: 'Autumn gale', grip: 0.44, drift: 0.6, accel: 0.72, top: 0.92, charge: 1.08, boost: 1.15, puddles: true },
-  fog: { name: 'Sea fog', grip: 0.66, drift: 0.76, accel: 0.88, top: 0.96, charge: 1.05, boost: 1.1 },
+  rain: { name: 'Thunderstorm', grip: 0.38, drift: 0.54, accel: 0.76, top: 0.92, carry: 0.72, puddles: true, lightning: true },
+  sand: { name: 'Sandstorm', grip: 0.48, drift: 0.62, accel: 0.78, top: 0.92, carry: 0.76, gusts: true },
+  mud: { name: 'Autumn gale', grip: 0.34, drift: 0.5, accel: 0.64, top: 0.89, carry: 0.7, puddles: true },
+  fog: { name: 'Sea fog', grip: 0.42, drift: 0.56, accel: 0.76, top: 0.92, carry: 0.72 },
   // In snow these are for fresh snow; where cars have been it is nearly as good as dry.
-  snow: { name: 'Blizzard', grip: 0.36, drift: 0.52, accel: 0.7, top: 0.9, charge: 1.08, boost: 1.15, clears: true },
-  night: { name: 'Night storm', grip: 0.56, drift: 0.68, accel: 0.86, top: 0.95, charge: 1.05, boost: 1.12, puddles: true, lightning: true }
+  snow: { name: 'Blizzard', grip: 0.26, drift: 0.42, accel: 0.6, top: 0.87, carry: 0.68, clears: true },
+  night: { name: 'Night storm', grip: 0.42, drift: 0.57, accel: 0.78, top: 0.92, carry: 0.74, puddles: true, lightning: true }
 }
 /** Tuning. Laps are counted as the leader's distance; seconds and world units otherwise. */
 export const WEATHER = {
-  warn: 0.88, starts: 1, half: [1.3, 0.55], again: 2, full: 2.25,
-  puddle: { every: [60, 105], long: [10, 17], wide: [50, 70], off: [44, 92], drag: 1.3, grip: 0.5 },
-  gust: { every: 5.2, time: 1.7, push: 640 },
-  bolt: { every: [3.2, 5], warn: 1.5, size: 62, slow: 0.4, harm: 22, from: 0.35 },
-  cleared: { better: 0.88, fades: 50 }
+  warn: 0.88, starts: 1, half: [1.25, 0.7], again: 2, full: 2.25,
+  puddle: { every: [46, 84], long: [11, 19], wide: [54, 74], off: [44, 92], drag: 1.7, grip: 0.45 },
+  gust: { every: 4.2, time: 1.7, push: 900 },
+  bolt: { every: [1.9, 3.2], warn: 1.5, size: 68, slow: 0.35, harm: 25, from: 0.35 },
+  cleared: { better: 0.85, fades: 36 }
 }
 /** Which storm a made-up track gets, by its setting: one of these, or none, by chance. */
 const BY_SETTING = { circuit: ['rain'], forest: ['mud', 'snow'], seaside: ['sand', 'fog'], dusk: ['night', 'rain'] }
@@ -103,7 +103,7 @@ export function stormy(w, car, C) {
   if (!st?.amt || car.air > 0) return C
   const { wet, clear } = under(w, car), part = (v) => lerp(1, lerp(v, Math.max(v, W.cleared.better), clear), st.amt), T = C.feel
   if (wet !== car.wet && (car.wet = wet)) w.ev.push(['splash', car])
-  if (st.feelAt !== st.amt || st.feelOf !== T) Object.assign(st, { feelAt: st.amt, feelOf: T, feel: { ...T, chargeBy: T.chargeBy / lerp(1, st.charge, st.amt), boostTime: T.boostTime.map((t) => t * lerp(1, st.boost, st.amt)) } })
+  if (st.feelAt !== st.amt || st.feelOf !== T) Object.assign(st, { feelAt: st.amt, feelOf: T, feel: { ...T, carry: T.carry * lerp(1, st.carry, st.amt) } })
   const g = wet ? W.puddle.grip : 1
   return { ...C, grip: C.grip * part(st.grip) * g, driftGrip: C.driftGrip * part(st.drift) * (wet ? 0.8 : 1), accel: C.accel * part(st.accel), top: C.top * part(st.top), feel: st.feel }
 }

@@ -22,12 +22,12 @@ export const U = {
 }
 /** How each storm looks at full strength: the light, the ground, how far you see, and what falls. */
 const LOOKS = {
-  rain: { sky: '#8794c4', bounce: '#454a70', sun: '#b4c0e0', power: 0.32, fill: 0.75, wet: 1, mirror: '#7f9fe6', fog: 0.35, fogC: '#59658c', see: [520, 1200], spray: '#cfdcf5' },
-  night: { sky: '#5a6cc0', bounce: '#2a2450', sun: '#8ea4ff', power: 0.2, fill: 0.58, wet: 1, mirror: '#5367b4', beams: 1, fog: 0.5, fogC: '#101330', see: [420, 1000], spray: '#8d9fd8' },
-  snow: { sky: '#c8d4ff', bounce: '#8088b0', sun: '#ffeedd', power: 0.5, fill: 0.85, snow: 1, fog: 0.55, fogC: '#cdd8ec', see: [480, 1050], spray: '#ffffff' },
-  sand: { sky: '#ffd9a0', bounce: '#a06a40', sun: '#ffc27a', power: 0.62, fill: 0.85, dust: 0.85, fog: 0.8, fogC: '#dca765', see: [330, 840], spray: '#e6bb7c' },
-  fog: { sky: '#d4deea', bounce: '#8890a8', sun: '#fff0e0', power: 0.34, fill: 0.95, wet: 0.45, mirror: '#c4d2e0', fog: 0.92, fogC: '#c3cfda', see: [300, 680], spray: '#dfe7ee' },
-  mud: { sky: '#b0a0c0', bounce: '#6a4a50', sun: '#ffb070', power: 0.55, fill: 0.8, wet: 0.85, mirror: '#b0a4b8', fog: 0.3, fogC: '#8a6a60', see: [520, 1200], spray: '#b4683c' }
+  rain: { sky: '#8794c4', bounce: '#454a70', sun: '#b4c0e0', power: 0.32, fill: 0.75, wet: 1, mirror: '#7f9fe6', fog: 0.35, fogC: '#59658c', see: [440, 980], spray: '#cfdcf5' },
+  night: { sky: '#5a6cc0', bounce: '#2a2450', sun: '#8ea4ff', power: 0.2, fill: 0.58, wet: 1, mirror: '#5367b4', beams: 1, fog: 0.5, fogC: '#101330', see: [330, 780], spray: '#8d9fd8' },
+  snow: { sky: '#c8d4ff', bounce: '#8088b0', sun: '#ffeedd', power: 0.5, fill: 0.85, snow: 1, fog: 0.55, fogC: '#cdd8ec', see: [360, 820], spray: '#ffffff' },
+  sand: { sky: '#ffd9a0', bounce: '#a06a40', sun: '#ffc27a', power: 0.62, fill: 0.85, dust: 0.85, fog: 0.8, fogC: '#dca765', see: [270, 660], spray: '#e6bb7c' },
+  fog: { sky: '#d4deea', bounce: '#8890a8', sun: '#fff0e0', power: 0.34, fill: 0.95, wet: 0.45, mirror: '#c4d2e0', fog: 0.92, fogC: '#c3cfda', see: [250, 560], spray: '#dfe7ee' },
+  mud: { sky: '#b0a0c0', bounce: '#6a4a50', sun: '#ffb070', power: 0.55, fill: 0.8, wet: 0.85, mirror: '#b0a4b8', fog: 0.3, fogC: '#8a6a60', see: [440, 980], spray: '#b4683c' }
 }
 export const sprayOf = (storm) => (storm?.amt > 0.15 ? LOOKS[storm.kind].spray : null)
 
