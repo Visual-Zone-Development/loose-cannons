@@ -12,7 +12,8 @@ import { KART, TUNING, PRESETS, TRACKS, DT, H, S, W, clamp, noIn, setTrack, spli
 import { AIMS, EXTRAS, FIGHT, MODES, PERKS, cycleExtra, newWorld, setRivals, stepWorld } from './combat.js'
 import { course } from './course.js'
 import { hillsHere } from './hills.js'
-import { GUNS, UPGRADES } from './guns.js'
+import { GUNS } from './guns.js'
+import { drawBadge, drawRing } from './gunmarks.js'
 import { goodTrack } from './maker.js'
 import { CUPS, GOOD, MAPS } from './tracks.js'
 import { POINTS, TWISTS, isRace, placeOf, standings } from './race.js'
@@ -102,6 +103,8 @@ let sim = world.cars[0].s
 let acc = 0
 let flash = ''
 let flashT = 0
+/** What the last crate gave, and when: { kind, t }. */
+let got = null
 /** The handling changed during this lap, so its time belongs to no single setup. */
 let mixedLap = false
 let rightClick = false
@@ -385,6 +388,7 @@ function restart() {
   overT = 0
   twistAt = -9
   result = null
+  got = null
 }
 function drive() {
   if (laying) keepLaying(true)
@@ -640,7 +644,8 @@ function playerEvent(e) {
     say(e[4] ? 'Sent back' : 'Blocked', 1.1)
     buzz(e[4] ? 0.4 : 0.15, 0.5, e[4] ? 140 : 80)
   }
-  if (kind === 'crate') say(world.race ? UPGRADES[e[4]] : EXTRAS[me.extra.kind])
+  if (kind === 'crate' && world.race) got = { kind: e[4], t: world.t }
+  else if (kind === 'crate') say(EXTRAS[me.extra.kind])
   if (kind === 'out' && world.race && b === me && who !== me) say(`${CAR_NAMES[who.id]} wrecked`, 1.6)
   if (kind === 'saved' && who === me) {
     say('Shield gone', 1.2)
@@ -800,6 +805,12 @@ function drawHud() {
 /** A race's corners: place, lap and time; the drift filling up where the weapons are; the lights in the middle. */
 function drawRaceHud(s) {
   const R = world.race, me = world.cars[0], all = world.cars.length, y = s.top + 32
+  if (world.guns) {
+    // First, so that the corners stay on top.
+    const at = view.carAt(0)
+    drawRing(ctx, me, at)
+    if (got && !me.time) drawBadge(ctx, got.kind, world.t - got.t, at, { font: (px) => `700 ${px}px ${ui.family('display')}`, scale: ui.px(24) / 24, calm: settings.data.reducedShake, box: { x: s.left + 16, y: s.top + 16, w: fit.w - s.left - s.right - 32, h: fit.h } })
+  }
   let x = s.left + 32, low = y
   if (all > 1) {
     const place = placeOf(world, me), size = 64
@@ -862,9 +873,8 @@ function drawDrift(s) {
   ctx.textBaseline = 'middle'
   ctx.fillText(tag, x + 12 * k + tagW / 2, mid + 1)
   if (world.guns) {
-    // Over it the gun: the blaster's clip as marks that go dark, filling again while it reloads; anything else by name
-    // and number. Over that the health that is left.
-    const me = world.cars[0], fire = input.mode === 'gamepad' ? controlNames(save.data.style).fire : 'F', gun = me.gun && GUNS[me.gun.kind], loading = me.load > 0, line = (n, draw) => {
+    // Over it the health that is left. The gun is shown round the car itself.
+    const me = world.cars[0], line = (n, draw) => {
       const top = y - n * (h + 10)
       ctx.fillStyle = PLATE
       ctx.beginPath()
@@ -873,37 +883,6 @@ function drawDrift(s) {
       draw(top + h / 2)
     }
     line(1, (at) => {
-      ctx.font = ui.font('body', 700, 18)
-      const fireW = Math.max(tagW, ctx.measureText(fire).width + 18)
-      ctx.fillStyle = gun && !loading ? '#eef0f5' : '#8b93a3'
-      ctx.beginPath()
-      ctx.roundRect(x + 12 * k, at - 14 * k, fireW, 28 * k, 8)
-      ctx.fill()
-      ctx.fillStyle = PLATE
-      ctx.textAlign = 'center'
-      ctx.fillText(fire, x + 12 * k + fireW / 2, at + 1)
-      ctx.textAlign = 'left'
-      ctx.font = ui.font('body', 600, 22)
-      if (!gun) return
-      if (me.gun.kind === 'blaster') {
-        const from = x + fireW + 26 * k, room = x + w - 16 * k - from, n = gun.shots, wide = (room - (n - 1) * 5 * k) / n, full = loading ? (1 - me.load / gun.reload) * n : me.gun.n
-        for (let i = 0; i < n; i++) {
-          const left = from + i * (wide + 5 * k), part = clamp(full - i, 0, 1)
-          ctx.fillStyle = '#5a5f6a'
-          ctx.fillRect(left, at - 11 * k, wide, 22 * k)
-          ctx.fillStyle = loading ? '#a9b0bf' : me.quick > 0 ? '#5fd0ff' : '#ffcf33'
-          if (part > 0) ctx.fillRect(left, at - 11 * k, wide * part, 22 * k)
-        }
-        return
-      }
-      ctx.fillStyle = '#fff'
-      ctx.fillText(gun.name, x + fireW + 26 * k, at + 1)
-      ctx.textAlign = 'right'
-      ctx.fillStyle = '#ffcf33'
-      ctx.font = ui.font('body', 700, 26)
-      ctx.fillText(String(me.gun.n), x + w - 18 * k, at + 1)
-    })
-    line(2, (at) => {
       ctx.textAlign = 'left'
       ctx.font = ui.font('body', 600, 22)
       ctx.fillStyle = '#fff'

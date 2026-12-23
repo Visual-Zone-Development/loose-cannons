@@ -719,6 +719,16 @@ export function createView(canvas, { quality = 'high' } = {}) {
     reset,
     prepare,
     shake: (much) => (trauma = Math.min(1, trauma + much)),
+    /** Where car i was last drawn, on the screen: { x, y, k }, k being how long 50 units of track are there. */
+    carAt(i) {
+      const p = cars[i].group.position, land = hillsHere()?.height(p.x, p.z) ?? 0
+      const on = (dx) => {
+        ray.set(p.x + dx, p.y + land, p.z).project(camera)
+        return [rect.x + ((ray.x + 1) / 2) * rect.w, rect.y + ((1 - ray.y) / 2) * rect.h]
+      }
+      const [x, y] = on(0)
+      return { x, y, k: on(50)[0] - x }
+    },
     /** The point of the track, at shot height, under a point of the screen. */
     toTrack(px, py) {
       ray.set(((px - rect.x) / rect.w) * 2 - 1, 1 - ((py - rect.y) / rect.h) * 2, 0.5).unproject(camera).sub(camera.position)

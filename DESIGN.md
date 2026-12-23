@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.20.0*
+*Status: a test, not the game · Version: 0.21.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -67,6 +67,9 @@ On unless Car setup → Right stick says Nothing. Rules, numbers (`GUNS`) and th
 - **Crates hold upgrades**, four across where the roads join (see Room, then chaos): scatter (4 shots), rockets (2) or bouncer (6), after which the
   blaster is back; a 1.5 s turbo; a shield that stops one hit, never more than one; or reloading three times as fast for 14 s. Never a gun over one
   still in use. A shield doesn't stop hay or tyres. Shots keep the car's own speed (point at a car and you hit it).
+- **The gun shows at the car, not in a corner** (the owner, 2026-12-23: ring and badge chosen from three of each, played over real footage). A ring round
+  your car has one piece for each shot, in the gun's own colour, and fills in white as it reloads (`gunmarks.js`). What a crate gave jumps out over the
+  car as a badge, with its symbol and name in the same colour, for 1.6 s, then drops into the ring. The shield's thin circle lies inside the ring.
 - **Health is 100** and a blaster hit takes 7. A hit does nothing to the driving. At nothing the car spins for 1.1 s and comes back whole,
   2.5 s untouchable. A small bar shows over a car that has lost some; under 35 it smokes. In scripted races the
   player takes about ten hits a race and is wrecked in one race of every five or six.
@@ -291,6 +294,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.21.0: Ammo and reload as a ring round the car, and a badge over it for what a crate gave.
 - 0.20.0: Race day sounds from real recordings, the engine on from the start, and music.
 - 0.19.0: A blaster for every car, always, with a clip and a reload; crates hold upgrades.
 - 0.18.0: New menus in the Race day look: cups and maps side by side, a map screen before each race, the garage.
