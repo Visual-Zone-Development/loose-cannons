@@ -29,7 +29,7 @@ export function modeLine(style, mode) {
 }
 
 /** The same for a race, where the drift is everything. */
-export const raceLine = (style, guns) => (guns ? `Grab a gun. Fire with ${controlNames(style).fire}: at cars or at pink symbols.` : `Hold ${controlNames(style).drift} through a bend, let go for a boost.`)
+export const raceLine = (style, guns) => (guns ? `Grab a gun. Fire with ${controlNames(style).fire}: at cars, or at hay to drop it.` : `Hold ${controlNames(style).drift} through a bend, let go for a boost.`)
 
 /** Every control in one short line, for the menus and the start of a drive. */
 export function controlLine(style, racing = false, guns = false) {

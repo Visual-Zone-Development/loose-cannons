@@ -28,10 +28,10 @@ test('a number always makes the same track, and different numbers different ones
 test('made tracks close, stay clear of themselves, and keep a straight for the start and the ramp', () => {
   for (const n of NUMBERS) {
     setTrack(makeTrack(n))
-    assert.ok(N > 1000 && N < 1800, `${n}: ${N} long`)
+    assert.ok(N > 1100 && N < 2100, `${n}: ${N} long`)
     for (let i = 0; i < N; i += 6) {
       assert.ok(Math.hypot(at(i)[0] - at(i + 1)[0], at(i)[1] - at(i + 1)[1]) < 14, `${n}: a gap at ${i}`)
-      for (let j = i + 66; j < N - Math.max(0, 66 - i); j += 6) assert.ok(Math.hypot(at(i)[0] - at(j)[0], at(i)[1] - at(j)[1]) > LIMIT * 2 + 10, `${n}: ${i} and ${j}`)
+      for (let j = i + 92; j < N - Math.max(0, 92 - i); j += 6) assert.ok(Math.hypot(at(i)[0] - at(j)[0], at(i)[1] - at(j)[1]) > LIMIT * 2 + 10, `${n}: ${i} and ${j}`)
     }
     const w = newWorld({ rivals: 3 })
     for (const c of w.cars) assert.ok(near(c.s.x, c.s.y)[1] < 60)

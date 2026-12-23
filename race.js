@@ -2,7 +2,8 @@
 // No shooting. Like combat.js it only wraps the driving in sim.js; stepWorld() there calls in here.
 import { side } from './course.js'
 import { GUNS, gunplay, harm, throughCut } from './guns.js'
-import { DT, KART, LIMIT, N, S, START, TRACKS, TUNING, clamp, dirAt, near, noIn, trackId, wrap } from './sim.js'
+import { WAY, waySide, wayAt } from './ways.js'
+import { DT, HALF, KART, LIMIT, N, S, START, TRACKS, TUNING, clamp, dirAt, near, noIn, trackId, wrap } from './sim.js'
 
 /** Every number of the race worth tuning. Seconds and world units (a car is 54 long). */
 export const RACE = {
@@ -18,20 +19,20 @@ export const RACE = {
   strip: { long: 44, half: 30, boost: 0.7 },
   // Rivals behind the player find a little speed and those ahead ease off: [track points away for all of it, how much].
   chase: [110, 0.1],
-  ease: [120, 0.15]
+  ease: [120, 0.12]
 }
 export const RAMP = { long: 74, half: 70, high: 20 }
 /** How each rival drives: what its car can do, the drift it waits for, and how often it lets go too soon. */
 export const SKILL = [
   { pace: 1, hold: 0.8, slip: 0.1 },
-  { pace: 1, hold: 0.8, slip: 0.15, top: 0.945 },
-  { pace: 1, hold: 0.8, slip: 0.3, top: 0.91 },
-  { pace: 1, hold: 0.4, slip: 0.35, top: 0.875 }
+  { pace: 1, hold: 0.8, slip: 0.15, top: 0.957 },
+  { pace: 1, hold: 0.8, slip: 0.3, top: 0.93 },
+  { pace: 1, hold: 0.4, slip: 0.3, top: 0.922 }
 ]
 /** How a rival's day is going: added to what its car can do, by turns and by chance. */
 const FORM = 0.012
 /** On a track nobody has seen before, the player learns it as they go: rivals are this much slower, and fluff this share of their bends. */
-const NEW = { slower: 0.035, warming: 0.012, fluff: 0.09 }
+const NEW = { slower: 0.03, warming: 0.012, fluff: 0.06 }
 export const TWISTS = { oil: 'Oil on the track', tyres: 'Loose tyres', strips: 'Boost strips' }
 /** Points for each place in a cup race. */
 export const POINTS = [10, 7, 4, 2]
@@ -63,15 +64,28 @@ export function lineUp(w, round = 2, guns = false) {
   if (!guns) Object.assign(w, { traps: [], crates: [] })
   // Seeds close together start alike; a few turns set them apart.
   for (let i = 0; i < 6; i++) roll(w)
+  // What lies on the ways: strips on one, guns and repairs on the other.
+  const strips = []
+  for (const way of w.ways) {
+    const put = (f, off) => {
+      const i = Math.round(way.pts.length * f), [x, y, h] = waySide(way, i, off)
+      return { way, i, off, x, y, h, k: near(x, y)[0], down: 0 }
+    }
+    if (way.kind === 'boost') strips.push(put(0.36, 34), put(0.52, -34), put(0.7, 20))
+    else if (guns) {
+      w.crates = [...w.crates, put(0.4, -36), put(0.4, 36)]
+      w.pickups.push(put(0.6, 0))
+    }
+  }
   // Who is quick today: the three rivals' skills, dealt out afresh each race.
   const deal = shuffled(w, SKILL.slice(1)), made = TRACKS[trackId].made
   for (const c of w.cars) c.skill = c.id ? { ...deal[c.id - 1], top: deal[c.id - 1].top + (roll(w) - 0.5) * 2 * FORM - (made ? NEW.slower + (2 - round) * NEW.warming : 0), fluff: made ? NEW.fluff : 0 } : SKILL[0]
-  w.race = { count: RACE.count, laps: TRACKS[trackId].race, t: 0, order: [], ramp: rampAt(), twists: shuffled(w, Object.keys(TWISTS)), strips: [], twisted: 0 }
+  w.race = { count: RACE.count, laps: TRACKS[trackId].race, t: 0, order: [], ramp: rampAt(), twists: shuffled(w, Object.keys(TWISTS)), strips, twisted: 0 }
   for (const c of w.cars) placeCar(c)
 }
 export function placeCar(c) {
   const [back, off] = GRID[c.id], k = START + back, [x, y, h] = side(k, off)
-  Object.assign(c.s, { x, y, h, px: x, py: y, ph: h, aim: h, k: (k + N) % N })
+  Object.assign(c.s, { on: null, x, y, h, px: x, py: y, ph: h, aim: h, k: (k + N) % N })
   Object.assign(c, { safe: 0, shield: 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, health: GUNS.health, gun: null, gap: 0, spin: 0, turn: 0, calm: 9, time: 0, best: 0, place: c.id ? c.id : 4 })
 }
 
@@ -91,44 +105,77 @@ const bendAt = (k) => {
   return curves[((Math.round(k) % N) + N) % N]
 }
 
+const wayBend = (way, i) => {
+  const n = way.dirs.length, a = Math.max(0, Math.min(n - 1, Math.round(i) - 6)), b = Math.max(0, Math.min(n - 1, Math.round(i) + 6))
+  return b > a ? wrap(way.dirs[b] - way.dirs[a]) / ((b - a) * 10.6) : 0
+}
+/** Which road a computer driver is on: { way, at } on a way it chose at the fork, null on the track. */
+function chooseWay(w, car, k) {
+  const ai = car.ai
+  for (const way of w.ways) {
+    const to = way.ka - k
+    if (to > 24 || to < 0) {
+      if (ai.asked === way && to > 24) ai.asked = null
+      continue
+    }
+    if (ai.asked === way) continue
+    ai.asked = way
+    // More likely for whoever needs what is on it.
+    ai.way = roll(w) < (way.kind === 'supply' && w.guns ? (car.gun ? 0.3 : 0.65) : 0.5) ? way : null
+  }
+  if (!ai.way) return null
+  const spot = wayAt([ai.way], car.s, 60)
+  if (spot && spot.i < ai.way.pts.length - 6) return { way: ai.way, at: spot.i }
+  if (spot || k > ai.way.ka + 6 || k < ai.way.ka - 30) {
+    ai.way = null
+    return null
+  }
+  // Not there yet.
+  return { way: ai.way, at: k - ai.way.ka }
+}
+
 /**
  * A driver who drifts. how: 'drift' as good as skill says; 'brake' lifts for the bends and never drifts; 'hold' keeps
  * the stick at full and only steers. The last two are what the game is measured against.
  */
 export function racer(w, car, skill = car.skill ?? SKILL[car.id], how = 'drift') {
   const s = car.s, ai = car.ai, I = noIn(), k = s.k ?? near(s.x, s.y)[0], v = Math.hypot(s.vx, s.vy)
+  // The road it follows: the track, or the way it chose at a fork. Both are read by points ahead.
+  const way = chooseWay(w, car, k), from = way ? way.at : k, bend = way ? (j) => wayBend(way.way, from + j) : (j) => bendAt(k + j), place = way ? (j, off) => (from + j < way.way.pts.length ? waySide(way.way, from + j, off) : side(way.way.kb + from + j - way.way.pts.length, off)) : (j, off) => side(k + j, off)
+  const wide = (way ? WAY.half : HALF) / 95, on = (q) => (q.way ?? null) === (way?.way ?? null), ahead = (q) => (way ? q.i - from : (q.k - k + N) % N)
   let most = 0, total = 0
   // The bend coming up, from here to about 0.75 s ahead.
   for (let i = 0; i < 1.1 * v / 10.6; i += 2) {
-    const b = bendAt(k + i)
+    const b = bend(i)
     if (i < 0.45 * v / 10.6) total += b * 2 * 10.6
     if (Math.abs(b) > Math.abs(most)) most = b
   }
-  const here = bendAt(k + 4 + v * 0.012)
+  const here = bend(4 + v * 0.012)
   // Inside on the bend itself, each on a line of its own, and its own side of the road elsewhere.
-  let lane = Math.abs(most) > 0.0018 ? Math.sign(most) * [44, 48, 14, -16][car.id] : [0, -42, 42, 4][car.id]
+  let lane = Math.abs(most) > 0.0018 ? Math.sign(most) * [44, 48, 14, -16][car.id] * wide : [0, -42, 42, 4][car.id] * wide
   // Round what lies on the road, and over a boost strip.
   if (how === 'drift') {
-    for (const q of w.race.strips) if ((q.k - k + N) % N < 34) lane = q.off
-    for (const q of w.hazards) if ((q.k - k + N) % N < 38 && Math.abs(q.off - lane) < 56) lane = q.off > 0 ? q.off - 64 : q.off + 64
+    for (const q of w.race.strips) if (on(q) && ahead(q) > 0 && ahead(q) < 34) lane = q.off
+    for (const q of w.hazards) if (on(q) && ahead(q) > 0 && ahead(q) < 38 && Math.abs(q.off - lane) < 56) lane = q.off > 0 ? q.off - 64 : q.off + 64
   }
   // Over a crate when unarmed, on whichever side is nearer.
   if (w.guns && how === 'drift' && !car.gun) {
-    const c = w.crates.filter((q) => !(q.down > 0) && (q.k - k + N) % N < 30).sort((a, b) => Math.abs(a.off - ai.lane) - Math.abs(b.off - ai.lane))[0]
+    const c = w.crates.filter((q) => !(q.down > 0) && on(q) && ahead(q) > 0 && ahead(q) < 30).sort((a, b) => Math.abs(a.off - ai.lane) - Math.abs(b.off - ai.lane))[0]
     if (c) lane = c.off
   }
+  if (how === 'drift' && car.health < 60) for (const q of w.pickups) if (!(q.down > 0) && on(q) && ahead(q) > 0 && ahead(q) < 34) lane = q.off
   // Round whoever is just ahead, on the side with more room, rather than into the back of them.
   const c = Math.cos(s.h), n = Math.sin(s.h)
   for (const { s: q } of w.cars) {
     if (q === s || how !== 'drift') continue
     const dx = q.x - s.x, dy = q.y - s.y, f = dx * c + dy * n, r = dy * c - dx * n
-    if (f > 0 && f < 130 && Math.abs(r) < 48) lane = clamp(ai.lane - (Math.abs(r) < 6 ? (car.id % 2 ? 1 : -1) : Math.sign(r)) * 60, -66, 66)
+    if (f > 0 && f < 130 && Math.abs(r) < 48) lane = clamp(ai.lane - (Math.abs(r) < 6 ? (car.id % 2 ? 1 : -1) : Math.sign(r)) * 60, -66 * wide, 66 * wide)
   }
   ai.lane += clamp(lane - ai.lane, -150 * DT, 150 * DT)
   // Straight at the ramp, from the middle of the road.
-  const { ramp } = w.race, before = ramp ? (ramp.k - k + N) % N : N, lining = before < 42 || car.air > 0
+  const { ramp } = w.race, before = ramp ? (ramp.k - k + N) % N : N, lining = !way && before < 42 || car.air > 0
   if (lining) ai.lane += clamp(clamp(ai.lane, -40, 40) * 0.5 - ai.lane, -200 * DT, 200 * DT)
-  const look = 8 + v * (s.drift ? 0.021 : 0.018), [x, y] = side(k + Math.round(look), ai.lane)
+  const look = 8 + v * (s.drift ? 0.021 : 0.018), [x, y] = place(Math.round(look), ai.lane)
   let to = Math.atan2(y - s.y, x - s.x)
   const grips = (KART.turn * KART.feel.turnAtTop) / Math.max(v, 1)
   let pace = skill.pace
@@ -136,7 +183,7 @@ export function racer(w, car, skill = car.skill ?? SKILL[car.id], how = 'drift')
   if (how === 'drift') {
     if (!s.drift) {
       ai.held = null
-      const need = bendAt(k + v * 0.025)
+      const need = bend(v * 0.025)
       if (v > 260 && !(lining && before < 30) && Math.abs(need) > grips * 0.72 && !(car.air > 0)) {
         // Now and then a rival misses the moment and runs wide.
         if (!(ai.fluff > w.t) && ai.fluffed !== (ai.fluffed = Math.round(k / 40)) && roll(w) < (skill.fluff ?? 0)) ai.fluff = w.t + 0.4
@@ -217,7 +264,7 @@ export function afterStep(w, car) {
     car.height = Math.sin(f * Math.PI) * J.high + RAMP.high * f
     if (car.air <= 0) {
       car.height = 0
-      const clean = near(s.x, s.y)[1] < TUNING.half + 12
+      const clean = Boolean(s.on) || near(s.x, s.y)[1] < HALF + 12
       if (clean) Object.assign(s, { boost: Math.max(s.boost, J.land), boostN: Math.max(s.boost > 0 ? s.boostN : 0, 1) })
       w.ev.push(['land', car, clean])
     }
@@ -230,6 +277,13 @@ export function afterStep(w, car) {
     }
   }
   meet(w, car)
+  if (w.guns && car.height < 8)
+    for (const q of w.pickups)
+      if (!(q.down > 0) && car.health < GUNS.health && Math.hypot(q.x - s.x, q.y - s.y) < 46) {
+        q.down = GUNS.repair.back
+        car.health = Math.min(GUNS.health, car.health + GUNS.repair.mend)
+        w.ev.push(['shield', car])
+      }
   if (s.laps > R.twisted && s.laps < R.laps && !car.time) twist(w)
   if (!car.time && s.laps >= R.laps) {
     car.time = R.t

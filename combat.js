@@ -3,10 +3,11 @@
 // It wraps the driving in sim.js without changing it: every car is still moved by step(). Nothing
 // here draws or reads a controller, and all chance comes from the world's own seed.
 import { CUT_HALF, along, course, side } from './course.js'
-import { moveArms, moveGun, railCut } from './guns.js'
+import { GUNS, moveArms, moveGun, railCut } from './guns.js'
+import { locateOn, railWay, wayAt } from './ways.js'
 import { afterStep, beforeStep, isRace, lineUp, moveRace, placeCar, racer } from './race.js'
 import { moveTools, tactics, useTools } from './tools.js'
-import { DT, H, KART, LIMIT, N, PRESETS, S, START, TAU, TUNING, W, at, clamp, dirAt, lerp, near, newSim, noIn, setDetour, step, targets, wrap } from './sim.js'
+import { DT, H, KART, LIMIT, N, PRESETS, S, START, TAU, TUNING, W, at, clamp, dirAt, lerp, near, newSim, noIn, setDetour, setLocate, step, targets, wrap } from './sim.js'
 
 /** Every number worth tuning in a fight. Distances in world units (a car is 54 long), times in seconds. */
 export const FIGHT = {
@@ -69,18 +70,23 @@ const GRID = [null, [START + 9, -46], [START + 9, 46], [START + 18, 0]]
 /** On a race track there is no fighting, whatever the mode asked for: see race.js. rivals: how many computer cars, 0 to 3. reload: a key of RELOADS. rush: gain speed on straights. */
 export function newWorld({ mode = 'guns', rivals = 0, reload = 'reload', aim = 'off', rush = false, round = 2, guns = false, seed = 7 } = {}) {
   if (isRace()) mode = 'race'
-  const { crates, shields, traps, cut } = course()
-  const w = { t: 0, guns: mode === 'race' && guns, mode, reload, aim, rush, seed, cut, gate: 0, traps: traps.map((q) => ({ ...q, down: 0 })), hazards: [], bombs: [], volley: 0, cars: [newCar(0)], shots: [], mines: [], blasts: [], crates: (mode === 'guns' || mode === 'race' ? crates : []).map(([k, off]) => ({ k, off, x: side(k, off)[0], y: side(k, off)[1], down: 0 })), pickups: (mode === 'guns' ? [] : shields).map(([k, off]) => ({ k, off, x: side(k, off)[0], y: side(k, off)[1], down: 0 })), ev: [] }
+  const { crates, shields, traps, cut, ways = [] } = course()
+  const w = { t: 0, guns: mode === 'race' && guns, mode, reload, aim, rush, seed, ways, cut, gate: 0, traps: traps.map((q) => ({ ...q, down: 0, left: GUNS.open })), hazards: [], bombs: [], volley: 0, cars: [newCar(0)], shots: [], mines: [], blasts: [], crates: (mode === 'guns' || mode === 'race' ? crates : []).map(([k, off]) => ({ k, off, x: side(k, off)[0], y: side(k, off)[1], down: 0 })), pickups: (mode === 'guns' ? [] : shields).map(([k, off]) => ({ k, off, x: side(k, off)[0], y: side(k, off)[1], down: 0 })), ev: [] }
   for (const t of targets) t.down = 0
   if (mode !== 'guns') w.cars[0].shield = 0
   placeSigns(w)
+  setLocate(null)
   setRivals(w, rivals)
   if (mode === 'race') {
     lineUp(w, round, guns)
-    if (!guns || !cut) {
-      setDetour(null)
-      return w
-    }
+    setLocate(locateOn)
+    setDetour((s, d) => {
+      if (wayAt(w.ways, s, 14)) return true
+      if (!guns || !cut) return false
+      const [t, off] = along(cut, s.x, s.y)
+      return t > 0 && t < cut.long && Math.abs(off) < CUT_HALF + 12 && (w.gate > 0 || d > LIMIT + 4)
+    })
+    return w
   }
   // The way through the gates: open to all for a while, and to whoever is already inside when they close.
   setDetour((s, d) => {
@@ -531,11 +537,11 @@ function keepInCut(w, s) {
 /** The same step where there is only racing. A car that has finished is driven round by the computer. */
 function stepRace(w, I, style, tuning = KART) {
   moveRace(w)
-  if (w.guns) placeSigns(w)
   for (const car of w.cars) {
     const mine = car.id === 0 && I && !car.time
     const [J, C] = beforeStep(w, car, mine ? I : racer(w, car), mine ? tuning : KART)
     if (!(w.race.count > 0)) step(car.s, { ...J, fire: false }, mine ? style : 'go', C)
+    if (!(w.race.count > 0)) railWay(w.ways, car.s, TUNING.radius)
     if (w.guns && !(w.race.count > 0)) {
       railCut(w, car.s)
       moveGun(w, car, Boolean(J.fire))

@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.11.0*
+*Status: a test, not the game · Version: 0.12.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -67,19 +67,26 @@ On unless Car setup → Right stick says Nothing. Rules, numbers (`GUNS`) and th
 - **Health is 100** and a blaster hit takes 9. A hit does nothing to the driving. At nothing the car spins for 1.1 s and comes back whole,
   2.5 s untouchable. A small bar shows over a car that has lost some; under 35 it smokes. In scripted races the player is
   wrecked about once a race.
-- **Things to shoot**, each under its pink symbol: the **gate** opens the shortcut for everyone for 8 s; **bales** wall off most of the road
-  but never all of it; **tyres** and **oil** land on it. They clear after 9 s. A near miss is bent on to them.
+- **Things to shoot**, each under its pink symbol: **hay**, which one shot brings down across the road for 9 s, and the **gate** of the
+  shortcut, which takes three hits (or one rocket), counted for everyone, and then stays open for 9 s. On the road the hay leaves a gap; at a fork it
+  shuts the way altogether, because there is another. Nothing shuts one road and opens another in one shot (asked for that way,
+  2026-12-23). Tyres, oil and perk signs were there to shoot in 0.11.0, went unnoticed, and are gone; hay was the one that was fun.
 - **Shortcuts** are found by `findCut()` in `course.js`: a straight lane across a loop of the road, clear of other road, with no sharp turn at either end.
-  About nine made tracks in ten have one, and it saves up to about 3 s.
-- **Signs:** speed (a boost), shield (50 health), ammo (a full gun).
-- **Rivals** shoot at whoever they pick at random, not at someone just hit, and go for the gate, traps that would land in front of
+  About two made tracks in three have one.
+- **Rivals** shoot at whoever they pick at random, not at someone just hit, and go for the gate, hay that would land in front of
   someone else, and signs. They take an open shortcut about two times in three, and sometimes miss the turning.
+
+## Forks
+Every race track splits in two places. `ways.js` finds them: a second road beside a stretch of the first, behind an island, where the
+road turns least in all, so that both are about as long. One has three boost strips and takes the same time as the road; the other has two guns and a
+repair and costs a scripted driver about 0.4 s. A board on the island shows which. Rivals choose by what they need.
+A car on a way counts as being beside its stretch of road (`locateOn`), whatever else is nearer, so places and laps hold.
 
 ## The Surprise cup
 What Drive starts. Three races by the drift race's rules, 10, 7, 4 and 2 points, level points settled by the last race.
 - **A new track every race.** `maker.js` turns a number into a track: a random branching shape on a grid, the road round its outside,
   every row and column pushed to and fro so that it weaves. It throws away any that come near themselves, are too tight or short, or
-  have no straight for the start or one longer than 125 points. A lap is about 17 to 22 s. About half have a ramp. The setting and name come from the
+  have no straight for the start or one longer than 125 points. Roads are 250 wide (190 on the older tracks). A lap is about 18 to 28 s. About half have a ramp. The setting and name come from the
   number too. `test/cup.test.mjs` checks 24 of them, and that drifting beats full stick there.
 - **Surprises.** When the leader starts lap two, and again on lap three, four patches of one thing land: oil (little grip for a moment), loose
   tyres over half the road, or boost strips. Two different ones a race, and the first stays. Never close ahead of a car, and a
@@ -195,6 +202,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   Settings, so the handling is judged without them. No music.
 
 ## Changelog
+- 0.12.0: Forks on every race track, wider roads, a gate that takes three hits, hay as the thing to shoot.
 - 0.11.0: Guns in the races: pickups, health, a shortcut on nearly every track, bales, and signs that give perks.
 - 0.10.1: The hook taken out.
 - 0.10.0: The hook: swing round posts, pull up to rivals.

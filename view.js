@@ -5,6 +5,7 @@ import { FIGHT } from './combat.js'
 import { CUT_HALF, course } from './course.js'
 import { PITCH, buildScene } from './scene.js'
 import { GUNS } from './guns.js'
+import { WAY, waySide } from './ways.js'
 import { RACE } from './race.js'
 import { TOOLS } from './tools.js'
 import { PAINT, THREE, ballGeometry, boltGeometry, box, createBale, createBomb, createBumper, createCar, createCrate, createGate, createHealth, createMine, createOil, createPad, createRocket, createSign, createStrip, createTrap, createTyre, ringMaterial, shieldRings, solid, toGeometry } from './models.js'
@@ -133,6 +134,19 @@ export function createView(canvas, { quality = 'high' } = {}) {
     g.userData = { board }
     return g
   })
+  const offers = Object.fromEntries(['speed', 'shield'].map((k) => [k, pool(moving, () => {
+    const g = new THREE.Group(), { board, post } = createSign(k)
+    board.rotation.x = -(Math.PI / 2 - PITCH)
+    board.position.y = 62
+    post.scale.y = 1.5
+    g.add(board, post)
+    return g
+  })]))
+  /** On the grass where the two roads part. */
+  const atFork = (g, way) => {
+    const [x, y] = waySide(way, 62, -way.sign * (WAY.half + WAY.verge + 22))
+    g.position.set(x, 0, y)
+  }
   // Wind streaming past a car that is flying down a straight or sits in another's slipstream.
   const strips = pool(moving, () => createStrip(RACE.strip.long, RACE.strip.half))
   const balers = pool(moving, createTrap.bales), bales = pool(moving, createBale)
@@ -198,8 +212,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
   aimRing.visible = false
   moving.add(aimRing)
   const gates = [0, 1].map(() => {
-    const g = new THREE.Group(), { bar, post } = createGate(CUT_HALF * 2), far = post.clone()
-    far.position.x = CUT_HALF * 2 + 4
+    const g = new THREE.Group(), { bar, post } = createGate(160), far = post.clone()
+    far.position.x = 164
     g.add(bar, post, far)
     moving.add(g)
     return { g, bar }
@@ -252,6 +266,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
       if (a.id === 0) trauma = Math.min(1, trauma + 0.5)
       burst(16, b, c, 240, 0.5, 7, ['#e8bd5a', '#f7dd95', '#b98a35'], 14)
     }
+    if (e === 'dent') burst(14, a, b, 230, 0.4, 7, ['#fff4ee', '#e23a28', PINK], 26)
     if (e === 'strip') burst(8, a.s.x, a.s.y, 200, 0.35, 6, ['#ff7a1f', '#ffffff'], 10)
     if (e === 'land') {
       if (a.id === 0) trauma = Math.min(1, trauma + 0.25)
@@ -377,6 +392,10 @@ export function createView(canvas, { quality = 'high' } = {}) {
       m.position.set(full[i].x, 2 + Math.sin(world.t * 2.4 + i) * 2 + 2, full[i].y)
       m.rotation.y = 0.35 + Math.sin(world.t * 1.2 + i) * 0.15
     })
+    // What each way has to offer, on a board where the road splits.
+    const forks = world.ways ?? []
+    offers.speed(forks.filter((q) => q.kind === 'boost').length, (g, i) => atFork(g, forks.filter((q) => q.kind === 'boost')[i]))
+    offers.shield(forks.filter((q) => q.kind === 'supply').length * (world.guns ? 1 : 0), (g, i) => atFork(g, forks.filter((q) => q.kind === 'supply')[i]))
     const lying = world.pickups.filter((c) => !(c.down > 0))
     shieldsUp(lying.length, (g, i) => {
       g.position.set(lying[i].x, 2.6, lying[i].y)
@@ -514,6 +533,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
       // Hung on the lane's left post, swinging into the lane.
       const q = cut.gates[i]
       g.position.set(q.x + cut.uy * CUT_HALF, 0, q.y - cut.ux * CUT_HALF)
+      g.scale.x = CUT_HALF / 80
       g.rotation.y = -(cut.turn + Math.PI / 2)
       bar.rotation.y = ajar * 1.75 * (i ? -1 : 1)
     })

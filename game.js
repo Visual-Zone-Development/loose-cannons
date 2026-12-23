@@ -10,6 +10,7 @@ import { createSettingsScreen } from './settings.js'
 import { createTheme, createUI, loadFonts } from './ui.js'
 import { KART, TUNING, PRESETS, TRACKS, DT, H, S, W, clamp, noIn, setTrack, targets, trackId } from './sim.js'
 import { AIMS, EXTRAS, FIGHT, MODES, PERKS, cycleExtra, newWorld, setRivals, stepWorld } from './combat.js'
+import { course } from './course.js'
 import { GUNS } from './guns.js'
 import { makeTrack } from './maker.js'
 import { POINTS, TWISTS, isRace, placeOf, standings } from './race.js'
@@ -503,11 +504,12 @@ function playerEvent(e) {
   }
   if (kind === 'dry' && world.mode !== 'guns') say(`Drift for a boost to earn a ${TOOL_NAMES[world.mode].toLowerCase()}`, 2)
   if (kind === 'ready') say(`${TOOL_NAMES[world.mode]} ready`, 1.2)
+  if (kind === 'dent' && c === me) say(e[4] === 1 ? 'Gate: 1 more hit' : `Gate: ${e[4]} more hits`, 1.2)
   if (kind === 'bale' && who === me) {
     view.shake(0.4)
     buzz(0.6, 0.4, 170)
   }
-  if (kind === 'trap' && (c === me || e[4] === 'gate')) say({ bales: 'Road blocked', tyres: 'Tyres on the track', oil: 'Oil on the track', gate: 'Shortcut open' }[e[4]])
+  if (kind === 'trap' && (c === me || e[4] === 'gate')) say({ bales: 'Hay down', tyres: 'Tyres on the track', oil: 'Oil on the track', gate: 'Shortcut open' }[e[4]])
   if (kind === 'slip' && who === me) {
     say('Oil', 1)
     buzz(0.15, 0.5, 260)
@@ -517,8 +519,8 @@ function playerEvent(e) {
     buzz(0.4, 0.3, 120)
   }
   if (kind === 'shot' && who === me && (b !== 'blaster' || world.race) && world.mode !== 'guns') buzz(b === 'blaster' ? 0.12 : 0.35, 0.25, b === 'blaster' ? 45 : 90)
-  if (kind === 'perk' && who === me) say(world.race ? { speed: 'Speed', shield: 'Repaired', ammo: 'Gun full' }[b] : b === 'ammo' && world.mode !== 'guns' ? `${TOOL_NAMES[world.mode]} ready` : PERKS[b])
-  if (kind === 'shield' && world.mode !== 'guns') say('Shield', 1)
+  if (kind === 'perk' && who === me) say(b === 'ammo' && world.mode !== 'guns' ? `${TOOL_NAMES[world.mode]} ready` : PERKS[b])
+  if (kind === 'shield' && world.mode !== 'guns') say(world.race ? 'Repaired' : 'Shield', 1)
   if (kind === 'block' && who === me) {
     say(e[4] ? 'Sent back' : 'Blocked', 1.1)
     buzz(e[4] ? 0.4 : 0.15, 0.5, e[4] ? 140 : 80)
@@ -789,6 +791,7 @@ function drawMap(safe) {
     mapPath = new Path2D()
     S.forEach(([x, y], i) => mapPath[i ? 'lineTo' : 'moveTo'](x * mapScale, y * mapScale))
     mapPath.closePath()
+    for (const { pts } of course().ways ?? []) pts.forEach(([x, y], i) => mapPath[i ? 'lineTo' : 'moveTo'](x * mapScale, y * mapScale))
   }
   ctx.save()
   ctx.translate(safe.left + 36, fit.h - safe.bottom - 36 - H * mapScale)

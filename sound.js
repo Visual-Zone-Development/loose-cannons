@@ -63,6 +63,7 @@ export function createCarSounds(audio) {
       if (e === 'twist') [660, 520, 780].forEach((freq, i) => audio.tone({ freq, dur: 0.13, type: 'square', gain: 0.07, delay: i * 0.12 }))
       if (e === 'tyre') audio.noise({ dur: 0.18, gain: 0.26 * near })
       if (e === 'strip') audio.tone({ freq: 420, dur: 0.25, type: 'triangle', gain: 0.17 * near, slide: 620 })
+      if (e === 'dent') audio.tone({ freq: 330, dur: 0.1, type: 'square', gain: 0.09 * near, slide: -90 })
       if (e === 'bale') audio.noise({ dur: 0.22, gain: 0.26 * near })
       if (e === 'empty') audio.tone({ freq: 200, dur: 0.05, type: 'square', gain: 0.05 })
       if (e === 'jump') audio.tone({ freq: 260, dur: 0.4, type: 'sine', gain: 0.16 * near, slide: 420 })

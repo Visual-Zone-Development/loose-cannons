@@ -1,8 +1,9 @@
 // A track as a 3D place: road, kerbs, rails, and the trees, stands, tents and crowds around it. All of
 // it stands still, so it is baked into a few big pieces per square of land, and only the squares on
 // screen are drawn.
-import { H, LIMIT, N, TRACKS, TUNING, W, at, dirAt, ponds, targets, trackId, wrap } from './sim.js'
+import { H, HALF, LIMIT, N, TRACKS, near as near0, W, at, dirAt, ponds, targets, trackId, wrap } from './sim.js'
 import { CUT_HALF, course, inCut } from './course.js'
+import { WAY, inWays, waySide } from './ways.js'
 import { RAMP, rampAt } from './race.js'
 import { SCENERY, THREE, box, painted, pick, rampSolid, reseed, rnd, solid } from './models.js'
 
@@ -85,13 +86,15 @@ const grassy = (C) =>
   })
 
 /** Distance from the middle of the road, looked up from a grid so thousands of trees can ask. */
-function distanceGrid(margin) {
+function distanceGrid(margin, ways) {
   const cell = 20, reach = 460, nx = Math.ceil((W + margin * 2) / cell), nz = Math.ceil((H + margin * 2) / cell), d = new Float32Array(nx * nz).fill(reach)
-  for (let i = 0; i < N; i += 2) {
-    const [x, z] = at(i), cx = (x + margin) / cell, cz = (z + margin) / cell, r = reach / cell
+  // A way counts as road that is as much nearer as it is narrower.
+  const road = [...Array.from({ length: Math.ceil(N / 2) }, (_, i) => [...at(i * 2), 0]), ...ways.flatMap((w) => w.pts.filter((_, i) => i % 2 === 0).map(([x, z]) => [x, z, LIMIT - WAY.half - WAY.verge]))]
+  for (const [x, z, less] of road) {
+    const cx = (x + margin) / cell, cz = (z + margin) / cell, r = reach / cell
     for (let b = Math.max(0, Math.floor(cz - r)); b < Math.min(nz, cz + r); b++)
       for (let a = Math.max(0, Math.floor(cx - r)); a < Math.min(nx, cx + r); a++) {
-        const q = Math.hypot(a + 0.5 - cx, b + 0.5 - cz) * cell
+        const q = Math.hypot(a + 0.5 - cx, b + 0.5 - cz) * cell + less
         if (q < d[b * nx + a]) d[b * nx + a] = q
       }
   }
@@ -133,19 +136,21 @@ export function buildScene() {
     const p = at(k), h = dirAt(k)
     return [p[0] - Math.sin(h) * o, p[1] + Math.cos(h) * o]
   }
+  const TRACK = { n: N, side, dir: dirAt }
   const paint = new THREE.Color()
+  const near2 = ([x, z]) => near0(x, z)[1]
   /** A strip along the whole road from offset a to b (b further right), at heights ya and yb. */
-  const strip = (kind, a, b, ya, yb, { colour = () => '#ffffff', sway = 0, skip = null } = {}) => {
+  const strip = (kind, a, b, ya, yb, { colour = () => '#ffffff', sway = 0, skip = null, on = TRACK } = {}) => {
     const upright = a === b
     const point = (k, o, y, outer) => {
       const w = sway && outer ? Math.sin(((k % N) * TAU * 30) / N) * sway + Math.sin(((k % N) * TAU * 97) / N) * sway * 0.5 : 0
-      const [x, z] = side(k, o + Math.sign(o) * w)
+      const [x, z] = on.side(k, o + Math.sign(o) * w)
       return [x, y, z, (k * 10.6) / 160, o / 160]
     }
-    for (let i = 0; i < N; i++) {
+    for (let i = 0; i < on.n; i++) {
       if (skip?.(i)) continue
       const q = [point(i, a, ya, true), point(i, b, yb, true), point(i + 1, a, ya, true), point(i + 1, b, yb, true)]
-      const h = heap(q[0][0], q[0][2], kind), dir = dirAt(i), facing = upright ? [-Math.sin(dir), 0, Math.cos(dir)] : [0, 1, 0]
+      const h = heap(q[0][0], q[0][2], kind), dir = on.dir(i), facing = upright ? [-Math.sin(dir), 0, Math.cos(dir)] : [0, 1, 0]
       paint.set(colour(i))
       const order = [0, 1, 2, 1, 3, 2]
       const tri = (list, f) => {
@@ -165,17 +170,19 @@ export function buildScene() {
   }
 
   // --- The road and its edges ---
-  const { cut, traps } = course()
-  const R = TUNING.half, bend = (i, w = 18) => wrap(dirAt(i + w) - dirAt(i - w))
+  const { cut, traps, ways = [] } = course()
+  const R = HALF, bend = (i, w = 18) => wrap(dirAt(i + w) - dirAt(i - w))
   strip('runoff', -R - 48, R + 48, 0.8, 0.8, { sway: 10 })
   strip('road', -R, R, 1.8, 1.8)
   for (const s of [-1, 1]) {
     const flat = (a, b, ...rest) => strip('solid', Math.min(s * a, s * b), Math.max(s * a, s * b), ...rest)
-    flat(R - 9, R - 3, 2.6, 2.6, { colour: () => C.edge })
-    if (C.kerb) flat(R - 2, R + 13, 3.4, 3.4, { colour: (i) => C.kerb[Math.floor(i / 3) % 2] })
+    // No edge where a way turns off.
+    const fork = (i) => ways.length > 0 && inWays(ways, ...side(i, s * R), -WAY.verge - 4)
+    flat(R - 9, R - 3, 2.6, 2.6, { colour: () => C.edge, skip: fork })
+    if (C.kerb) flat(R - 2, R + 13, 3.4, 3.4, { colour: (i) => C.kerb[Math.floor(i / 3) % 2], skip: fork })
     const o = s * (LIMIT + 6), top = C.rail === '#f2ede4' ? 20 : 26
     // The rail breaks where the shortcut's gates hang.
-    const skip = (i) => inCut(cut, ...side(i, o), -4)
+    const skip = (i) => inCut(cut, ...side(i, o), -4) || inWays(ways, ...side(i, o), 6)
     for (const [y0, y1] of top === 20 ? [[0, 20]] : [[9, 15], [19, top]]) {
       strip('solid', o - 2.5, o - 2.5, y0, y1, { colour: () => C.rail, skip })
       strip('solid', o + 2.5, o + 2.5, y0, y1, { colour: () => C.rail, skip })
@@ -186,6 +193,29 @@ export function buildScene() {
       const [x, z] = side(i, o + s * 4)
       if (skip(i)) continue
       put(post, x, 0, z, -dirAt(i), 1, (top + 3) / 29)
+    }
+  }
+  // The other ways round: the same road, narrower, with rails of their own.
+  for (const way of ways) {
+    const on = { n: way.pts.length - 1, side: (i, o) => waySide(way, i, o).slice(0, 2), dir: (i) => way.dirs[Math.min(i, way.dirs.length - 1)] }, W2 = WAY.half
+    const nearer = (more, o) => (i) => near2(on.side(i, o)) < more
+    strip('runoff', -W2 - 30, W2 + 30, 0.7, 0.7, { on })
+    strip('road', -W2, W2, 1.6, 1.6, { on })
+    for (const s of [-1, 1]) {
+      const flat = (a, b, ...rest) => strip('solid', Math.min(s * a, s * b), Math.max(s * a, s * b), ...rest), joined = nearer(R + 6, s * W2)
+      flat(W2 - 9, W2 - 3, 2.5, 2.5, { colour: () => C.edge, skip: joined, on })
+      if (C.kerb) flat(W2 - 2, W2 + 11, 3.3, 3.3, { colour: (i) => C.kerb[Math.floor(i / 3) % 2], skip: joined, on })
+      const o = s * (W2 + WAY.verge + 6), top = C.rail === '#f2ede4' ? 20 : 26, open = nearer(LIMIT + 4, o)
+      for (const [y0, y1] of top === 20 ? [[0, 20]] : [[9, 15], [19, top]]) {
+        strip('solid', o - 2.5, o - 2.5, y0, y1, { colour: () => C.rail, skip: open, on })
+        strip('solid', o + 2.5, o + 2.5, y0, y1, { colour: () => C.rail, skip: open, on })
+        strip('solid', o - 2.5, o + 2.5, y1, y1, { colour: () => C.rail, skip: open, on })
+      }
+      const post = SCENERY.post(new THREE.Color(C.rail).multiplyScalar(0.55))
+      for (let i = 0; i < on.n; i += 6) if (!open(i)) {
+        const [x, z] = on.side(i, o + s * 4)
+        put(post, x, 0, z, -on.dir(i), 1, (top + 3) / 29)
+      }
     }
   }
   const jump = rampAt()
@@ -226,7 +256,7 @@ export function buildScene() {
   } else for (const o of [-36, -20, 20, 38]) strip('ruts', o - 5, o + 5, 2.2, 2.2, { sway: 7 })
 
   // --- What stands around it ---
-  const MARGIN = 900, away = distanceGrid(MARGIN), taken = new Map()
+  const MARGIN = 900, away = distanceGrid(MARGIN, ways), taken = new Map()
   const near = (x, z, f) => {
     const a = Math.floor(x / 200), b = Math.floor(z / 200)
     for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const q of taken.get(`${a + i},${b + j}`) ?? []) if (f(q)) return true
@@ -243,7 +273,7 @@ export function buildScene() {
     for (const q of traps) if (Math.abs(q.x - x) < r + 75 && z - q.y > -50 - r && z - q.y < h * HIDES + r + 60) return false
     if (inCut(cut, x, z, r + 26)) return false
     const back = h * HIDES
-    for (let t = 0; t <= back + 30; t += 30) for (const o of [-r * 0.7, 0, r * 0.7]) if (away(x + o, z - Math.min(t, back)) < (t ? TUNING.half + 40 : clear) || (t && inCut(cut, x + o, z - Math.min(t, back)))) return false
+    for (let t = 0; t <= back + 30; t += 30) for (const o of [-r * 0.7, 0, r * 0.7]) if (away(x + o, z - Math.min(t, back)) < (t ? HALF + 40 : clear) || (t && inCut(cut, x + o, z - Math.min(t, back)))) return false
     for (const q of targets) if (Math.abs(q.x - x) < r + 85 && z - q.y > -45 - r && z - q.y < back + r + 30) return false
     for (const [a, b, c, d] of ponds) if (((x - a) / (c + r + 30)) ** 2 + ((z - b) / (d + r + 30)) ** 2 < 1) return false
     return !near(x, z, ([a, b, q]) => Math.hypot(a - x, b - z) < q + r)
@@ -304,7 +334,7 @@ export function buildScene() {
     const b = bend(k)
     if (Math.abs(b) < 0.62) continue
     const [x, z] = side(k, (b > 0 ? -1 : 1) * (LIMIT - 8))
-    if (inCut(cut, x, z, 14)) continue
+    if (inCut(cut, x, z, 14) || inWays(ways, x, z, 16)) continue
     for (const y of [6, 17]) put(tyres[Math.floor(k / 12) % 2], x, y, z)
   }
   const bale = SCENERY.bale()
@@ -391,7 +421,7 @@ export function buildScene() {
         g.fillRect(i * 30, j * 30, 30, 30)
       }
   }, false))
-  flat(new THREE.PlaneGeometry(45, 178), lit({ map: grid }), start[0] + Math.cos(dirAt(20)) * 56, 2.9, start[1] + Math.sin(dirAt(20)) * 56, -dirAt(20))
+  flat(new THREE.PlaneGeometry(45, HALF * 2 - 12), lit({ map: grid }), start[0] + Math.cos(dirAt(20)) * 56, 2.9, start[1] + Math.sin(dirAt(20)) * 56, -dirAt(20))
 
   return {
     scene,

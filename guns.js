@@ -1,8 +1,9 @@
 // Guns in a race. A gun comes from a crate with a few shots in it, and cars can take a good many hits. The rest of
-// the fun stands beside the road: gates, bales, tyres and oil to set off, and signs that give whoever hits them a perk.
+// the fun stands beside the road: a gate that opens a shortcut after a few hits, and hay to drop across the road.
 // Like race.js it never changes how the car drives.
 import { CUT_HALF, along, side } from './course.js'
-import { DT, LIMIT, N, TAU, TUNING, clamp, lerp, near, targets, wrap } from './sim.js'
+import { waySide } from './ways.js'
+import { DT, HALF, LIMIT, N, TAU, TUNING, clamp, lerp, near, wrap } from './sim.js'
 
 /** Every number worth tuning. Distances in world units (a car is 54 long), times in seconds, harm out of 100 health. */
 export const GUNS = {
@@ -14,8 +15,9 @@ export const GUNS = {
   rocket: { name: 'Rocket', shots: 2, gap: 0.7, speed: 760, life: 1.1, harm: 30, size: 14, blast: 95, near: 14, shove: 220 },
   bouncer: { name: 'Bouncer', shots: 6, gap: 0.3, speed: 820, life: 1.6, harm: 12, size: 10 },
   assist: 0.05, thing: 0.13, // a near miss is bent this far on to a car; and on to something beside the road
-  sign: { size: 34, back: 9, boost: 1, mend: 50 },
-  trap: { size: 46, back: 14, gate: 8, life: 9 },
+  repair: { back: 10, mend: 50 },
+  trap: { size: 46, back: 14, gate: 9, life: 9 },
+  open: 3, // hits the gate takes; a rocket is worth all of them
   bale: { size: 34, slow: 0.4, harm: 8 },
   tyre: 4 // harm of driving into one
 }
@@ -51,7 +53,7 @@ function aimed(w, car, X) {
     a = Math.atan2(dy, dx)
   }
   for (const c of w.cars) if (c !== car && !(c.spin > 0)) look(c.s.x, c.s.y, c.s.vx, c.s.vy, GUNS.assist)
-  for (const q of [...w.traps, ...targets]) if (!(q.down > 0)) look(q.x, q.y, 0, 0, GUNS.thing)
+  for (const q of w.traps) if (!(q.down > 0)) look(q.x, q.y, 0, 0, GUNS.thing)
   return a
 }
 
@@ -92,23 +94,23 @@ function spring(w, q, by) {
   by.hits++
   w.ev.push(['trap', q.x, q.y, by, q.kind])
   if (q.kind === 'gate') return (w.gate = T.gate)
-  const drop = (kind, off, more = 0) => {
-    const k = (q.k + more + N) % N, [x, y, h] = side(k, off)
-    w.hazards.push({ kind, k, off, x, y, h, fx: q.x, fy: q.y, age: 0, life: T.life, by })
+  // A wall of hay. On the road it leaves the far side open; it shuts a way altogether, because there is another.
+  for (let i = 0; i < 5; i++) {
+    const off = q.s * ((q.way ? 74 : HALF - 20) - i * 37), [x, y, h] = q.way ? waySide(q.way, q.i, off) : side(q.k, off)
+    w.hazards.push({ kind: 'bale', k: q.k, way: q.way, i: q.i, off, x, y, h, fx: q.x, fy: q.y, age: 0, life: T.life, by })
   }
-  if (q.kind === 'oil') drop('oil', q.s * 30)
-  // Two loose rows of tyres with gaps; or a wall of bales that leaves only the far side open.
-  if (q.kind === 'tyres') for (let i = 0; i < 6; i++) drop('tyre', q.s * (74 - i * 29), i % 2 ? 4 : -4)
-  if (q.kind === 'bales') for (let i = 0; i < 4; i++) drop('bale', q.s * (78 - i * 36))
 }
 
-function perk(w, q, by) {
-  q.down = GUNS.sign.back
-  by.hits++
-  w.ev.push(['hit', q.x, q.y, by], ['perk', by, q.perk])
-  if (q.perk === 'speed') Object.assign(by.s, { boost: Math.max(by.s.boost, GUNS.sign.boost), boostN: 2 })
-  if (q.perk === 'shield') by.health = Math.min(GUNS.health, by.health + GUNS.sign.mend)
-  if (q.perk === 'ammo') giveGun(by, by.gun?.kind ?? 'blaster')
+/** How many hits on the gate a shot counts for. */
+const worth = (kind) => (kind === 'rocket' ? GUNS.open : kind === 'scatter' ? 0.5 : 1)
+function hitTrap(w, q, b) {
+  if (q.kind !== 'gate') return spring(w, q, b.by)
+  q.left -= worth(b.kind)
+  if (q.left <= 0) {
+    q.left = GUNS.open
+    return spring(w, q, b.by)
+  }
+  w.ev.push(['dent', q.x, q.y, b.by, Math.ceil(q.left)])
 }
 
 function moveShots(w) {
@@ -133,10 +135,8 @@ function moveShots(w) {
     // What stands beside the road comes first: a bouncer would never reach it otherwise.
     const size = (n) => n + (b.kind === 'bouncer' ? 30 : 0)
     const trap = w.traps.find((q) => !(q.down > 0) && Math.hypot(q.x - b.x, q.y - b.y) < size(GUNS.trap.size) + (q.kind === 'gate' ? 24 : 0))
-    const sign = !trap && targets.find((q) => !(q.down > 0) && Math.hypot(q.x - b.x, q.y - b.y) < size(GUNS.sign.size))
-    if (trap || sign) {
-      if (trap) spring(w, trap, b.by)
-      else perk(w, sign, b.by)
+    if (trap) {
+      hitTrap(w, trap, b)
       if (boom) blow(w, b)
       b.t = -1
       continue
@@ -187,7 +187,7 @@ export function moveGun(w, car, fire) {
 /** Once a step for everything that flies or waits. */
 export function moveArms(w) {
   w.gate = Math.max(0, w.gate - DT)
-  for (const q of [...w.traps, ...w.crates, ...targets]) if (q.down > 0) q.down -= DT
+  for (const q of [...w.traps, ...w.crates, ...w.pickups]) if (q.down > 0) q.down -= DT
   moveShots(w)
   for (const b of w.blasts) b.t -= DT
   w.blasts = w.blasts.filter((b) => b.t > 0)
@@ -197,7 +197,8 @@ export function moveArms(w) {
 export function railCut(w, s) {
   if (!w.cut || near(s.x, s.y)[1] < LIMIT - 4) return
   const [t, off] = along(w.cut, s.x, s.y), lim = CUT_HALF - TUNING.radius
-  if (t < 0 || t > w.cut.long || Math.abs(off) <= lim) return
+  // Someone further off than this is on another road altogether.
+  if (t < 0 || t > w.cut.long || Math.abs(off) <= lim || Math.abs(off) > lim + 40) return
   const q = Math.sign(off), nx = -w.cut.uy * q, ny = w.cut.ux * q, over = Math.abs(off) - lim, out = s.vx * nx + s.vy * ny
   s.x -= nx * over
   s.y -= ny * over
@@ -223,12 +224,11 @@ export function gunplay(w, car, I) {
       // Someone else is about to get there, and this car isn't.
       return !(ahead(q.k) < 45) && w.cars.some((c) => c !== car && (q.k - c.s.k + N) % N < 40)
     })
-    const signs = targets.filter((q) => !(q.down > 0) && far(q) < range && (q.perk === 'speed' || (q.perk === 'shield' && car.health < 50)))
     // Whoever was hit a moment ago has had enough.
     const foes = w.cars.filter((c) => c !== car && !(c.spin > 0) && !(c.safe > 0) && !c.time && c.calm > 1.5 && far(c.s) < range && far(c.s) > 90)
     const gate = things.find((q) => q.kind === 'gate'), pick = (list) => list[Math.floor(roll(w) * list.length)]
-    const q = gate && roll(w) < 0.85 ? gate : things.length + signs.length && roll(w) < 0.6 ? pick([...things, ...signs]) : pick(foes)
-    if (q) Object.assign(ai, { mark: q, left: q.s && q.ai ? 2 + Math.floor(roll(w) * 2) : 1, miss: (roll(w) - 0.5) * (q.ai ? 0.34 : 0.1), until: w.t + 1.6 })
+    const q = gate && roll(w) < 0.85 ? gate : things.length && roll(w) < 0.5 ? pick(things) : pick(foes)
+    if (q) Object.assign(ai, { mark: q, left: q.ai ? 2 + Math.floor(roll(w) * 2) : q.kind === 'gate' ? Math.ceil(q.left / worth(car.gun.kind)) : 1, miss: (roll(w) - 0.5) * (q.ai ? 0.34 : 0.1), until: w.t + 1.6 })
     else ai.rest = 0.4
   }
   const m = ai.mark
@@ -241,7 +241,7 @@ export function gunplay(w, car, I) {
   I.ay = Math.sin(ai.aim)
   if (Math.abs(wrap(to - ai.aim)) > 0.08 || car.gap > 0) return I
   I.fire = true
-  if (--ai.left <= 0) Object.assign(ai, { mark: null, rest: 2.2 + roll(w) * 2.6 })
+  if (--ai.left <= 0) Object.assign(ai, { mark: null, rest: 3 + roll(w) * 3 })
   return I
 }
 

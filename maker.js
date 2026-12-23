@@ -1,9 +1,9 @@
 // Makes new race tracks, a different one for every number. The road runs round the outside of a random
 // branching shape on a grid, so it always closes, never crosses itself and is nearly all bends.
-import { TRACKS, layOut, wrap } from './sim.js'
+import { TRACKS, even, spline, wrap } from './sim.js'
 
 /** cell: how far apart neighbouring stretches of road lie. A track is `cells` shapes of 2 by 2 of them. */
-const MAKER = { cell: 560, cells: [6, 7], wide: 4, tall: 3, weave: [90, 200], edge: 330, closest: 372, tightest: 132, start: 46, ramp: 58, longest: 125, shortest: 1080 }
+const MAKER = { half: 125, cell: 750, cells: [4, 6], wide: 4, tall: 3, weave: [80, 190], edge: 620, closest: 424, tightest: 150, start: 46, ramp: 58, longest: 135, shortest: 1150, round: 34, loop: 92 }
 const SETTINGS = ['circuit', 'forest', 'seaside', 'dusk']
 const FIRST = ['Copper', 'Foxglove', 'Tumble', 'Marrow', 'Bramble', 'Kettle', 'Magpie', 'Saffron', 'Thistle', 'Pepper', 'Juniper', 'Biscuit', 'Otter', 'Cinder', 'Plum', 'Walnut']
 const LAST = ['Loop', 'Bends', 'Hollow', 'Ring', 'Twist', 'Run', 'Corners', 'Mile', 'Park', 'Circuit']
@@ -72,13 +72,19 @@ function tangled(P) {
 function sound(S) {
   const N = S.length
   for (let i = 0; i < N; i += 4) {
-    for (let j = i + 60; j < N - Math.max(0, 60 - i); j += 4) if (Math.hypot(S[i][0] - S[j][0], S[i][1] - S[j][1]) < MAKER.closest) return false
+    for (let j = i + MAKER.loop; j < N - Math.max(0, MAKER.loop - i); j += 4) if (Math.hypot(S[i][0] - S[j][0], S[i][1] - S[j][1]) < MAKER.closest) return false
     const [a, b, c] = [S[(i - 5 + N) % N], S[i], S[(i + 5) % N]], turn = Math.abs(wrap(Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0])))
     if (turn > 53 / MAKER.tightest) return false
   }
   return true
 }
 
+/** Corners to road: evenly spaced points, rounded all the way round until the bends are open enough to drift. */
+function layOut(P) {
+  let S = even(spline(P, 14))
+  for (let pass = 0; pass < MAKER.round; pass++) S = S.map((p, i) => [0, 1].map((j) => (S[(i - 2 + S.length) % S.length][j] + p[j] * 2 + S[(i + 2) % S.length][j]) / 4))
+  return even(S)
+}
 /** The track for a number, ready for setTrack(). The same number always gives the same track. Returns its id. */
 export function makeTrack(number) {
   const id = `made:${number}`
@@ -87,7 +93,9 @@ export function makeTrack(number) {
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   for (let i = 0; i < 5; i++) rnd()
   const setting = SETTINGS[Math.floor(rnd() * 4)], name = `${FIRST[Math.floor(rnd() * FIRST.length)]} ${LAST[Math.floor(rnd() * LAST.length)]}`
-  for (;;) {
+  for (let tries = 0; ; tries++) {
+    // It has never come to this, but a game must not hang: another number's track will do.
+    if (tries > 4000) return makeTrack(number + 7919)
     const P = outline(rnd)
     if (rnd() < 0.5) P.reverse()
     // The road cuts the corners, so it comes out shorter than its outline. Laying it out is the slow part.
@@ -103,7 +111,7 @@ export function makeTrack(number) {
     // The start line goes on the longest straight, a grid's length in; the ramp on the next long one.
     const zero = first[0], N = S.length, second = others.find(([, n]) => n >= MAKER.ramp)
     S = S.map((_, i) => S[(i + zero) % N])
-    const track = { name, setting, race: 3, made: true, ponds: [], S, W: Math.max(...S.map((p) => p[0])) + MAKER.edge, H: Math.max(...S.map((p) => p[1])) + MAKER.edge, ramp: second ? ((second[0] - zero + N) % N) + 24 : 0 }
+    const track = { name, setting, race: 3, half: MAKER.half, made: true, ponds: [], S, W: Math.max(...S.map((p) => p[0])) + MAKER.edge, H: Math.max(...S.map((p) => p[1])) + MAKER.edge, ramp: second ? ((second[0] - zero + N) % N) + 24 : 0 }
     // Left out of lists of tracks: those are the ones to pick from.
     Object.defineProperty(TRACKS, id, { value: track, enumerable: false, configurable: true })
     return id
