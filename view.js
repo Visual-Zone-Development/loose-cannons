@@ -6,7 +6,7 @@ import { CUT_HALF, course } from './course.js'
 import { PITCH, buildScene } from './scene.js'
 import { RACE } from './race.js'
 import { TOOLS } from './tools.js'
-import { PAINT, THREE, ballGeometry, boltGeometry, box, createBomb, createBumper, createCar, createCrate, createGate, createMine, createOil, createPad, createRocket, createSign, createTrap, createTyre, ringMaterial, shieldRings, solid, toGeometry } from './models.js'
+import { PAINT, THREE, ballGeometry, boltGeometry, box, createBomb, createBumper, createCar, createCrate, createGate, createMine, createOil, createPad, createRocket, createSign, createStrip, createTrap, createTyre, ringMaterial, shieldRings, solid, toGeometry } from './models.js'
 
 const TAU = Math.PI * 2
 const SPARK = ['#ffffff', '#4db8ff', '#ffb01f', '#e05cff']
@@ -129,6 +129,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     return g
   })
   // Wind streaming past a car that is flying down a straight or sits in another's slipstream.
+  const strips = pool(moving, () => createStrip(RACE.strip.long, RACE.strip.half))
   const wind = pool(moving, () => new THREE.Mesh(box(70, 1.5, 2.6, 0, 0, 0), flat('#ffffff', 0.5)))
   let gusts = []
   const signs = Object.fromEntries(['speed', 'shield', 'ammo'].map((perk) => [perk, pool(moving, () => {
@@ -231,6 +232,11 @@ export function createView(canvas, { quality = 'high' } = {}) {
     if (e === 'hit') burst(16, a, b, 230, 0.5, 7, ['#ffcf33', '#ffffff', '#ff7a1f'], 34)
     if (e === 'boost') trauma = Math.min(1, trauma + 0.12 * a)
     if (e === 'chain') burst(6 + b * 3, a.s.x, a.s.y, 170, 0.35, 6, ['#ffcf33', '#ffffff', '#e05cff'], 20)
+    if (e === 'tyre') {
+      if (a.id === 0) trauma = Math.min(1, trauma + 0.4)
+      burst(12, b, c, 230, 0.4, 7, ['#f4efe6', '#e23a28'], 14)
+    }
+    if (e === 'strip') burst(8, a.s.x, a.s.y, 200, 0.35, 6, ['#ff7a1f', '#ffffff'], 10)
     if (e === 'land') {
       if (a.id === 0) trauma = Math.min(1, trauma + 0.25)
       burst(12, a.s.x, a.s.y, 190, 0.4, 9, ['#f1e6ea', '#ffffff'], 6)
@@ -455,6 +461,11 @@ export function createView(canvas, { quality = 'high' } = {}) {
       const b = world.bombs[i]
       g.position.set(b.x, 4.6, b.y)
       g.userData.fill.scale.setScalar(Math.max(0.05, b.age / TOOLS.lob.flight))
+    })
+    const flash = world.race?.strips ?? []
+    strips(flash.length, (m, i) => {
+      m.position.set(flash[i].x, 3.2, flash[i].y)
+      m.rotation.y = -flash[i].h
     })
     const spot = world.cars[0].spot
     aimRing.visible = Boolean(spot)

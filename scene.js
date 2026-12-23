@@ -1,7 +1,7 @@
 // A track as a 3D place: road, kerbs, rails, and the trees, stands, tents and crowds around it. All of
 // it stands still, so it is baked into a few big pieces per square of land, and only the squares on
 // screen are drawn.
-import { H, LIMIT, N, TUNING, W, at, dirAt, ponds, targets, trackId, wrap } from './sim.js'
+import { H, LIMIT, N, TRACKS, TUNING, W, at, dirAt, ponds, targets, trackId, wrap } from './sim.js'
 import { CUT_HALF, course, inCut } from './course.js'
 import { RAMP, rampAt } from './race.js'
 import { SCENERY, THREE, box, painted, pick, rampSolid, reseed, rnd, solid } from './models.js'
@@ -103,7 +103,7 @@ function distanceGrid(margin) {
 
 /** Build the current track. Returns { scene, sun, from, dispose }. */
 export function buildScene() {
-  const C = SETTINGS[SETTING_OF[trackId]], scene = new THREE.Scene(), rubbish = []
+  const C = SETTINGS[TRACKS[trackId].setting ?? SETTING_OF[trackId]], scene = new THREE.Scene(), rubbish = []
   const keep = (x) => (rubbish.push(x), x)
   reseed(11)
   scene.background = new THREE.Color(C.grass)

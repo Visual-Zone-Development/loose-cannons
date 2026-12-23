@@ -9,12 +9,16 @@ export const RACE = {
   chain: { most: 4, each: 0.035, grace: 0.7 }, // boost again before the last one is this long gone, and it counts up
   jump: { fast: 330, time: 0.62, high: 62, land: 0.7 }, // quick enough to fly, and the boost for landing on the road
   wake: { near: 60, far: 330, wide: 42, build: 0.5, fade: 0.9, top: 0.09 },
+  // At the start of laps two and three something changes, one after the other and never the same twice in a race.
+  // patches: how many on the track; clear: nothing lands this close ahead of a car, and apart: nor this close to another; in track points.
+  twist: { patches: 4, clear: 75, apart: 90, land: 0.5 },
+  oil: { long: 74, wide: 42, time: 0.4, off: 44 },
+  tyre: { size: 33, slow: 0.62 },
+  strip: { long: 44, half: 30, boost: 0.7 },
   // Rivals behind the player find a little speed and those ahead ease off: [track points away for all of it, how much].
   chase: [110, 0.1],
   ease: [120, 0.15]
 }
-/** Where the ramp stands on each race track: a track point. */
-const RAMPS = { switchback: 480 }
 export const RAMP = { long: 74, half: 70, high: 20 }
 /** How each rival drives: what its car can do, the drift it waits for, and how often it lets go too soon. */
 export const SKILL = [
@@ -23,26 +27,48 @@ export const SKILL = [
   { pace: 1, hold: 0.8, slip: 0.3, top: 0.91 },
   { pace: 1, hold: 0.4, slip: 0.35, top: 0.875 }
 ]
+/** How a rival's day is going: added to what its car can do, by turns and by chance. */
+const FORM = 0.012
+/** On a track nobody has seen before, the player learns it as they go: rivals are this much slower, and fluff this share of their bends. */
+const NEW = { slower: 0.035, warming: 0.012, fluff: 0.09 }
+export const TWISTS = { oil: 'Oil on the track', tyres: 'Loose tyres', strips: 'Boost strips' }
+/** Points for each place in a cup race. */
+export const POINTS = [10, 7, 4, 2]
 const GRID = [[-22, 42], [-4, -42], [-10, 42], [-16, -42]]
 export const isRace = (id = trackId) => Boolean(TRACKS[id].race)
 
+const roll = (w) => (w.seed = (w.seed * 16807) % 2147483647) / 2147483647
+function shuffled(w, list) {
+  const out = [...list]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(roll(w) * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
+}
+
 /** Where the current track's ramp is and which way it points; null without one. */
 export function rampAt() {
-  const k = RAMPS[trackId]
+  const k = TRACKS[trackId].ramp
   if (!k) return null
   const [x, y, h] = side(k, 0)
   return { k, x, y, h }
 }
 
-/** Set the cars of a fresh world on the grid, the player last. */
-export function lineUp(w) {
-  w.race = { count: RACE.count, laps: TRACKS[trackId].race, t: 0, order: [], ramp: rampAt() }
+/** Set the cars of a fresh world on the grid, the player last. round: 0 to 2, how far into a cup; rivals warm up. */
+export function lineUp(w, round = 2) {
+  // Seeds close together start alike; a few turns set them apart.
+  for (let i = 0; i < 6; i++) roll(w)
+  // Who is quick today: the three rivals' skills, dealt out afresh each race.
+  const deal = shuffled(w, SKILL.slice(1)), made = TRACKS[trackId].made
+  for (const c of w.cars) c.skill = c.id ? { ...deal[c.id - 1], top: deal[c.id - 1].top + (roll(w) - 0.5) * 2 * FORM - (made ? NEW.slower + (2 - round) * NEW.warming : 0), fluff: made ? NEW.fluff : 0 } : SKILL[0]
+  w.race = { count: RACE.count, laps: TRACKS[trackId].race, t: 0, order: [], ramp: rampAt(), twists: shuffled(w, Object.keys(TWISTS)), strips: [], twisted: 0 }
   for (const c of w.cars) placeCar(c)
 }
 export function placeCar(c) {
   const [back, off] = GRID[c.id], k = START + back, [x, y, h] = side(k, off)
   Object.assign(c.s, { x, y, h, px: x, py: y, ph: h, aim: h, k: (k + N) % N })
-  Object.assign(c, { safe: 0, shield: 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, time: 0, best: 0, place: c.id ? c.id : 4 })
+  Object.assign(c, { safe: 0, shield: 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, time: 0, best: 0, place: c.id ? c.id : 4 })
 }
 
 /** First to last: those who have finished, then by how far they have come. */
@@ -65,7 +91,7 @@ const bendAt = (k) => {
  * A driver who drifts. how: 'drift' as good as skill says; 'brake' lifts for the bends and never drifts; 'hold' keeps
  * the stick at full and only steers. The last two are what the game is measured against.
  */
-export function racer(w, car, skill = SKILL[car.id], how = 'drift') {
+export function racer(w, car, skill = car.skill ?? SKILL[car.id], how = 'drift') {
   const s = car.s, ai = car.ai, I = noIn(), k = s.k ?? near(s.x, s.y)[0], v = Math.hypot(s.vx, s.vy)
   let most = 0, total = 0
   // The bend coming up, from here to about 0.75 s ahead.
@@ -77,6 +103,11 @@ export function racer(w, car, skill = SKILL[car.id], how = 'drift') {
   const here = bendAt(k + 4 + v * 0.012)
   // Inside on the bend itself, each on a line of its own, and its own side of the road elsewhere.
   let lane = Math.abs(most) > 0.0018 ? Math.sign(most) * [44, 48, 14, -16][car.id] : [0, -42, 42, 4][car.id]
+  // Round what lies on the road, and over a boost strip.
+  if (how === 'drift') {
+    for (const q of w.race.strips) if ((q.k - k + N) % N < 34) lane = q.off
+    for (const q of w.hazards) if ((q.k - k + N) % N < 38 && Math.abs(q.off - lane) < 56) lane = q.off > 0 ? q.off - 64 : q.off + 64
+  }
   // Round whoever is just ahead, on the side with more room, rather than into the back of them.
   const c = Math.cos(s.h), n = Math.sin(s.h)
   for (const { s: q } of w.cars) {
@@ -97,9 +128,13 @@ export function racer(w, car, skill = SKILL[car.id], how = 'drift') {
     if (!s.drift) {
       ai.held = null
       const need = bendAt(k + v * 0.025)
-      if (v > 260 && !(lining && before < 30) && Math.abs(need) > grips * 0.72 && !(car.air > 0)) I.drift = true
+      if (v > 260 && !(lining && before < 30) && Math.abs(need) > grips * 0.72 && !(car.air > 0)) {
+        // Now and then a rival misses the moment and runs wide.
+        if (!(ai.fluff > w.t) && ai.fluffed !== (ai.fluffed = Math.round(k / 40)) && roll(w) < (skill.fluff ?? 0)) ai.fluff = w.t + 0.4
+        I.drift = !(ai.fluff > w.t)
+      }
     } else {
-      ai.held ??= ((w.seed = (w.seed * 16807) % 2147483647) / 2147483647 < skill.slip ? 0.2 : skill.hold)
+      ai.held ??= (roll(w) < skill.slip ? 0.2 : skill.hold)
       // Let go once the bend is done, or the other way round: hold on a little to reach the next boost.
       const over = Math.abs(here) < grips * 0.55 || Math.sign(here) !== Math.sign(s.yaw || here)
       I.drift = !(over && (s.charge >= ai.held || Math.abs(total) < 0.12 || Math.sign(total) !== Math.sign(s.yaw)))
@@ -123,12 +158,14 @@ export function beforeStep(w, car, I, C) {
     return q !== s && f > W.near && f < W.far && Math.abs(dy * c - dx * n) < W.wide && q.vx * c + q.vy * n > 300
   })
   car.wake = clamp(car.wake + (behind ? DT / W.build : -DT / W.fade), 0, 1)
-  let more = (car.id ? SKILL[car.id].top - 1 : 0) + car.wake * W.top + (s.boost > 0 ? Math.max(0, car.chain - 1) * RACE.chain.each : 0)
+  let more = (car.id ? (car.skill ?? SKILL[car.id]).top - 1 : 0) + car.wake * W.top + (s.boost > 0 ? Math.max(0, car.chain - 1) * RACE.chain.each : 0)
   if (car.id && !car.time) {
     const gap = w.cars[0].prog - car.prog
     more += gap > 0 ? clamp(gap / RACE.chase[0], 0, 1) * RACE.chase[1] : -clamp(-gap / RACE.ease[0], 0, 1) * RACE.ease[1]
   }
   if (more) C = { ...C, top: C.top * (1 + more) }
+  // Oil takes most of the grip for a moment, whatever you do with the stick.
+  if (car.slick > 0) C = { ...C, grip: C.grip * 0.22, driftGrip: C.driftGrip * 0.35, turn: C.turn * 0.7 }
   if (car.air > 0) {
     // Nothing to steer against up there; the throttle keeps the speed.
     I = { ...I, brake: 0, drift: false }
@@ -172,6 +209,8 @@ export function afterStep(w, car) {
       w.ev.push(['jump', car])
     }
   }
+  meet(w, car)
+  if (s.laps > R.twisted && s.laps < R.laps && !car.time) twist(w)
   if (!car.time && s.laps >= R.laps) {
     car.time = R.t
     R.order.push(car.id)
@@ -179,9 +218,65 @@ export function afterStep(w, car) {
   }
 }
 
+/** Something new on the track for everyone, as the leader starts a lap. */
+function twist(w) {
+  const R = w.race, T = RACE.twist, kind = R.twists[R.twisted++ % R.twists.length]
+  for (let tries = 0, left = T.patches; left && tries < 60; tries++) {
+    const k = Math.floor(roll(w) * N), ahead = (j) => (k - j + N) % N
+    // Never dropped on anyone, nor where they couldn't see it coming, nor in the way of the ramp or the start.
+    if (w.cars.some((c) => ahead(c.s.k) < T.clear || ahead(c.s.k) > N - 8) || (R.ramp && (ahead(R.ramp.k) > N - 45 || ahead(R.ramp.k) < 60)) || ahead(START) < 25) continue
+    if (w.hazards.some((q) => Math.abs(q.k - k) < T.apart) || R.strips.some((q) => Math.abs(q.k - k) < T.apart)) continue
+    left--
+    const way = roll(w) < 0.5 ? -1 : 1
+    if (kind === 'strips') {
+      const off = way * 38, [x, y, h] = side(k, off)
+      R.strips.push({ k, off, x, y, h })
+      continue
+    }
+    const [fx, fy] = side(k, way * (LIMIT + 30)), drop = (off, more) => {
+      const [x, y, h] = side(k, off)
+      w.hazards.push({ k, off, x, y, h, fx, fy, age: 0, life: Infinity, ...more })
+    }
+    if (kind === 'oil') drop(way * RACE.oil.off, { kind: 'oil' })
+    // Half the road blocked; the other half is the way through.
+    else for (const o of [80, 48, 16]) drop(way * o, { kind: 'tyre' })
+  }
+  w.ev.push(['twist', kind])
+}
+/** A car against what the surprises left on the road. */
+function meet(w, car) {
+  const s = car.s
+  car.slick = Math.max(0, car.slick - DT)
+  if (car.height > 8) return
+  for (const z of w.hazards) {
+    if (z.age < RACE.twist.land) continue
+    const dx = s.x - z.x, dy = s.y - z.y
+    if (z.kind === 'tyre') {
+      if (Math.hypot(dx, dy) > RACE.tyre.size) continue
+      s.vx *= RACE.tyre.slow
+      s.vy *= RACE.tyre.slow
+      z.life = 0
+      w.ev.push(['tyre', car, z.x, z.y])
+    } else if (((dx * Math.cos(z.h) + dy * Math.sin(z.h)) / RACE.oil.long) ** 2 + ((dy * Math.cos(z.h) - dx * Math.sin(z.h)) / RACE.oil.wide) ** 2 < 1) {
+      if (!(car.slick > 0)) w.ev.push(['slip', car])
+      car.slick = RACE.oil.time
+    }
+  }
+  for (const q of w.race.strips) {
+    const dx = s.x - q.x, dy = s.y - q.y
+    if (Math.abs(dx * Math.cos(q.h) + dy * Math.sin(q.h)) > RACE.strip.long || Math.abs(dy * Math.cos(q.h) - dx * Math.sin(q.h)) > RACE.strip.half) continue
+    if (!(s.boost > RACE.strip.boost - 0.1)) {
+      w.ev.push(['strip', car])
+      Object.assign(s, { boost: RACE.strip.boost, boostN: Math.max(1, s.boost > 0 ? s.boostN : 0) })
+    }
+  }
+}
+
 /** Once a step for the race itself: the lights, then the clock. */
 export function moveRace(w) {
   const R = w.race
+  for (const z of w.hazards) z.age += DT
+  if (w.hazards.some((z) => z.life <= 0)) w.hazards = w.hazards.filter((z) => z.life > 0)
   if (R.count > 0) {
     const was = Math.ceil(R.count)
     R.count -= DT

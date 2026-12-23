@@ -60,6 +60,9 @@ export function createCarSounds(audio) {
       if (e === 'go') audio.tone({ freq: 880, dur: 0.45, type: 'triangle', gain: 0.24 })
       // Higher at each stage of a drift, so the ear knows when to let go.
       if (e === 'stage') audio.tone({ freq: [0, 520, 700, 940][a], dur: 0.09, type: 'triangle', gain: 0.15, slide: 90 })
+      if (e === 'twist') [660, 520, 780].forEach((freq, i) => audio.tone({ freq, dur: 0.13, type: 'square', gain: 0.07, delay: i * 0.12 }))
+      if (e === 'tyre') audio.noise({ dur: 0.18, gain: 0.26 * near })
+      if (e === 'strip') audio.tone({ freq: 420, dur: 0.25, type: 'triangle', gain: 0.17 * near, slide: 620 })
       if (e === 'jump') audio.tone({ freq: 260, dur: 0.4, type: 'sine', gain: 0.16 * near, slide: 420 })
       if (e === 'land') audio.noise({ dur: 0.16, gain: 0.2 * near })
       if (e === 'finish') [523, 659, 784, 1047].forEach((freq, i) => audio.tone({ freq, dur: 0.22, type: 'triangle', gain: 0.18, delay: i * 0.11 }))

@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.8.0*
+*Status: a test, not the game · Version: 0.9.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -16,6 +16,7 @@ attacks. Driving skill comes first, items second. References: GeneRally and Circ
 |---|---|---|
 | Steering style | Point and go / Point to steer / Classic | **Point and go**: it felt good on the Deck. The others stay in the menu for now |
 | What makes driving fun | Drift and boost / brake and line / beat the clock | **Drift and boost** chosen 2026-12-23 and being tried in the drift race. On the older tracks full stick all the way is the fastest way round, so nothing was asked of the driver |
+| What brings a player back | New tracks, surprises, a cup | Being tried in the Surprise cup, after the driving "felt good" (2026-12-23). The Kart handling is settled for now: don't change it in passing |
 | Handling | Grippy / Balanced / Slidey, or custom numbers | Open: this test is to choose it |
 | What the right stick is for | Duel / Traps / Lob / Guns | Open: 0.6.0 is to choose it. Guns, as in 0.5.1, was a mess in a pack, hard to block and too easy to hit with |
 | Weapons | Scatter, rocket, bouncer, mines | Open: only in Guns for now |
@@ -57,6 +58,19 @@ drive, so neither is listed, and the title screen says a controller or keyboard 
   place to read the values out. Changing one makes a fourth handling, Custom, which is kept.
 - Best laps are kept per steering style and handling, and laps with rivals apart from laps alone. A lap during which either changed isn't saved,
   and changing a Custom number clears Custom's best laps.
+
+## The Surprise cup
+What Drive starts. Three races by the drift race's rules, 10, 7, 4 and 2 points, level points settled by the last race.
+- **A new track every race.** `maker.js` turns a number into a track: a random branching shape on a grid, the road round its outside,
+  every row and column pushed to and fro so that it weaves. It throws away any that come near themselves, are too tight or short, or
+  have no straight for the start or one longer than 125 points. A lap is about 17 to 22 s. About half have a ramp. The setting and name come from the
+  number too. `test/cup.test.mjs` checks 24 of them, and that drifting beats full stick there.
+- **Surprises.** When the leader starts lap two, and again on lap three, four patches of one thing land: oil (little grip for a moment), loose
+  tyres over half the road, or boost strips. Two different ones a race, and the first stays. Never close ahead of a car, and a
+  jump clears them. Numbers are in `RACE`. Switchback has them too.
+- **Rivals** are dealt the three skills afresh each race, with a little luck on top, and miss a bend now and then. On a new track
+  they are slower than on Switchback, and slowest in the first race, because the player is still learning the road.
+- Stretch: a cup number to share with a friend, cars or liveries to win, more surprises (rain, a gate that opens a shortcut).
 
 ## The drift race
 The track Switchback, three laps, up to three rivals, no shooting. `race.js` holds the rules and every number (`RACE`, `SKILL`); the
@@ -165,6 +179,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   Settings, so the handling is judged without them. No music.
 
 ## Changelog
+- 0.9.0: The Surprise cup: a new track every race, surprises from lap to lap, rivals whose form changes, points.
 - 0.8.0: The drift race: the track Switchback, its own handling, boost chains, a jump, countdown, places and results.
 - 0.7.0: Live aim, one shield picked up off the road, fast straights, a slipstream and rivals who catch up.
 - 0.6.0: Duel, Traps and Lob, with a shove, beside the old guns; a shortcut on every track.

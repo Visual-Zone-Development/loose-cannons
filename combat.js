@@ -66,7 +66,7 @@ function newCar(id, k = START, off = 0) {
 const GRID = [null, [START + 9, -46], [START + 9, 46], [START + 18, 0]]
 
 /** On a race track there is no fighting, whatever the mode asked for: see race.js. rivals: how many computer cars, 0 to 3. reload: a key of RELOADS. rush: gain speed on straights. */
-export function newWorld({ mode = 'guns', rivals = 0, reload = 'reload', aim = 'off', rush = false, seed = 7 } = {}) {
+export function newWorld({ mode = 'guns', rivals = 0, reload = 'reload', aim = 'off', rush = false, round = 2, seed = 7 } = {}) {
   if (isRace()) mode = 'race'
   const { crates, shields, traps, cut } = course()
   const w = { t: 0, mode, reload, aim, rush, seed, cut, gate: 0, traps: traps.map((q) => ({ ...q, down: 0 })), hazards: [], bombs: [], volley: 0, cars: [newCar(0)], shots: [], mines: [], blasts: [], crates: (mode === 'guns' ? crates : []).map(([k, off]) => ({ k, off, x: side(k, off)[0], y: side(k, off)[1], down: 0 })), pickups: (mode === 'guns' ? [] : shields).map(([k, off]) => ({ k, off, x: side(k, off)[0], y: side(k, off)[1], down: 0 })), ev: [] }
@@ -75,7 +75,7 @@ export function newWorld({ mode = 'guns', rivals = 0, reload = 'reload', aim = '
   placeSigns(w)
   setRivals(w, rivals)
   if (mode === 'race') {
-    lineUp(w)
+    lineUp(w, round)
     setDetour(null)
     return w
   }

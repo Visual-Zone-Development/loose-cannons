@@ -1,11 +1,11 @@
 # Top-Down Racer
 
-A handling and weapons test for a top-down racer with kart elements: a drift race, four more tracks, up to three rivals,
+A handling and weapons test for a top-down racer with kart elements: a cup on new tracks every time, a drift race, four more tracks, up to three rivals,
 three new ways to fight beside the old guns, and a car you can tune, played on a Steam Deck through PushPlay. It is not the game yet; what it
 is for and what is still undecided is in [DESIGN.md](DESIGN.md).
 
 - `sim.js`: the handling numbers, the tracks and the physics step. `combat.js`: shields, blocking, the old guns,
-  perk signs and rivals. `race.js`: the drift race. `tools.js`: power shot, traps, lob and shove. `course.js`: where signs, crates, traps
+  perk signs and rivals. `race.js`: the drift race. `maker.js`: new tracks for the cup. `tools.js`: power shot, traps, lob and shove. `course.js`: where signs, crates, traps
   and shortcuts stand. `scene.js`, `models.js`, `view.js`: the 3D
   drawing.
   `controls.js`: controller, keyboard and mouse. `game.js`: the screens.

@@ -184,6 +184,11 @@ export function rampSolid(long, half, high) {
   for (const z of [-42, 0, 42]) for (const x of [-14, 12]) parts.push([new THREE.ShapeGeometry(shape([[x - 8, -15], [x, -15], [x + 13, 0], [x, 15], [x - 8, 15], [x + 5, 0]])).rotateX(-Math.PI / 2).translate(0, 0.8, z).rotateZ(slope).translate(0, high / 2, 0), '#ffffff'])
   return solid(parts, true)
 }
+/** A boost strip, flat on the road and pointing right. */
+export const createStrip = (long, half) => {
+  const arrow = (x) => [new THREE.ShapeGeometry(shape([[x - 9, -half + 7], [x, -half + 7], [x + 16, 0], [x, half - 7], [x - 9, half - 7], [x + 6, 0]])).rotateX(-Math.PI / 2).translate(0, 0.6, 0), '#ffffff']
+  return mesh([[box(long * 2 + 6, 0.6, half * 2 + 6, 0, 0, 0), '#ffffff'], [box(long * 2, 1, half * 2, 0, 0, 0), '#ff7a1f'], ...[-28, 0, 26].map(arrow)], { shadow: false, material: glow })
+}
 /** Oil on the road, 1 across each way: a few overlapping pools and a rainbow streak. */
 export const createOil = () => mesh([[new THREE.CircleGeometry(0.9, 26).rotateX(-Math.PI / 2), '#1b1430'], [new THREE.CircleGeometry(0.45, 18).rotateX(-Math.PI / 2).translate(0.62, 0.05, 0.32), '#1b1430'], [new THREE.CircleGeometry(0.4, 18).rotateX(-Math.PI / 2).translate(-0.6, 0.05, -0.38), '#1b1430'], [new THREE.CircleGeometry(0.3, 18).rotateX(-Math.PI / 2).scale(1.3, 1, 0.5).translate(-0.2, 0.3, -0.25), '#6d5bb0']], { shadow: false, material: glow })
 
