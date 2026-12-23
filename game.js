@@ -10,6 +10,7 @@ import { createSettingsScreen } from './settings.js'
 import { createTheme, createUI, loadFonts } from './ui.js'
 import { KART, TUNING, PRESETS, TRACKS, DT, H, S, W, clamp, noIn, setTrack, targets, trackId } from './sim.js'
 import { AIMS, EXTRAS, FIGHT, MODES, PERKS, cycleExtra, newWorld, setRivals, stepWorld } from './combat.js'
+import { GUNS } from './guns.js'
 import { makeTrack } from './maker.js'
 import { POINTS, TWISTS, isRace, placeOf, standings } from './race.js'
 import { TOOLS, TOOL_NAMES } from './tools.js'
@@ -33,7 +34,7 @@ const settings = createSettings(ID, { rumble: true, engine: false })
 const audio = createAudio({ settings })
 const sounds = createCarSounds(audio)
 // custom: the player's own tuning, kept beside the three presets once they change a number.
-const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, mode: 'duel', aim: 'off', rush: true, track: 'cup', met: '', cups: 0 })
+const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, mode: 'duel', aim: 'off', rush: true, track: 'cup', met: '', cups: 0, guns: true })
 
 /** The five numbers a player can change: label, lowest, highest, step. */
 const RANGES = { grip: ['Grip', 1, 14, 0.5], driftGrip: ['Grip in a drift', 0.5, 5, 0.1], turn: ['Turning', 2, 6, 0.1], accel: ['Acceleration', 250, 1200, 10], top: ['Top speed', 300, 800, 10] }
@@ -44,6 +45,7 @@ if (!PRESETS[save.data.preset] && !(save.data.preset === 'Custom' && save.data.c
 if (![0, 1, 2, 3].includes(save.data.rivals)) save.data.rivals = 3
 if (!MODES[save.data.mode]) save.data.mode = 'duel'
 if (!AIMS[save.data.aim]) save.data.aim = 'off'
+if (typeof save.data.guns !== 'boolean') save.data.guns = true
 if (typeof save.data.rush !== 'boolean') save.data.rush = true
 
 const theme = createTheme({ accent: '#ffcf33', onAccent: '#241c00', info: '#4db8ff' })
@@ -71,7 +73,7 @@ const racing = () => save.data.track === 'cup' || isRace(save.data.track)
 const trackName = () => TRACKS[trackId].name
 layTrack()
 function titleWorld() {
-  const w = newWorld({ mode: save.data.mode, rivals: 3, rush: save.data.rush })
+  const w = newWorld({ mode: save.data.mode, rivals: 3, rush: save.data.rush, guns: save.data.guns })
   if (w.race) Object.assign(w.race, { count: 0.5, laps: Infinity })
   return w
 }
@@ -99,7 +101,7 @@ view.reset(sim)
 
 /** Each track has its own best laps; laps alone, laps in traffic, with shortcuts to open and with fast straights are kept apart. */
 const onTrack = () => (save.data.track === 'short' ? '' : `${save.data.track}:`)
-const bestKey = () => cup ? 'cup' : isRace(save.data.track) ? `race:${save.data.track}:${save.data.style}` : `${onTrack()}${save.data.style}/${save.data.preset}${save.data.rivals ? '/rivals' : ''}${save.data.mode === 'traps' ? '/traps' : ''}${save.data.rush ? '/fast' : ''}`
+const bestKey = () => cup ? 'cup' : isRace(save.data.track) ? `race:${save.data.track}:${save.data.style}${save.data.guns ? ':guns' : ''}` : `${onTrack()}${save.data.style}/${save.data.preset}${save.data.rivals ? '/rivals' : ''}${save.data.mode === 'traps' ? '/traps' : ''}${save.data.rush ? '/fast' : ''}`
 const secs = (t) => (t ? t.toFixed(2) : '–')
 const say = (text, time = 1.6) => {
   flash = text
@@ -118,7 +120,7 @@ function showSetup() {
     else if (it.id === 'preset') {
       it.value = race ? 'Kart' : save.data.preset
       it.options = (race ? ['Kart'] : presetNames()).map((value) => ({ value, label: value }))
-    } else if (['rivals', 'mode', 'aim', 'rush'].includes(it.id)) it.value = save.data[it.id]
+    } else if (['rivals', 'mode', 'aim', 'rush', 'guns'].includes(it.id)) it.value = save.data[it.id]
     else it.value = TUNING.car[it.id]
   }
 }
@@ -153,6 +155,13 @@ function setRivalCount(n) {
   if (world.race) restart()
   else setRivals(world, n)
   showSetup()
+}
+/** With or without guns is another race, so it starts again. */
+function setGuns(on) {
+  save.data.guns = on
+  save.save()
+  showSetup()
+  restart()
 }
 function setRush(on) {
   if (on !== save.data.rush) mixedLap = true
@@ -202,7 +211,7 @@ const titleMenu = createMenu(
       label: 'Drive',
       verb: 'Drive',
       get description() {
-        return input.mode === 'touch' ? 'Needs a controller or a keyboard.' : controlLine(save.data.style, racing())
+        return input.mode === 'touch' ? 'Needs a controller or a keyboard.' : controlLine(save.data.style, racing(), save.data.guns)
       }
     },
     {
@@ -251,7 +260,8 @@ const setupMenu = createMenu(
   { style: 'console' }
 )
 /** What there is to set in a race: how you steer and how many you race. */
-const raceSetupMenu = createMenu([setupMenu.items.find((it) => it.id === 'style'), setupMenu.items.find((it) => it.id === 'rivals'), { id: 'back', label: 'Back', secondary: true }], { style: 'console' })
+const gunsItem = { id: 'guns', label: 'Right stick', type: 'choice', value: save.data.guns, options: [{ value: true, label: 'Guns' }, { value: false, label: 'Nothing' }], secondary: true, onChange: setGuns }
+const raceSetupMenu = createMenu([setupMenu.items.find((it) => it.id === 'style'), gunsItem, setupMenu.items.find((it) => it.id === 'rivals'), { id: 'back', label: 'Back', secondary: true }], { style: 'console' })
 const setupNow = () => (world.race ? raceSetupMenu : setupMenu)
 const overMenu = createMenu(
   [
@@ -261,7 +271,7 @@ const overMenu = createMenu(
   ],
   { style: 'console' }
 )
-menuItems.push(...[...titleMenu.items, ...setupMenu.items].filter((it) => it.type && it.id !== 'track'))
+menuItems.push(...[...titleMenu.items, ...setupMenu.items, gunsItem].filter((it) => it.type && it.id !== 'track'))
 setPreset(save.data.preset)
 
 const settingsScreen = createSettingsScreen({
@@ -281,7 +291,7 @@ const pauseButton = () => ({ x: fit.w - fit.safe.right - 88, y: fit.safe.top + 2
 const inside = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h
 
 function restart() {
-  world = newWorld({ rivals: save.data.rivals, mode: save.data.mode, aim: save.data.aim, rush: save.data.rush, round: cup?.race ?? 2, seed: 1 + Math.floor(Math.random() * 1e9) })
+  world = newWorld({ rivals: save.data.rivals, mode: save.data.mode, aim: save.data.aim, rush: save.data.rush, round: cup?.race ?? 2, guns: save.data.guns, seed: 1 + Math.floor(Math.random() * 1e9) })
   sim = world.cars[0].s
   view.reset(sim)
   acc = 0
@@ -294,7 +304,7 @@ function restart() {
 function drive() {
   restart()
   state.screen = 'playing'
-  say(cup?.race ? `Race ${cup.race + 1} of ${CUP_RACES}: ${trackName()}` : cup ? `${trackName()}. ${raceLine(save.data.style)}` : world.race ? raceLine(save.data.style) : modeLine(save.data.style, save.data.mode), 6)
+  say(cup?.race ? `Race ${cup.race + 1} of ${CUP_RACES}: ${trackName()}` : cup ? raceLine(save.data.style, save.data.guns) : world.race ? raceLine(save.data.style, save.data.guns) : modeLine(save.data.style, save.data.mode), 6)
 }
 /** On from a result: the next race of the cup, a new cup, or the same race again. */
 function goOn() {
@@ -422,6 +432,7 @@ function raceTurn(dt) {
   overMenu.select('again')
   state.screen = 'gameover'
 }
+const CAR_NAMES = ['You', 'Blue', 'Yellow', 'Purple']
 const ordinal = (n) => `${n}${['', 'st', 'nd', 'rd'][n] ?? 'th'}`
 function finishRace(place) {
   const me = world.cars[0], key = bestKey(), old = save.data.best[key], best = !cup && !mixedLap && (!old || me.time < old)
@@ -478,7 +489,7 @@ function playerEvent(e) {
   // The rest shows wherever it happens; its sound fades with distance.
   view.event(e)
   const who = typeof a === 'object' ? a : null
-  if (['loaded', 'shield', 'dry', 'crate', 'guard', 'ready'].includes(kind) && who !== me) return
+  if (['loaded', 'shield', 'dry', 'crate', 'guard', 'ready', 'empty'].includes(kind) && who !== me) return
   const [x, y] = who ? [who.s.x, who.s.y] : kind === 'bump' ? [b, c] : [a, b]
   const far = who === me ? 0 : away(x, y)
   sounds.event(kind === 'shot' ? [kind, a, b] : e, far)
@@ -492,7 +503,11 @@ function playerEvent(e) {
   }
   if (kind === 'dry' && world.mode !== 'guns') say(`Drift for a boost to earn a ${TOOL_NAMES[world.mode].toLowerCase()}`, 2)
   if (kind === 'ready') say(`${TOOL_NAMES[world.mode]} ready`, 1.2)
-  if (kind === 'trap' && (c === me || e[4] === 'gate')) say({ tyres: 'Tyres on the track', oil: 'Oil on the track', gate: 'Shortcut open' }[e[4]])
+  if (kind === 'bale' && who === me) {
+    view.shake(0.4)
+    buzz(0.6, 0.4, 170)
+  }
+  if (kind === 'trap' && (c === me || e[4] === 'gate')) say({ bales: 'Road blocked', tyres: 'Tyres on the track', oil: 'Oil on the track', gate: 'Shortcut open' }[e[4]])
   if (kind === 'slip' && who === me) {
     say('Oil', 1)
     buzz(0.15, 0.5, 260)
@@ -501,15 +516,22 @@ function playerEvent(e) {
     view.shake(0.3)
     buzz(0.4, 0.3, 120)
   }
-  if (kind === 'shot' && who === me && b !== 'blaster' && world.mode !== 'guns') buzz(0.35, 0.25, 90)
-  if (kind === 'perk' && who === me) say(b === 'ammo' && world.mode !== 'guns' ? `${TOOL_NAMES[world.mode]} ready` : PERKS[b])
+  if (kind === 'shot' && who === me && (b !== 'blaster' || world.race) && world.mode !== 'guns') buzz(b === 'blaster' ? 0.12 : 0.35, 0.25, b === 'blaster' ? 45 : 90)
+  if (kind === 'perk' && who === me) say(world.race ? { speed: 'Speed', shield: 'Repaired', ammo: 'Gun full' }[b] : b === 'ammo' && world.mode !== 'guns' ? `${TOOL_NAMES[world.mode]} ready` : PERKS[b])
   if (kind === 'shield' && world.mode !== 'guns') say('Shield', 1)
   if (kind === 'block' && who === me) {
     say(e[4] ? 'Sent back' : 'Blocked', 1.1)
     buzz(e[4] ? 0.4 : 0.15, 0.5, e[4] ? 140 : 80)
   }
-  if (kind === 'crate') say(EXTRAS[me.extra.kind])
+  if (kind === 'crate') say(world.race ? GUNS[me.gun.kind].name : EXTRAS[me.extra.kind])
+  if (kind === 'out' && world.race && b === me && who !== me) say(`${CAR_NAMES[who.id]} wrecked`, 1.6)
   if (who !== me) return
+  if (kind === 'hurt' && world.race) {
+    // Hits are many and small: a tap, not a jolt.
+    view.shake(0.14)
+    buzz(0.15, 0.25, 60)
+    return
+  }
   if (kind === 'hurt') {
     view.shake(0.35)
     buzz(0.35, 0.4, 130)
@@ -518,7 +540,7 @@ function playerEvent(e) {
   if (kind === 'out') {
     view.shake(0.8)
     buzz(0.7, 0.6, 320)
-    say('Spun out')
+    say(world.race ? 'Wrecked' : 'Spun out')
   }
 }
 
@@ -631,7 +653,7 @@ function drawRaceHud(s) {
   drawDrift(s)
   const going = R.count <= 0 && R.t < 0.8
   // Under the lights at the start, so neither covers the cars.
-  if (flashT > 0) plate(flash, fit.w / 2, R.count > 0 || going ? fit.h * 0.7 : low + 14, { align: 'center' })
+  if (flashT > 0) plate(flash, fit.w / 2, R.count > 0 || going ? fit.h * 0.55 : low + 14, { align: 'center' })
   if ((R.count > 0 && R.count <= 3) || going) {
     const text = going ? 'GO' : String(Math.ceil(R.count)), f = going ? R.t : 1 - (R.count % 1)
     ctx.save()
@@ -673,7 +695,7 @@ function drawTable(c, r) {
     c.font = ui.font('body', 700, 24)
     c.textAlign = 'left'
     c.fillText(String(i + 1), r.x + 28, y + 1)
-    c.fillText(['You', 'Blue', 'Yellow', 'Purple'][id], r.x + 106, y + 1)
+    c.fillText(CAR_NAMES[id], r.x + 106, y + 1)
     c.textAlign = 'right'
     c.fillText(String(points), r.x + r.w - 28, y + 1)
   })
@@ -696,6 +718,53 @@ function drawDrift(s) {
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillText(tag, x + 12 * k + tagW / 2, mid + 1)
+  if (world.guns) {
+    // Over it the gun, if there is one, and over that the health that is left.
+    const me = world.cars[0], fire = input.mode === 'gamepad' ? controlNames(save.data.style).fire : 'F', gun = me.gun && GUNS[me.gun.kind], line = (n, draw) => {
+      const top = y - n * (h + 10)
+      ctx.fillStyle = PLATE
+      ctx.beginPath()
+      ctx.roundRect(x, top, w, h, 12)
+      ctx.fill()
+      draw(top + h / 2)
+    }
+    line(1, (at) => {
+      ctx.font = ui.font('body', 700, 18)
+      const fireW = Math.max(tagW, ctx.measureText(fire).width + 18)
+      ctx.fillStyle = gun ? '#eef0f5' : '#8b93a3'
+      ctx.beginPath()
+      ctx.roundRect(x + 12 * k, at - 14 * k, fireW, 28 * k, 8)
+      ctx.fill()
+      ctx.fillStyle = PLATE
+      ctx.textAlign = 'center'
+      ctx.fillText(fire, x + 12 * k + fireW / 2, at + 1)
+      ctx.textAlign = 'left'
+      ctx.font = ui.font('body', 600, 22)
+      ctx.fillStyle = gun ? '#fff' : '#a9b0bf'
+      ctx.fillText(gun ? gun.name : 'No gun', x + fireW + 26 * k, at + 1)
+      if (!gun) return
+      ctx.textAlign = 'right'
+      ctx.fillStyle = '#ffcf33'
+      ctx.font = ui.font('body', 700, 26)
+      ctx.fillText(String(me.gun.n), x + w - 18 * k, at + 1)
+    })
+    line(2, (at) => {
+      ctx.textAlign = 'left'
+      ctx.font = ui.font('body', 600, 22)
+      ctx.fillStyle = '#fff'
+      ctx.fillText('Health', x + 14 * k, at + 1)
+      const from = x + 26 * k + ctx.measureText('Health').width, long = x + w - 16 * k - from, left = me.spin > 0 ? 0 : me.health / GUNS.health
+      ctx.fillStyle = '#5a5f6a'
+      ctx.beginPath()
+      ctx.roundRect(from, at - 9 * k, long, 18 * k, 5)
+      ctx.fill()
+      if (left <= 0) return
+      ctx.fillStyle = me.health <= GUNS.smoking ? '#ff5a3c' : '#6fdc5a'
+      ctx.beginPath()
+      ctx.roundRect(from, at - 9 * k, Math.max(8, long * left), 18 * k, 5)
+      ctx.fill()
+    })
+  }
   stages.forEach((to, i) => {
     const from = i ? stages[i - 1] : 0, left = x + tagW + 24 * k + i * (bar + 6 * k), full = clamp((sim.charge - from) / (to - from), 0, 1)
     const part = (width, colour) => {

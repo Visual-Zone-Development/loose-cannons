@@ -1,0 +1,191 @@
+// Run with: node --test
+// Guns in a race: picked up, soon empty, many hits to a wreck, and a road full of things to shoot.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { DT, KART, LIMIT, N, TRACKS, at, near, noIn, setTrack, targets } from '../sim.js'
+import { along, course, inCut, side } from '../course.js'
+import { newWorld, stepWorld } from '../combat.js'
+import { GUNS, KINDS, giveGun, harm } from '../guns.js'
+import { makeTrack } from '../maker.js'
+import { SKILL, racer } from '../race.js'
+
+setTrack('switchback')
+const MADE = [700, 703, 706, 709, 712, 715, 718, 721]
+function world(rivals = 0, guns = true) {
+  const w = newWorld({ guns, rivals }), [me] = w.cars
+  w.race.count = 0
+  for (const c of w.cars.slice(1)) c.ai.rest = 999
+  return { w, me, foe: w.cars[1] }
+}
+function go(w, seconds, I = noIn(), each) {
+  const ev = []
+  for (let i = 0; i < Math.round(seconds / DT); i++) {
+    each?.()
+    stepWorld(w, I, 'go', KART)
+    ev.push(...w.ev.splice(0))
+  }
+  return ev
+}
+const kinds = (ev, kind) => ev.filter((e) => e[0] === kind)
+const put = (car, k, off = 0, speed = 0) => {
+  const [x, y, h] = side(k, off)
+  Object.assign(car.s, { x, y, h, vx: Math.cos(h) * speed, vy: Math.sin(h) * speed, k, yaw: 0 })
+}
+const firing = (h) => ({ ...noIn(), ax: Math.cos(h), ay: Math.sin(h), fire: true })
+
+test('no gun, no shots; a crate gives one, and it runs out', () => {
+  const { w, me } = world(), q = w.crates[0]
+  assert.equal(kinds(go(w, 0.5, firing(0)), 'shot').length, 0)
+  Object.assign(me.s, { x: q.x, y: q.y, vx: 0, vy: 0 })
+  assert.equal(kinds(go(w, DT), 'crate').length, 1)
+  assert.ok(KINDS.includes(me.gun.kind) && q.down > 0)
+  giveGun(me, 'blaster')
+  w.crates = []
+  assert.equal(kinds(go(w, 4, firing(0)), 'shot').length, GUNS.blaster.shots)
+  assert.equal(me.gun, null)
+})
+test('a hit costs health and nothing else; it takes many to wreck a car, which then comes back whole', () => {
+  const { w, foe, me } = world(1)
+  put(foe, 200, 0, 500)
+  const speed = Math.hypot(foe.s.vx, foe.s.vy)
+  harm(w, foe, GUNS.blaster.harm, me)
+  assert.equal(Math.hypot(foe.s.vx, foe.s.vy), speed)
+  assert.equal(foe.spin, 0)
+  let hits = 1
+  while (!(foe.spin > 0)) {
+    harm(w, foe, GUNS.blaster.harm, me)
+    hits++
+  }
+  assert.ok(hits >= 10)
+  const wrecks = kinds(w.ev, 'out').length
+  assert.equal(wrecks, 1)
+  go(w, GUNS.wreck + 0.1)
+  assert.equal(foe.health, GUNS.health)
+  assert.ok(foe.safe > 1)
+  assert.equal(harm(w, foe, 50, me), false)
+})
+test('pointing at a car that drives along with you hits it, with every gun', () => {
+  for (const kind of new Set(KINDS)) {
+    const { w, me, foe } = world(1)
+    w.crates = []
+    let i = 0
+    const hold = () => {
+      const x = 700 + i++ * 500 * DT
+      Object.assign(me.s, { x, y: 2760, vx: 500, vy: 0, h: 0 })
+      Object.assign(foe.s, { x: x + 190, y: 2700, vx: 500, vy: 0, h: 0 })
+      if (!me.gun && i < 3) giveGun(me, kind)
+    }
+    go(w, 0.7, firing(Math.atan2(-60, 190)), hold)
+    assert.ok(foe.health < GUNS.health, kind)
+  }
+})
+
+test('every kind of thing beside the road does its job when shot', () => {
+  const shootAt = (kind) => {
+    const { w, me } = world(), q = w.traps.find((t) => t.kind === kind)
+    w.shots.push({ kind: 'blaster', by: me, x: q.x, y: q.y, vx: 0, vy: 0, t: 0.5, life: 0.5 })
+    put(me, (q.k + 300) % N)
+    const ev = go(w, 0.6)
+    assert.equal(kinds(ev, 'trap')[0][4], kind)
+    assert.ok(q.down > 0)
+    return w
+  }
+  assert.ok(shootAt('gate').gate > 5)
+  assert.equal(shootAt('oil').hazards.filter((z) => z.kind === 'oil').length, 1)
+  assert.equal(shootAt('tyres').hazards.filter((z) => z.kind === 'tyre').length, 6)
+  const w = shootAt('bales'), wall = w.hazards.filter((z) => z.kind === 'bale'), open = 95 - Math.max(...wall.map((z) => -Math.sign(wall[0].off) * z.off))
+  assert.equal(wall.length, 4)
+  assert.ok(open > 50, 'there is always a way past')
+  const me = w.cars[0]
+  put(me, wall[1].k, wall[1].off, 500)
+  assert.equal(kinds(go(w, DT), 'bale').length, 1)
+  assert.ok(Math.hypot(me.s.vx, me.s.vy) < 260)
+  go(w, GUNS.trap.life + 0.5)
+  assert.equal(w.hazards.length, 0)
+})
+test('signs give speed, health or a full gun', () => {
+  for (const [name, check] of [['speed', (c) => c.s.boost > 0.5], ['shield', (c) => c.health === 70], ['ammo', (c) => c.gun?.n === GUNS.blaster.shots]]) {
+    const { w, me } = world(), q = targets.find((t) => t.perk === name)
+    me.health = 20
+    w.shots.push({ kind: 'blaster', by: me, x: q.x, y: q.y, vx: 0, vy: 0, t: 0.5, life: 0.5 })
+    go(w, DT)
+    assert.ok(check(me), name)
+  }
+})
+test('nearly every made track has a shortcut that leaves and joins the road and saves real time', () => {
+  let some = 0
+  for (const n of MADE) {
+    setTrack(makeTrack(n))
+    const { cut, traps, signs } = course()
+    for (const kind of ['tyres', 'oil', 'bales']) assert.ok(traps.some((q) => q.kind === kind), `${n}: ${kind}`)
+    for (const q of traps) if (q.kind !== 'gate') assert.ok(near(q.x, q.y)[1] > LIMIT + 20)
+    assert.equal(signs.length, targets.length)
+    if (!cut) continue
+    some++
+    assert.ok((cut.kb - cut.ka) * 10.6 - cut.long > 400)
+    for (const q of targets) assert.ok(!inCut(cut, q.x, q.y, 20))
+  }
+  assert.ok(some >= 6, `${some} of ${MADE.length}`)
+  setTrack('switchback')
+})
+test('an open shortcut can be driven and the lap still counts; shut, it is a wall', () => {
+  let driven = 0
+  for (const n of MADE) {
+    setTrack(makeTrack(n))
+    for (const open of [true, false]) {
+      const { w, me } = world(), { cut } = w
+      if (!cut) continue
+      let through = false
+      w.traps = w.crates = []
+      w.race.twists = ['strips']
+      while (me.s.laps < 1 && w.t < 45) {
+        w.gate = open ? 3 : 0
+        const I = racer(w, me, SKILL[0]), ahead = (cut.ka - me.s.k + N) % N
+        if (open && ahead < 27) me.ai.cut = true
+        if (!open && ahead < 8) {
+          const [x, y] = [cut.x + cut.ux * 300, cut.y + cut.uy * 300], a = Math.atan2(y - me.s.y, x - me.s.x)
+          if (w.t < 40) Object.assign(I, { mx: Math.cos(a), my: Math.sin(a), drift: false })
+        }
+        stepWorld(w, I, 'go', KART)
+        w.ev.length = 0
+        const [t, off] = along(cut, me.s.x, me.s.y)
+        if (near(me.s.x, me.s.y)[1] > LIMIT + 10 && t > 0 && t < cut.long) {
+          through = true
+          assert.ok(Math.abs(off) < 80)
+        }
+      }
+      if (open && through) driven++
+      if (!open) assert.equal(through, false, `${n} shut`)
+      else assert.equal(me.s.laps, 1, `${n}: the lap did not count`)
+    }
+  }
+  // A driver may miss the turning now and then, but then drives on.
+  assert.ok(driven >= 6, `${driven} got through`)
+  setTrack('switchback')
+})
+test('races with guns finish, rivals shoot at cars and at the track, and nobody is wrecked over and over', () => {
+  const seen = new Set()
+  let wrecks = 0
+  for (const n of MADE.slice(0, 4)) {
+    setTrack(makeTrack(n))
+    const w = newWorld({ guns: true, rivals: 3, seed: n }), me = w.cars[0]
+    while (!me.time && w.t < 150) {
+      stepWorld(w, racer(w, me), 'go', KART)
+      for (const e of w.ev.splice(0)) {
+        seen.add(e[0])
+        if (e[0] === 'out' && e[1] === me) wrecks++
+      }
+    }
+    assert.ok(me.time > 0, `${n} never finished`)
+  }
+  for (const kind of ['crate', 'shot', 'hurt', 'trap', 'perk']) assert.ok(seen.has(kind), kind)
+  assert.ok(wrecks <= 8, `${wrecks} wrecks in four races`)
+  setTrack('switchback')
+})
+test('without guns the race is as it was: nothing to pick up or shoot', () => {
+  const { w } = world(3, false)
+  assert.ok(!w.crates.length && !w.traps.length && !w.pickups.length)
+  const ev = go(w, 20)
+  assert.ok(!['crate', 'shot', 'hurt', 'trap', 'perk', 'hit'].some((k) => kinds(ev, k).length))
+  assert.ok(TRACKS.switchback.race && at(0))
+})

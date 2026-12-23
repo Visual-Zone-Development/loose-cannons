@@ -3,6 +3,7 @@
 // It wraps the driving in sim.js without changing it: every car is still moved by step(). Nothing
 // here draws or reads a controller, and all chance comes from the world's own seed.
 import { CUT_HALF, along, course, side } from './course.js'
+import { moveArms, moveGun, railCut } from './guns.js'
 import { afterStep, beforeStep, isRace, lineUp, moveRace, placeCar, racer } from './race.js'
 import { moveTools, tactics, useTools } from './tools.js'
 import { DT, H, KART, LIMIT, N, PRESETS, S, START, TAU, TUNING, W, at, clamp, dirAt, lerp, near, newSim, noIn, setDetour, step, targets, wrap } from './sim.js'
@@ -66,18 +67,20 @@ function newCar(id, k = START, off = 0) {
 const GRID = [null, [START + 9, -46], [START + 9, 46], [START + 18, 0]]
 
 /** On a race track there is no fighting, whatever the mode asked for: see race.js. rivals: how many computer cars, 0 to 3. reload: a key of RELOADS. rush: gain speed on straights. */
-export function newWorld({ mode = 'guns', rivals = 0, reload = 'reload', aim = 'off', rush = false, round = 2, seed = 7 } = {}) {
+export function newWorld({ mode = 'guns', rivals = 0, reload = 'reload', aim = 'off', rush = false, round = 2, guns = false, seed = 7 } = {}) {
   if (isRace()) mode = 'race'
   const { crates, shields, traps, cut } = course()
-  const w = { t: 0, mode, reload, aim, rush, seed, cut, gate: 0, traps: traps.map((q) => ({ ...q, down: 0 })), hazards: [], bombs: [], volley: 0, cars: [newCar(0)], shots: [], mines: [], blasts: [], crates: (mode === 'guns' ? crates : []).map(([k, off]) => ({ k, off, x: side(k, off)[0], y: side(k, off)[1], down: 0 })), pickups: (mode === 'guns' ? [] : shields).map(([k, off]) => ({ k, off, x: side(k, off)[0], y: side(k, off)[1], down: 0 })), ev: [] }
+  const w = { t: 0, guns: mode === 'race' && guns, mode, reload, aim, rush, seed, cut, gate: 0, traps: traps.map((q) => ({ ...q, down: 0 })), hazards: [], bombs: [], volley: 0, cars: [newCar(0)], shots: [], mines: [], blasts: [], crates: (mode === 'guns' || mode === 'race' ? crates : []).map(([k, off]) => ({ k, off, x: side(k, off)[0], y: side(k, off)[1], down: 0 })), pickups: (mode === 'guns' ? [] : shields).map(([k, off]) => ({ k, off, x: side(k, off)[0], y: side(k, off)[1], down: 0 })), ev: [] }
   for (const t of targets) t.down = 0
   if (mode !== 'guns') w.cars[0].shield = 0
   placeSigns(w)
   setRivals(w, rivals)
   if (mode === 'race') {
-    lineUp(w, round)
-    setDetour(null)
-    return w
+    lineUp(w, round, guns)
+    if (!guns || !cut) {
+      setDetour(null)
+      return w
+    }
   }
   // The way through the gates: open to all for a while, and to whoever is already inside when they close.
   setDetour((s, d) => {
@@ -87,11 +90,11 @@ export function newWorld({ mode = 'guns', rivals = 0, reload = 'reload', aim = '
   return w
 }
 /** The signs share sim.js's targets: each gets a perk here, and some slide along the barrier. */
-function placeSigns({ t, mode }) {
+function placeSigns({ t, mode, guns }) {
   targets.forEach((q, i) => {
     const { x, y, h, perk, far } = course().signs[i], d = Math.sin(t * FIGHT.signs.slide + i) * far
     // Where shields lie on the road, the signs that gave them give speed.
-    q.perk = mode !== 'guns' && perk === 'shield' ? 'speed' : perk
+    q.perk = mode !== 'guns' && !guns && perk === 'shield' ? 'speed' : perk
     q.x = x + Math.cos(h) * d
     q.y = y + Math.sin(h) * d
   })
@@ -528,15 +531,21 @@ function keepInCut(w, s) {
 /** The same step where there is only racing. A car that has finished is driven round by the computer. */
 function stepRace(w, I, style, tuning = KART) {
   moveRace(w)
+  if (w.guns) placeSigns(w)
   for (const car of w.cars) {
     const mine = car.id === 0 && I && !car.time
     const [J, C] = beforeStep(w, car, mine ? I : racer(w, car), mine ? tuning : KART)
     if (!(w.race.count > 0)) step(car.s, { ...J, fire: false }, mine ? style : 'go', C)
+    if (w.guns && !(w.race.count > 0)) {
+      railCut(w, car.s)
+      moveGun(w, car, Boolean(J.fire))
+    }
     afterStep(w, car)
     for (const e of car.s.ev) w.ev.push([e[0], ...e.slice(1), car])
     car.s.ev.length = 0
   }
   bump(w)
+  if (w.guns && !(w.race.count > 0)) moveArms(w)
 }
 
 /**

@@ -17,15 +17,42 @@ export const side = (k, off) => {
   return [p[0] - Math.sin(h) * off, p[1] + Math.cos(h) * off, h]
 }
 
+/**
+ * The best shortcut a race track has room for: a straight lane that leaves the road and joins it again without
+ * too sharp a turn at either end, touches no other piece of road and saves a good stretch. Null without one.
+ */
+function findCut(ramp) {
+  const found = [], from = (i, j) => (j - i + N) % N
+  for (let ka = 60; ka < N - 60; ka += 5)
+    for (let span = 70; span < N * 0.23 && ka + span < N - 12; span += 5) {
+      const a = at(ka), b = at(ka + span), long = Math.hypot(b[0] - a[0], b[1] - a[1]), saved = span * 10.6 - long
+      if (long < 520 || long > 1500 || saved < 420) continue
+      const dir = Math.atan2(b[1] - a[1], b[0] - a[0]), into = Math.abs(wrap(dir - dirAt(ka))), out = Math.abs(wrap(dirAt(ka + span) - dir))
+      if (into > 1.05 || out > 1.05 || from(ka - 35, ramp) < 80 || from(ka + span - 35, ramp) < 80) continue
+      found.push([ka, ka + span, long, dir, saved - (into + out) * 260])
+    }
+  found.sort((p, q) => q[4] - p[4])
+  for (const [ka, kb, long, dir] of found.slice(0, 60)) {
+    const [x, y] = at(ka)
+    let clear = true, outside = 0
+    for (let t = 0; t <= long && clear; t += 24) {
+      const [k, d] = near(x + Math.cos(dir) * t, y + Math.sin(dir) * t)
+      if (d > LIMIT + 14) outside++
+      // Only the two ends may be close to road.
+      if (d < LIMIT + 60 && Math.abs(k - ka) > 46 && Math.abs(k - kb) > 46) clear = false
+    }
+    if (clear && outside > 4) return [ka, kb]
+  }
+  return null
+}
+
 let current = null
 let currentOf = null
 /** { signs, crates, shields, traps, cut } for the current track. */
 export function course() {
   if (currentOf === trackId) return current
   currentOf = trackId
-  // A race track is only road: see race.js.
-  if (TRACKS[trackId].race) return (current = { signs: [], crates: [], shields: [], traps: [], cut: null })
-  const [ka, kb] = CUTS[trackId], a = at(ka), b = at(kb), long = Math.hypot(b[0] - a[0], b[1] - a[1])
+  const { race, ramp = -999 } = TRACKS[trackId], ends = race ? findCut(ramp) : CUTS[trackId], [ka, kb] = ends ?? [0, 1], a = at(ka), b = at(kb), long = Math.hypot(b[0] - a[0], b[1] - a[1])
   const cut = { ka, kb, x: a[0], y: a[1], ux: (b[0] - a[0]) / long, uy: (b[1] - a[1]) / long, long, turn: Math.atan2(b[1] - a[1], b[0] - a[0]) }
   /** Where the shortcut crosses the rail, from either end. */
   const mouth = (from, by) => {
@@ -33,8 +60,10 @@ export function course() {
     while (near(cut.x + cut.ux * t, cut.y + cut.uy * t)[1] < LIMIT + 8) t += by
     return { t, x: cut.x + cut.ux * t, y: cut.y + cut.uy * t }
   }
-  cut.gates = [mouth(0, 4), mouth(long, -4)]
+  cut.gates = ends && [mouth(0, 4), mouth(long, -4)]
 
+  // Nothing to shoot may stand in the shortcut.
+  if (race && ends) for (let i = targets.length - 1; i >= 0; i--) if (inCut(cut, targets[i].x, targets[i].y, 40)) targets.splice(i, 1)
   let plain = 0
   const signs = targets.map(({ x, y }, i) => {
     const [k] = near(x, y), h = dirAt(k), spot = { x, y, h }
@@ -47,24 +76,28 @@ export function course() {
     }
     return { ...spot, perk: plain++ % 2 ? 'shield' : 'ammo', far: 0 }
   })
-  const crates = trackId === 'short' ? TEST_CRATES : Array.from({ length: Math.floor(N / 170) }, (_, i) => [90 + i * 170, i % 2 ? -66 : 66])
+  const apart = (i, j) => Math.min((i - j + N) % N, (j - i + N) % N)
+  // In a race the crates stand in pairs, one each side, so two cars can arm themselves at once.
+  const rows = Math.round(N / 270), pairs = Array.from({ length: rows }, (_, i) => Math.round(100 + (i * (N - 60)) / rows) % N).map((k) => (apart(k, ramp) < 45 ? (k + 75) % N : k))
+  const crates = race ? pairs.flatMap((k) => [[k, -44], [k, 44]]) : trackId === 'short' ? TEST_CRATES : Array.from({ length: Math.floor(N / 170) }, (_, i) => [90 + i * 170, i % 2 ? -66 : 66])
 
   // Shields to drive over, few enough to race for, off the quick way round by turns.
   const some = Math.max(2, Math.round(N / 600)), shields = Array.from({ length: some }, (_, i) => [Math.round(110 + (i * N) / some) % N, i % 2 ? -62 : 62])
 
-  // Tyre stacks and oil barrels by turns, on whichever side has room.
+  // Tyre stacks and oil barrels by turns, and in a race bales to block the road, on whichever side has room.
+  const KINDS = race ? ['bales', 'tyres', 'oil'] : ['tyres', 'oil']
   const traps = [], gap = N / Math.round(N / 118)
   for (let i = 0; i < Math.round(N / 118); i++)
     place: for (const nudge of [0, 10, -10, 20, -20, 30])
       for (const s of i % 2 ? [1, -1] : [-1, 1]) {
         const k = Math.round(66 + i * gap + nudge) % N, [x, y] = side(k, s * (LIMIT + 32))
-        if (near(x, y)[1] < LIMIT + 28 || inCut(cut, x, y, 70) || signs.some((q) => Math.hypot(q.x - x, q.y - y) < 125 + q.far)) continue
-        traps.push({ kind: traps.length % 2 ? 'oil' : 'tyres', k, s, x, y })
+        if (near(x, y)[1] < LIMIT + 28 || (ends && inCut(cut, x, y, 70)) || (race && (apart(k, ramp) < 40 || apart(k, 20) < 30)) || signs.some((q) => Math.hypot(q.x - x, q.y - y) < 125 + q.far)) continue
+        traps.push({ kind: KINDS[traps.length % KINDS.length], k, s, x, y })
         break place
       }
   // Hitting the bar at the way in opens both gates.
-  traps.push({ kind: 'gate', k: ka, s: 0, x: cut.gates[0].x, y: cut.gates[0].y })
-  current = { signs, crates, shields, traps, cut }
+  if (ends) traps.push({ kind: 'gate', k: ka, s: 0, x: cut.gates[0].x, y: cut.gates[0].y })
+  current = { signs, crates, shields, traps, cut: ends ? cut : null }
   return current
 }
 

@@ -1,6 +1,7 @@
 // The drift race: grid, countdown, positions, finish, the jump, boost chains, and the drivers who race you.
 // No shooting. Like combat.js it only wraps the driving in sim.js; stepWorld() there calls in here.
 import { side } from './course.js'
+import { GUNS, gunplay, harm, throughCut } from './guns.js'
 import { DT, KART, LIMIT, N, S, START, TRACKS, TUNING, clamp, dirAt, near, noIn, trackId, wrap } from './sim.js'
 
 /** Every number of the race worth tuning. Seconds and world units (a car is 54 long). */
@@ -55,8 +56,11 @@ export function rampAt() {
   return { k, x, y, h }
 }
 
-/** Set the cars of a fresh world on the grid, the player last. round: 0 to 2, how far into a cup; rivals warm up. */
-export function lineUp(w, round = 2) {
+/** Set the cars of a fresh world on the grid, the player last. round: 0 to 2, how far into a cup; rivals warm up. guns: see guns.js. */
+export function lineUp(w, round = 2, guns = false) {
+  w.guns = guns
+  w.pickups = []
+  if (!guns) Object.assign(w, { traps: [], crates: [] })
   // Seeds close together start alike; a few turns set them apart.
   for (let i = 0; i < 6; i++) roll(w)
   // Who is quick today: the three rivals' skills, dealt out afresh each race.
@@ -68,7 +72,7 @@ export function lineUp(w, round = 2) {
 export function placeCar(c) {
   const [back, off] = GRID[c.id], k = START + back, [x, y, h] = side(k, off)
   Object.assign(c.s, { x, y, h, px: x, py: y, ph: h, aim: h, k: (k + N) % N })
-  Object.assign(c, { safe: 0, shield: 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, time: 0, best: 0, place: c.id ? c.id : 4 })
+  Object.assign(c, { safe: 0, shield: 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, health: GUNS.health, gun: null, gap: 0, spin: 0, turn: 0, calm: 9, time: 0, best: 0, place: c.id ? c.id : 4 })
 }
 
 /** First to last: those who have finished, then by how far they have come. */
@@ -108,6 +112,11 @@ export function racer(w, car, skill = car.skill ?? SKILL[car.id], how = 'drift')
     for (const q of w.race.strips) if ((q.k - k + N) % N < 34) lane = q.off
     for (const q of w.hazards) if ((q.k - k + N) % N < 38 && Math.abs(q.off - lane) < 56) lane = q.off > 0 ? q.off - 64 : q.off + 64
   }
+  // Over a crate when unarmed, on whichever side is nearer.
+  if (w.guns && how === 'drift' && !car.gun) {
+    const c = w.crates.filter((q) => !(q.down > 0) && (q.k - k + N) % N < 30).sort((a, b) => Math.abs(a.off - ai.lane) - Math.abs(b.off - ai.lane))[0]
+    if (c) lane = c.off
+  }
   // Round whoever is just ahead, on the side with more room, rather than into the back of them.
   const c = Math.cos(s.h), n = Math.sin(s.h)
   for (const { s: q } of w.cars) {
@@ -143,6 +152,16 @@ export function racer(w, car, skill = car.skill ?? SKILL[car.id], how = 'drift')
     // Sliding, the car travels to the outside of where it points: point further in.
     if (s.drift) to += clamp(wrap(s.h - Math.atan2(s.vy, s.vx)), -0.6, 0.6) * 0.55
   }
+  if (w.guns && how === 'drift') {
+    const go = throughCut(w, car)
+    if (go) {
+      to = Math.atan2(go[1] - s.y, go[0] - s.x)
+      I.drift = Math.abs(wrap(to - s.h)) > 0.35
+      // Lifts off for a sharp turning.
+      if (Math.abs(wrap(to - s.h)) > 0.5 && v > 430) pace = 0.6
+    }
+    if (car.id) gunplay(w, car, I)
+  }
   I.mx = Math.cos(to) * pace
   I.my = Math.sin(to) * pace
   return I
@@ -152,6 +171,7 @@ export function racer(w, car, skill = car.skill ?? SKILL[car.id], how = 'drift')
 export function beforeStep(w, car, I, C) {
   const R = w.race, s = car.s
   if (R.count > 0) return [noIn(), C]
+  if (car.spin > 0) return [{ ...noIn(), brake: 0.3 }, C]
   const W = RACE.wake, c = Math.cos(s.h), n = Math.sin(s.h)
   const behind = !(car.air > 0) && w.cars.some(({ s: q }) => {
     const dx = q.x - s.x, dy = q.y - s.y, f = dx * c + dy * n
@@ -249,7 +269,7 @@ function meet(w, car) {
   car.slick = Math.max(0, car.slick - DT)
   if (car.height > 8) return
   for (const z of w.hazards) {
-    if (z.age < RACE.twist.land) continue
+    if (z.age < RACE.twist.land || z.kind === 'bale') continue
     const dx = s.x - z.x, dy = s.y - z.y
     if (z.kind === 'tyre') {
       if (Math.hypot(dx, dy) > RACE.tyre.size) continue
@@ -257,6 +277,7 @@ function meet(w, car) {
       s.vy *= RACE.tyre.slow
       z.life = 0
       w.ev.push(['tyre', car, z.x, z.y])
+      if (w.guns) harm(w, car, GUNS.tyre, z.by)
     } else if (((dx * Math.cos(z.h) + dy * Math.sin(z.h)) / RACE.oil.long) ** 2 + ((dy * Math.cos(z.h) - dx * Math.sin(z.h)) / RACE.oil.wide) ** 2 < 1) {
       if (!(car.slick > 0)) w.ev.push(['slip', car])
       car.slick = RACE.oil.time
@@ -276,7 +297,7 @@ function meet(w, car) {
 export function moveRace(w) {
   const R = w.race
   for (const z of w.hazards) z.age += DT
-  if (w.hazards.some((z) => z.life <= 0)) w.hazards = w.hazards.filter((z) => z.life > 0)
+  if (w.hazards.some((z) => z.age >= z.life)) w.hazards = w.hazards.filter((z) => z.age < z.life)
   if (R.count > 0) {
     const was = Math.ceil(R.count)
     R.count -= DT

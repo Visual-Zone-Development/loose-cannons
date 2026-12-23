@@ -2,9 +2,10 @@
   "$schema": "https://raw.githubusercontent.com/Visual-Zone-Development/pushplay-kit/v1/schema/manifest.schema.json",
   "id": "top-down-racer",
   "name": "Top-Down Racer",
-  "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Every race of the cup is on a brand new track, and it changes while you race. On four more tracks you can fight as well. Duel with charged shots everyone sees coming, set off traps beside the track, or lob bombs where they are about to be. This is a test build: try it all and tune the car until it feels right.",
-  "version": "0.10.1",
+  "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Grab a gun, and shoot open shortcuts, block the road or go for your rivals. Every race of the cup is on a brand new track. On four more tracks you can fight as well. Duel with charged shots everyone sees coming, set off traps beside the track, or lob bombs where they are about to be. This is a test build: try it all and tune the car until it feels right.",
+  "version": "0.11.0",
   "whatsNew": {
+    "0.11.0": "Guns in the races: pick one up, use its few shots well. Cars have plenty of health, so it takes many hits to wreck one. Better still, shoot the track: open a shortcut, block the road with bales, spill oil and tyres, or hit a sign for speed, repairs or shots",
     "0.10.1": "The hook is gone again: back to pure drifting while we work out the gun",
     "0.10.0": "The hook: hold fire to catch a yellow post and whip round the bend, or catch a rival and pull yourself up to them",
     "0.9.0": "The Surprise cup: three races, each on a brand new track nobody has seen before. Oil, loose tyres or boost strips turn up as you go, rivals have good and bad days, and points decide the cup",
@@ -25,9 +26,9 @@
     "cover": "art/cover.html",
     "hero": "art/hero.html",
     "screenshots": [
-      "art/screenshots/cup.png",
-      "art/screenshots/drift.png",
-      "art/screenshots/jump.png"
+      "art/screenshots/guns.png",
+      "art/screenshots/shortcut.png",
+      "art/screenshots/drift.png"
     ]
   },
   "howToPlay": [
@@ -47,7 +48,7 @@
       "keyboard": "Mouse"
     },
     {
-      "action": "Power shot (hold), trap shot or lob",
+      "action": "Fire the gun you picked up",
       "gamepad": "R2",
       "keyboard": "Click or F"
     },

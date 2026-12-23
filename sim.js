@@ -45,7 +45,7 @@ const LIMIT=TUNING.half+TUNING.verge;
 let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
 /* Lay a track: everything that reads S, N, W, H and targets follows it. */
 function setTrack(id){if(!TRACKS[id])id='short';if(id===trackId)return;const T=TRACKS[id];trackId=id;W=T.W;H=T.H;ponds=T.ponds;seed=7;S.length=0;for(const p of T.S??(id==='short'?spline(T.P,44):layOut(T.P)))S.push(p);N=S.length;
- const spots=T.race?[]:id==='short'?[60,130,190,250,320,385,450,520,590]:Array.from({length:Math.floor(N/72)-1},(_,i)=>90+i*72);
+ const spots=T.race?Array.from({length:Math.floor((N-150)/96)},(_,i)=>110+i*96):id==='short'?[60,130,190,250,320,385,450,520,590]:Array.from({length:Math.floor(N/72)-1},(_,i)=>90+i*72);
  targets.length=0;targets.push(...spots.map((i,n)=>{for(const s of n%2?[1,-1]:[-1,1]){const a=dirAt(i)+s*Math.PI/2,r=LIMIT+42,x=at(i)[0]+Math.cos(a)*r,y=at(i)[1]+Math.sin(a)*r;if(near(x,y)[1]>LIMIT+30&&x>40&&y>40&&x<W-40&&y<H-40)return{x,y,down:0}}}).filter(Boolean))}
 setTrack('short');
 /* Simulation: a pure fixed step of 1/120 s */

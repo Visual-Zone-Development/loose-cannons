@@ -4,9 +4,10 @@ import { KART, TUNING, clamp, lerp, targets, trackId, wrap } from './sim.js'
 import { FIGHT } from './combat.js'
 import { CUT_HALF, course } from './course.js'
 import { PITCH, buildScene } from './scene.js'
+import { GUNS } from './guns.js'
 import { RACE } from './race.js'
 import { TOOLS } from './tools.js'
-import { PAINT, THREE, ballGeometry, boltGeometry, box, createBomb, createBumper, createCar, createCrate, createGate, createMine, createOil, createPad, createRocket, createSign, createStrip, createTrap, createTyre, ringMaterial, shieldRings, solid, toGeometry } from './models.js'
+import { PAINT, THREE, ballGeometry, boltGeometry, box, createBale, createBomb, createBumper, createCar, createCrate, createGate, createHealth, createMine, createOil, createPad, createRocket, createSign, createStrip, createTrap, createTyre, ringMaterial, shieldRings, solid, toGeometry } from './models.js'
 
 const TAU = Math.PI * 2
 const SPARK = ['#ffffff', '#4db8ff', '#ffb01f', '#e05cff']
@@ -72,6 +73,10 @@ function trapCard(kind) {
     g.lineWidth = 15
     g.arc(64, 53, 22, 0, TAU)
     g.stroke()
+  } else if (kind === 'bales') {
+    g.fillRect(48, 24, 32, 23)
+    g.fillRect(29, 55, 32, 23)
+    g.fillRect(67, 55, 32, 23)
   } else if (kind === 'oil') {
     g.moveTo(64, 20)
     g.bezierCurveTo(74, 40, 88, 48, 86, 66)
@@ -130,6 +135,13 @@ export function createView(canvas, { quality = 'high' } = {}) {
   })
   // Wind streaming past a car that is flying down a straight or sits in another's slipstream.
   const strips = pool(moving, () => createStrip(RACE.strip.long, RACE.strip.half))
+  const balers = pool(moving, createTrap.bales), bales = pool(moving, createBale)
+  const health = PAINT.map(() => {
+    const h = createHealth(-(Math.PI / 2 - PITCH))
+    h.g.visible = false
+    moving.add(h.g)
+    return h
+  })
   const wind = pool(moving, () => new THREE.Mesh(box(70, 1.5, 2.6, 0, 0, 0), flat('#ffffff', 0.5)))
   let gusts = []
   const signs = Object.fromEntries(['speed', 'shield', 'ammo'].map((perk) => [perk, pool(moving, () => {
@@ -162,7 +174,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     return g
   })
   // Traps, what they leave, and bombs with the circle where each will land.
-  const cards = Object.fromEntries(['tyres', 'oil', 'gate'].map((k) => [k, trapCard(k)]))
+  const cards = Object.fromEntries(['tyres', 'oil', 'gate', 'bales'].map((k) => [k, trapCard(k)]))
   const symbols = pool(moving, () => {
     const m = new THREE.Sprite(cards.oil)
     m.scale.set(62, 62, 1)
@@ -235,6 +247,10 @@ export function createView(canvas, { quality = 'high' } = {}) {
     if (e === 'tyre') {
       if (a.id === 0) trauma = Math.min(1, trauma + 0.4)
       burst(12, b, c, 230, 0.4, 7, ['#f4efe6', '#e23a28'], 14)
+    }
+    if (e === 'bale') {
+      if (a.id === 0) trauma = Math.min(1, trauma + 0.5)
+      burst(16, b, c, 240, 0.5, 7, ['#e8bd5a', '#f7dd95', '#b98a35'], 14)
     }
     if (e === 'strip') burst(8, a.s.x, a.s.y, 200, 0.35, 6, ['#ff7a1f', '#ffffff'], 10)
     if (e === 'land') {
@@ -309,7 +325,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     const { group, top, gun, front, ring, bumper } = cars[k], s = car.s, turn = car.turn ?? 0
     group.visible = true
     group.position.set(x, 1.9 + (car.height ?? 0), y)
-    gun.visible = world?.mode !== 'race'
+    gun.visible = world?.mode !== 'race' || Boolean(car.gun)
     group.rotation.y = -(h + turn)
     // The body leans out of a turn, and squats under a boost.
     top.rotation.x = clamp(-s.yaw * 0.035, -0.13, 0.13)
@@ -391,7 +407,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     })
     drawTools(world, dt)
     for (const perk in signs) {
-      const mine = targets.filter((q) => q.perk === perk)
+      const mine = world.race && !world.guns ? [] : targets.filter((q) => q.perk === perk)
       signs[perk](mine.length, (g, i) => {
         const q = mine[i], gone = q.down > 0, up = gone ? 10 : 34, { board, post } = g.userData
         // The board stands where, seen from the camera, it covers the spot a shot has to reach.
@@ -429,8 +445,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
     })
     for (const c of charges.slice(world.cars.length)) c.g.visible = false
 
-    const set = world.mode === 'traps' ? world.traps.filter((q) => !(q.down > 0)) : [], of = (k) => set.filter((q) => q.kind === k)
-    for (const [show, list] of [[stacks, of('tyres')], [barrels, of('oil')]]) show(list.length, (m, i) => {
+    const set = world.mode === 'traps' || world.guns ? world.traps.filter((q) => !(q.down > 0)) : [], of = (k) => set.filter((q) => q.kind === k)
+    for (const [show, list] of [[stacks, of('tyres')], [barrels, of('oil')], [balers, of('bales')]]) show(list.length, (m, i) => {
       m.position.set(list[i].x, 0, list[i].y)
       m.scale.setScalar(1.05)
     })
@@ -445,6 +461,25 @@ export function createView(canvas, { quality = 'high' } = {}) {
       m.position.set(lerp(z.fx, z.x, f), 9 + Math.sin(f * Math.PI) * 60, lerp(z.fy, z.y, f))
       m.rotation.set(f * TAU, i, 0)
       m.scale.setScalar(1.15 * out)
+    })
+    const straw = lying('bale')
+    bales(straw.length, (m, i) => {
+      const z = straw[i], f = Math.min(1, z.age / 0.45), out = Math.min(1, (z.life - z.age) * 3)
+      m.position.set(lerp(z.fx, z.x, f), 2 + Math.sin(f * Math.PI) * 70, lerp(z.fy, z.y, f))
+      m.rotation.set(0, -z.h + Math.PI / 2 + (i % 2 ? 0.12 : -0.1), (1 - f) * TAU)
+      m.scale.setScalar(1.12 * out)
+    })
+    // Health shows over whoever has lost some, and a car near the end of its health smokes.
+    health.forEach(({ g, left, low }, i) => {
+      const car = world.cars[i]
+      g.visible = Boolean(world.guns && car && car.health < GUNS.health && !(car.spin > 0))
+      if (!g.visible) return
+      const { x, y, z } = cars[i].group.position, weak = car.health <= GUNS.smoking
+      g.position.set(x, y + 40, z - 22)
+      left.visible = !weak
+      low.visible = weak
+      left.scale.x = low.scale.x = Math.max(0.03, car.health / GUNS.health)
+      if (weak && dt > 0 && Math.random() < dt * 26 * tier.puffs) puff(x, z, -car.s.vx * 0.05, -car.s.vy * 0.05, 0.7, 9, Math.random() < 0.6 ? '#4a4452' : '#77707f', 20, 60)
     })
     oils(pools.length, (m, i) => {
       const z = pools[i], f = Math.min(1, z.age / 0.45, (z.life - z.age) * 2)
@@ -474,8 +509,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
     ajar += ((world.gate > 0 ? 1 : 0) - ajar) * Math.min(1, dt * 9)
     const { cut } = course()
     gates.forEach(({ g, bar }, i) => {
-      g.visible = Boolean(cut)
-      if (!cut) return
+      g.visible = Boolean(cut) && (world.guns || !world.race)
+      if (!g.visible) return
       // Hung on the lane's left post, swinging into the lane.
       const q = cut.gates[i]
       g.position.set(q.x + cut.uy * CUT_HALF, 0, q.y - cut.ux * CUT_HALF)
@@ -547,7 +582,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     })
     // The charge line or the landing ring says it better, when there is one.
     const me = world?.cars[0]
-    aimLine.visible = Boolean(s.aiming) && !world?.race && !(me && (me.spin > 0 || me.charge > 0 || me.spot))
+    aimLine.visible = Boolean(s.aiming) && (!world?.race || Boolean(me.gun)) && !(me && (me.spin > 0 || me.charge > 0 || me.spot))
     aimLine.position.set(x, 0, y)
     aimLine.rotation.y = -s.aim
     if (world) drawWorld(world, dt)

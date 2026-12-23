@@ -166,8 +166,21 @@ export const createTyre = (i) => {
   const m = mesh([[new THREE.TorusGeometry(12, 6.6, 6, 10).rotateX(Math.PI / 2), RUBBER[i % 2]]], { plain: false })
   return m
 }
+const baleParts = (x, y, z) => [[box(34, 20, 24, x, y, z), '#e8bd5a'], [box(5, 21, 25, x - 8, y, z), '#b98a35'], [box(5, 21, 25, x + 8, y, z), '#b98a35']]
+export const createBale = () => mesh(baleParts(0, 10, 0), { plain: false })
+/** A car's health, over its roof: a dark strip and the part that is left, leaning back to face the camera. */
+export function createHealth(lean) {
+  const g = new THREE.Group(), bar = (long, high, z, c) => mesh([[box(long, high, 1, 0.5 * long, 0, z), c]], { shadow: false, material: glow })
+  const back = bar(50, 9, 0, '#1e1730'), left = bar(46, 5, 1, '#6fdc5a'), low = bar(46, 5, 1, '#ff5a3c')
+  back.position.x = -25
+  left.position.x = low.position.x = -23
+  g.add(back, left, low)
+  g.rotation.x = lean
+  return { g, left, low }
+}
 /** The standing traps: a pair of tyre stacks, and a pair of oil barrels. */
 export const createTrap = {
+  bales: () => mesh([...baleParts(-18, 10, 0), ...baleParts(18, 10, 0), ...baleParts(0, 31, 0)], { plain: false }),
   tyres: () => mesh([-17, 17].flatMap((x, j) => Array.from({ length: 5 - j }, (_, i) => [new THREE.TorusGeometry(12, 6.6, 5, 9).rotateX(Math.PI / 2).translate(x, 7 + i * 11, j * 5), RUBBER[(i + j) % 2]])), { plain: false }),
   oil: () => mesh([-17, 17].flatMap((x) => [[cyl(15, 15, 38, 10, x, 19, 0), '#35406b'], [cyl(15.8, 15.8, 4, 10, x, 10, 0), '#ffcf33'], [cyl(15.8, 15.8, 4, 10, x, 29, 0), '#ffcf33'], [cyl(12, 12, 2, 10, x, 38.6, 0), '#4a5a8c']]), { plain: false })
 }

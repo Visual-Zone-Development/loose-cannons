@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.10.1*
+*Status: a test, not the game · Version: 0.11.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -17,7 +17,7 @@ attacks. Driving skill comes first, items second. References: GeneRally and Circ
 | Steering style | Point and go / Point to steer / Classic | **Point and go**: it felt good on the Deck. The others stay in the menu for now |
 | What makes driving fun | Drift and boost / brake and line / beat the clock | **Drift and boost** chosen 2026-12-23 and being tried in the drift race. On the older tracks full stick all the way is the fastest way round, so nothing was asked of the driver |
 | What brings a player back | New tracks, surprises, a cup | Being tried in the Surprise cup, after the driving "felt good" (2026-12-23). The Kart handling is settled for now: don't change it in passing |
-| What makes it unlike other racers | A gun that fits the drift race / paint the road by drifting / others | Open. A **hook** for posts and rivals was tried in 0.10.0 and turned down by the owner (2026-12-23); it is in the git history |
+| What makes it unlike other racers | A gun for the track as much as for the cars / paint the road by drifting / others | **Guns for the track** being tried (0.11.0), to the owner's own brief: guns as pickups, a lot of health, things beside the road to shoot. A **hook** for posts and rivals was tried in 0.10.0 and turned down by the owner (2026-12-23); it is in the git history |
 | Handling | Grippy / Balanced / Slidey, or custom numbers | Open: this test is to choose it |
 | What the right stick is for | Duel / Traps / Lob / Guns | Open: 0.6.0 is to choose it. Guns, as in 0.5.1, was a mess in a pack, hard to block and too easy to hit with |
 | Weapons | Scatter, rocket, bouncer, mines | Open: only in Guns for now |
@@ -33,7 +33,7 @@ attacks. Driving skill comes first, items second. References: GeneRally and Circ
 | Controller | Point and go | Point to steer, Classic |
 |---|---|---|
 | Left stick | Steers and sets speed | Picks the direction / turns the car |
-| RT | Power shot (hold), trap shot, lob or blaster | Accelerate (analogue) |
+| RT | The gun you picked up in a race; power shot (hold), trap shot, lob or blaster elsewhere | Accelerate (analogue) |
 | LT | Drift | Brake (analogue) |
 | LB | Block (pulling the stick back hard brakes) | Drift |
 | Left stick click | – | Block |
@@ -59,6 +59,21 @@ drive, so neither is listed, and the title screen says a controller or keyboard 
   place to read the values out. Changing one makes a fourth handling, Custom, which is kept.
 - Best laps are kept per steering style and handling, and laps with rivals apart from laps alone. A lap during which either changed isn't saved,
   and changing a Custom number clears Custom's best laps.
+
+## Guns in the races
+On unless Car setup → Right stick says Nothing. Rules, numbers (`GUNS`) and the rivals' use of them are in `guns.js`; the driving is untouched.
+- **A gun comes from a crate** and is gone when its shots are: blaster 10, scatter 4, rocket 2, bouncer 6. Crates stand in pairs, four to six
+  pairs a lap. The gun shows on the roof, so everyone sees who is armed. Shots keep the car's own speed (point at a car and you hit it).
+- **Health is 100** and a blaster hit takes 9. A hit does nothing to the driving. At nothing the car spins for 1.1 s and comes back whole,
+  2.5 s untouchable. A small bar shows over a car that has lost some; under 35 it smokes. In scripted races the player is
+  wrecked about once a race.
+- **Things to shoot**, each under its pink symbol: the **gate** opens the shortcut for everyone for 8 s; **bales** wall off most of the road
+  but never all of it; **tyres** and **oil** land on it. They clear after 9 s. A near miss is bent on to them.
+- **Shortcuts** are found by `findCut()` in `course.js`: a straight lane across a loop of the road, clear of other road, with no sharp turn at either end.
+  About nine made tracks in ten have one, and it saves up to about 3 s.
+- **Signs:** speed (a boost), shield (50 health), ammo (a full gun).
+- **Rivals** shoot at whoever they pick at random, not at someone just hit, and go for the gate, traps that would land in front of
+  someone else, and signs. They take an open shortcut about two times in three, and sometimes miss the turning.
 
 ## The Surprise cup
 What Drive starts. Three races by the drift race's rules, 10, 7, 4 and 2 points, level points settled by the last race.
@@ -180,6 +195,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   Settings, so the handling is judged without them. No music.
 
 ## Changelog
+- 0.11.0: Guns in the races: pickups, health, a shortcut on nearly every track, bales, and signs that give perks.
 - 0.10.1: The hook taken out.
 - 0.10.0: The hook: swing round posts, pull up to rivals.
 - 0.9.0: The Surprise cup: a new track every race, surprises from lap to lap, rivals whose form changes, points.
