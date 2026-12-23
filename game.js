@@ -23,6 +23,7 @@ import { createView, noGraphicsChip } from './view.js'
 import { WEAPON_ICONS, drawPerk } from './icons.js'
 import { PAINT } from './models.js'
 import { createCarSounds } from './sound.js'
+import { createMusic, tuneFor } from './music.js'
 import { STYLES, controlLine, controlNames, modeLine, raceLine, readPad, readKeys, rumble } from './controls.js'
 
 /** The id in pushplay.json: saves are kept under it, so it never changes. */
@@ -38,6 +39,7 @@ input.attach(canvas, 1280, 800)
 const settings = createSettings(ID, { rumble: true, engine: false })
 const audio = createAudio({ settings })
 const sounds = createCarSounds(audio)
+const music = createMusic(audio)
 // custom: the player's own tuning, kept beside the three presets once they change a number.
 const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, mode: 'duel', aim: 'off', rush: true, track: 'sunny', met: '', cups: 0, won: {}, guns: true, storms: true, placed: {} })
 
@@ -365,7 +367,7 @@ const settingsScreen = createSettingsScreen({
   name: 'Top-Down Racer',
   extra: [
     { id: 'rumble', label: 'Rumble', type: 'toggle', value: true, section: 'Controller', description: 'A light buzz for walls, boosts and hits.' },
-    { id: 'engine', label: 'Engine and tyre sounds', type: 'toggle', value: false, section: 'Sound', description: 'Off at first, so you judge the handling by feel alone.' }
+    { id: 'motor', label: 'Engine and tyre sounds', type: 'toggle', value: true, section: 'Sound', description: 'Your own engine and tyres. Turn it off to hear only the race around you.' }
   ]
 })
 
@@ -605,7 +607,8 @@ function playerEvent(e) {
   if (['loaded', 'shield', 'dry', 'crate', 'guard', 'ready', 'empty'].includes(kind) && who !== me) return
   const [x, y] = who ? [who.s.x, who.s.y] : kind === 'bump' ? [b, c] : [a, b]
   const far = who === me ? 0 : away(x, y)
-  sounds.event(kind === 'shot' ? [kind, a, b] : e, far)
+  sounds.event(e, far)
+  if ((kind === 'out' || kind === 'boom') && far < 0.35) music.duck()
   if (kind === 'boom' && far < 0.3) {
     view.shake(0.5 * (1 - far / 0.3))
     buzz(0.4, 0.3, 140)
@@ -1223,8 +1226,9 @@ function frame(now) {
   fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05
   input.update(dt)
   update(dt)
-  sounds.update(state.screen === 'playing' ? sim : null, settings.data.engine)
+  sounds.update(state.screen === 'playing' ? sim : null, settings.data.motor, world.cars[0].air > 0)
   sounds.weather(state.screen === 'playing' ? world.storm : null)
+  music.play(tuneFor(state.screen, Boolean(world.race) && sim.laps >= world.race.laps - 1), world)
   draw(dt)
   if (debug) drawDebug()
 }

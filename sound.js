@@ -1,157 +1,293 @@
-// The car's sounds, all made in code: short ones for boosts, walls, shots, targets and laps, and an
-// engine and tyre loop that is off until the player turns it on in Settings.
+// The car's sounds: real recordings for whatever hits, shoots, breaks or lands, and air and notes made in
+// code. The recordings are in sounds/race.wav, cut up by sounds/cuts.js. The music is in music.js.
+
+import { CUTS, RATE } from './sounds/cuts.js'
+
+/** What each storm sounds like: the rain recording, then the wind's loudness, pitch and how narrow it is. */
+const SKIES = { rain: [0.75, 0.22, 420, 1.2], night: [0.75, 0.22, 420, 1.2], mud: [0.6, 0.3, 300, 1], sand: [0, 0.75, 900, 0.8], snow: [0, 0.8, 520, 1.6], fog: [0, 0.4, 240, 1] }
+/** How loud each kind of sound is, so that nothing buries the rest. */
+const LEVEL = { drift: 0.95, guns: 0.85, hits: 1, calls: 1, storm: 1.1, tools: 1 }
+const ENGINE = 0.27, WEATHER = 0.6
+/** Most sounds at once. Past it, only what happens close by is heard. */
+const VOICES = 28
+
+/** Revs from speed, up through four gears: 0 idle to about 1.2 flat out in a boost. */
+export function revs(speed, { drift = false, boost = false, air = false } = {}) {
+  const at = (speed / 640) * 4, gear = Math.min(3, Math.floor(at)), part = Math.min(1.12, at - gear)
+  return Math.min(1.25, (gear ? 0.52 + 0.4 * part : 0.12 + 0.8 * part) + gear * 0.035 + (air ? 0.22 : 0) + (boost ? 0.1 : 0) + (drift ? 0.06 : 0))
+}
 
 export function createCarSounds(audio) {
-  let loop = null, sky = null
-  /** What each storm sounds like: the pitch its hiss is centred on, how narrow, how loud. */
-  const SKIES = { rain: [2600, 0.5, 0.075], night: [2400, 0.5, 0.075], mud: [700, 0.7, 0.09], sand: [900, 0.8, 0.1], snow: [480, 1, 0.09], fog: [260, 0.8, 0.05] }
+  const ctx = audio.ctx
+  if (!ctx) return { event() {}, update() {}, weather() {}, ready: Promise.resolve() }
+  const bufs = {}, last = {}
+  let voices = 0, near = 1, level = 1
+  // One limiter over everything here, so a pile-up of sounds never crackles.
+  const dest = ctx.createDynamicsCompressor()
+  dest.threshold.value = -5
+  dest.ratio.value = 14
+  dest.attack.value = 0.002
+  dest.release.value = 0.12
+  dest.knee.value = 4
+  dest.connect(audio.buses.sfx)
 
-  function build() {
-    const c = audio.ctx
-    const out = c.createGain()
-    out.gain.value = 0
-    out.connect(audio.buses.sfx)
-    const osc = c.createOscillator()
-    osc.type = 'sawtooth'
-    const low = c.createBiquadFilter()
-    low.type = 'lowpass'
-    low.frequency.value = 420
-    const engine = c.createGain()
-    engine.gain.value = 0.09
-    osc.connect(low).connect(engine).connect(out)
-    osc.start()
-    const buffer = c.createBuffer(1, c.sampleRate, c.sampleRate)
-    const data = buffer.getChannelData(0)
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
-    const hiss = c.createBufferSource()
-    hiss.buffer = buffer
-    hiss.loop = true
-    const band = c.createBiquadFilter()
-    band.type = 'bandpass'
-    band.frequency.value = 1500
-    band.Q.value = 1.6
-    const tyres = c.createGain()
-    tyres.gain.value = 0
-    hiss.connect(band).connect(tyres).connect(out)
-    hiss.start()
-    return { out, osc, low, tyres }
+  const noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
+  noiseBuf.getChannelData(0).forEach((_, i, d) => (d[i] = Math.random() * 2 - 1))
+  // The echo off the hills behind the loudest sounds.
+  const tail = ctx.createConvolver(), ir = ctx.createBuffer(2, Math.floor(ctx.sampleRate * 1.3), ctx.sampleRate), wet = ctx.createGain()
+  for (let c = 0; c < 2; c++) ir.getChannelData(c).forEach((_, i, d) => (d[i] = (Math.random() * 2 - 1) * Math.exp((-5 * i) / d.length) * 0.5))
+  tail.buffer = ir
+  wet.gain.value = 0.35
+  tail.connect(wet).connect(dest)
+
+  // Until the recordings are in, only what is made in code is heard.
+  const ready = Promise.resolve(audio.load(new URL('./sounds/race.wav', import.meta.url).href)).then((all) => {
+    if (!all) return
+    const x = all.getChannelData(0), k = all.sampleRate / RATE
+    for (const [name, [from, long]] of Object.entries(CUTS)) {
+      const b = ctx.createBuffer(1, Math.floor(long * k), all.sampleRate), at = Math.round(from * k)
+      b.getChannelData(0).set(x.subarray(at, at + b.length))
+      bufs[name] = b
+    }
+  }).catch(() => {})
+
+  const vary = (by) => 1 + (Math.random() * 2 - 1) * by
+  const up = (k) => 2 ** (k / 12)
+  const C5 = 523.25
+  /** How hard a knock was, from its speed. */
+  const force = (v) => Math.min(1, 0.35 + v / 700)
+  /** Where a sound goes: g is its loudness, and what is far away is quieter and duller. */
+  function out(g, { lp, hp, room } = {}) {
+    const node = ctx.createGain()
+    node.gain.value = g * near * level
+    let end = node
+    const cut = Math.min(lp ?? 20000, near < 1 ? 900 + 9000 * near * near : 20000)
+    for (const [type, f] of [['lowpass', cut < 16000 && cut], ['highpass', hp]]) {
+      if (!f) continue
+      const q = filter(type, f, 1)
+      end.connect(q)
+      end = q
+    }
+    end.connect(dest)
+    if (room) end.connect(tail)
+    return node
+  }
+  function voice(src, from, stop, offset) {
+    voices++
+    src.onended = () => voices--
+    offset === undefined ? src.start(from) : src.start(from, offset)
+    if (stop) src.stop(stop)
+  }
+  /** A swell and a fade. */
+  function shape(t, dur, attack) {
+    const env = ctx.createGain()
+    env.gain.setValueAtTime(0.0001, t)
+    env.gain.linearRampToValueAtTime(1, t + attack)
+    env.gain.exponentialRampToValueAtTime(0.001, t + dur)
+    return env
+  }
+  /** A recording, never at quite the same pitch twice. */
+  function s(name, g, { at = 0, rate = 1, by = 0.05, ...o } = {}) {
+    if (!bufs[name]) return
+    const src = ctx.createBufferSource()
+    src.buffer = bufs[name]
+    src.playbackRate.value = rate * vary(by)
+    src.connect(out(g, o))
+    voice(src, ctx.currentTime + at)
+  }
+  /** A note, sliding from f to `to`. */
+  function t(f, dur, g, { at = 0, to = f, type = 'triangle', attack = 0.003, ...o } = {}) {
+    const from = ctx.currentTime + at, osc = ctx.createOscillator()
+    osc.type = type
+    osc.frequency.setValueAtTime(f, from)
+    if (to !== f) osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), from + dur)
+    osc.connect(shape(from, dur, attack)).connect(out(g, o))
+    voice(osc, from, from + dur + 0.02)
+  }
+  /** A rush of air, through a band sliding from f to `to`. */
+  function n(f, dur, g, { at = 0, to = f, q = 1, attack = 0.004, ...o } = {}) {
+    const from = ctx.currentTime + at, src = ctx.createBufferSource(), band = filter('bandpass', f, q)
+    src.buffer = noiseBuf
+    band.frequency.setValueAtTime(f, from)
+    if (to !== f) band.frequency.exponentialRampToValueAtTime(Math.max(30, to), from + dur)
+    src.connect(band).connect(shape(from, dur, attack)).connect(out(g, o))
+    voice(src, from, from + dur + 0.02, Math.random())
   }
 
+  /** Every sound by name, with what the game says about it. */
+  const SOUNDS = {
+    drift: {
+      stage: (k) => (t(300 * k + 160, 0.16, 0.1, { to: 380 * k + 260, type: 'sawtooth', lp: 1700 }), n(2600 + k * 700, 0.13, 0.2 + 0.05 * k, { q: 2 })),
+      boost: (k) => (n(500, 0.5 + 0.14 * k, 0.55, { to: 3200, q: 0.8, attack: 0.03 }), t(130, 0.28, 0.42, { to: 48, type: 'sine' }), s('air', 0.2 + 0.07 * k, { rate: 0.85 }), k > 1 && s('gun', 0.35, { rate: 0.55, at: 0.02 }), k > 2 && s('blast', 0.3, { rate: 0.8 })),
+      strip: () => (n(900, 0.4, 0.42, { to: 4200, attack: 0.02 }), t(210, 0.3, 0.16, { to: 640, type: 'sawtooth', lp: 1500 })),
+      jump: () => (n(420, 0.6, 0.4, { to: 1500, attack: 0.09 }), s('swish', 0.3, { rate: 0.6 })),
+      land: () => (s('hood', 0.5, { rate: 0.8 }), t(95, 0.2, 0.5, { to: 42, type: 'sine' }), s('spring3', 0.12, { rate: 0.8 }))
+    },
+    guns: {
+      shot: (_, k) => ({
+        blaster: () => (s('snap', 0.42, { rate: 1.12 }), t(190, 0.09, 0.3, { to: 70, type: 'sine' })),
+        scatter: () => (s('shotgun', 0.62, { rate: 0.92 }), t(140, 0.18, 0.4, { to: 45, type: 'sine' }), s('clip1', 0.24, { at: 0.3, rate: 0.9 })),
+        rocket: () => (s('rifle', 0.32, { rate: 0.7 }), n(1700, 0.85, 0.42, { to: 500, q: 0.7, attack: 0.04 })),
+        bouncer: () => (s('rifle', 0.34, { rate: 1.35 }), s('bing', 0.12, { rate: 1.5 })),
+        power: () => (s('shotgun', 0.6, { rate: 0.8 }), t(120, 0.25, 0.45, { to: 40, type: 'sine' })),
+        lob: () => (s('gun', 0.6, { rate: 0.6 }), n(500, 0.35, 0.3, { to: 1400 })),
+        mine: () => s('clang', 0.3, { rate: 1.3 }),
+        trap: () => s('swish', 0.35, { rate: 0.7 })
+      })[k]?.(),
+      boom: () => (s('blast', 0.75, { room: true }), s('debris', 0.32, { at: 0.05, rate: 0.8 }), t(90, 0.45, 0.55, { to: 32, type: 'sine' })),
+      ping: () => s('metal1', 0.16, { rate: 1.6, by: 0.15 }),
+      empty: () => s('dry', 0.6),
+      loaded: () => (s('clip2', 0.55, { rate: 0.95 }), s('clip1', 0.4, { at: 0.1 }))
+    },
+    hits: {
+      hurt: () => (s(Math.random() < 0.5 ? 'metal1' : 'metal3', 0.5, { by: 0.12 }), n(3500, 0.05, 0.2)),
+      hit: () => s('metal3', 0.45),
+      saved: () => (s('bing', 0.4, { rate: 0.8 }), n(2400, 0.2, 0.15)),
+      out: () => (s('crash', 0.75, { rate: 0.85 }), s('blast2', 0.6, { room: true }), s('parts', 0.42, { at: 0.14 }), s('parts2', 0.3, { at: 0.42 })),
+      bale: () => (s('woodfall', 0.65, { rate: 0.85 }), s('wood2', 0.45, { rate: 0.8 }), n(900, 0.35, 0.3, { to: 400 })),
+      dent: () => s('clang', 0.42, { rate: 1.1 }),
+      bump: (v) => s('door', 0.5 * force(v), { rate: 1.15, by: 0.12 }),
+      wall: (v) => (s('hood', 0.62 * force(v)), n(2800, 0.3, 0.16 * force(v), { to: 1400, q: 2 })),
+      tyre: () => (s('slam', 0.55, { rate: 0.85, lp: 900 }), t(150, 0.12, 0.25, { to: 80, type: 'sine' }))
+    },
+    calls: {
+      light: () => (t(440, 0.24, 0.24, { type: 'square', lp: 1500 }), s('tick', 0.2)),
+      go: () => (t(880, 0.6, 0.24, { type: 'square', lp: 2600 }), t(1108, 0.6, 0.12, { type: 'square', lp: 2600 })),
+      lap: () => (s('bell2', 0.5, { by: 0 }), s('bell2', 0.4, { by: 0, at: 0.13, rate: 1.26 })),
+      twist: () => (t(660, 0.12, 0.17, { type: 'square', lp: 2000 }), t(880, 0.2, 0.17, { type: 'square', lp: 2000, at: 0.13 })),
+      crate: () => (s('box', 0.5, { rate: 1.2 }), s('conf1', 0.34, { by: 0, at: 0.05 })),
+      perk: () => s('conf1', 0.36, { by: 0 }),
+      shield: () => (s('toyopen', 0.45), t(420, 0.3, 0.16, { to: 840, type: 'sine' })),
+      finish: () => [0, 4, 7, 12].forEach((k, i) => (t(C5 * up(k), i > 2 ? 0.8 : 0.22, 0.16, { at: i * 0.13, type: 'sawtooth', lp: 2400 }), s('bell2', 0.2, { at: i * 0.13, by: 0, rate: up(k) }))),
+      move: () => s('tick', 0.42, { by: 0.02 }),
+      pick: () => (s('clip2', 0.5), s('drop', 0.3, { by: 0 })),
+      back: () => s('back', 0.5, { by: 0 })
+    },
+    storm: {
+      thunder: () => s('thunder', 0.7, { rate: 0.95, by: 0.12 }),
+      splash: () => s('splash1', 0.42, { rate: 1.05, by: 0.1 }),
+      struck: () => (n(5200, 0.25, 0.4, { to: 900 }), s('blast2', 0.4, { rate: 1.4 })),
+      gust: () => n(420, 1.4, 0.4, { to: 900, q: 1.6, attack: 0.4 })
+    },
+    // What comes down on the road, and Practice's tools.
+    tools: {
+      ready: () => (s('clip2', 0.45), s('clip1', 0.35, { at: 0.1 })),
+      dry: () => s('dry', 0.5),
+      charge: () => t(220, 0.75, 0.05, { to: 740, type: 'sawtooth', lp: 2400 }),
+      lock: () => t(1320, 0.2, 0.06, { type: 'square', lp: 4000 }),
+      shove: (_, hit) => s('door', hit ? 0.5 : 0.22, { rate: 0.9 }),
+      guard: () => s('toyopen', 0.4),
+      block: (_, x, y, back) => (s('bing', back ? 0.45 : 0.3, { rate: back ? 1.3 : 0.9 }), n(2400, 0.12, 0.15)),
+      trap: (x, y, by, what) => (what === 'gate' ? (s('clang', 0.5), s('box', 0.45)) : (s('slam', 0.45, { rate: 0.8 }), s('woodfall', 0.4, { at: 0.04 }))),
+      slip: () => n(1250, 0.5, 0.5, { to: 800, q: 7 })
+    }
+  }
+  const KIND = Object.fromEntries(Object.entries(SOUNDS).flatMap(([kind, all]) => Object.keys(all).map((e) => [e, kind])))
+
+  // --- What keeps sounding: the engine, the tyres and the weather ---
+  const glide = (p, v, by = 0.05) => p.setTargetAtTime(v, ctx.currentTime, by)
+  function filter(type, f, q, to) {
+    const b = ctx.createBiquadFilter()
+    b.type = type
+    b.frequency.value = f
+    b.Q.value = q
+    if (to) b.connect(to)
+    return b
+  }
+  function silent(to) {
+    const g = ctx.createGain()
+    g.gain.value = 0
+    g.connect(to)
+    return g
+  }
+  function loop(buffer, to) {
+    const src = ctx.createBufferSource(), g = silent(to)
+    src.buffer = buffer
+    src.loop = true
+    src.connect(g)
+    src.start()
+    return { g: g.gain, rate: src.playbackRate }
+  }
+  function wave(type, f, to) {
+    const o = ctx.createOscillator(), g = silent(to)
+    o.type = type
+    o.frequency.value = f
+    o.connect(g)
+    o.start()
+    return { g: g.gain, f: o.frequency }
+  }
+  /** Three recordings of one engine, low to high, crossed over as the revs climb. */
+  function buildEngine() {
+    const o = silent(dest), low = filter('lowpass', 900, 0.8, o), body = filter('peaking', 760, 0.8, low), rough = ctx.createWaveShaper(), curve = new Float32Array(513)
+    body.gain.value = 9
+    curve.forEach((_, i) => (curve[i] = Math.tanh(2.6 * (i / 256 - 1)) / Math.tanh(2.6)))
+    rough.curve = curve
+    rough.connect(filter('highpass', 230, 0.8, body))
+    const revving = [['eng0', 42], ['eng2', 64], ['eng5', 76]].map(([name, pitch]) => ({ ...loop(bufs[name], rough), pitch }))
+    const squeal = filter('bandpass', 1050, 7, o), squeal2 = filter('bandpass', 1720, 9, o)
+    wave('sine', 7, squeal.frequency).g.value = 90
+    wave('sine', 5.3, squeal2.frequency).g.value = 140
+    return {
+      o, low, revving, whine: wave('triangle', 400, o), tyres: loop(noiseBuf, squeal), tyres2: loop(noiseBuf, squeal2),
+      grass: loop(noiseBuf, filter('lowpass', 170, 0.8, o)), rush: loop(noiseBuf, filter('bandpass', 1500, 0.7, o))
+    }
+  }
+  let engine = null, sky = null
+
   return {
-    /** Every frame: rain or wind as strong as the storm, silent without one. */
-    weather(storm) {
-      if (!audio.ctx || !audio.unlocked || (!sky && !storm?.amt)) return
-      const c = audio.ctx, t = c.currentTime
-      if (!sky) {
-        const buffer = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), data = buffer.getChannelData(0)
-        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
-        const hiss = c.createBufferSource(), band = c.createBiquadFilter(), out = c.createGain()
-        hiss.buffer = buffer
-        hiss.loop = true
-        band.type = 'bandpass'
-        out.gain.value = 0
-        hiss.connect(band).connect(out).connect(audio.buses.sfx)
-        hiss.start()
-        sky = { band, out }
-      }
-      const [freq, q, gain] = SKIES[storm?.kind] ?? [800, 1, 0], blow = storm?.gust ?? 0
-      if (gain) {
-        sky.band.frequency.setTargetAtTime(freq * (1 + blow * 0.5), t, 0.2)
-        sky.band.Q.setTargetAtTime(q, t, 0.2)
-      }
-      sky.out.gain.setTargetAtTime(gain * (storm?.amt ?? 0) * (1 + blow * 1.2), t, 0.25)
-    },
+    /** Resolves once the recordings are in. */
+    ready,
     /** Every frame: s is the car while driving, null when nothing should be heard. */
-    update(s, on) {
-      if (!audio.ctx || !audio.unlocked) return
-      if (!loop) {
+    update(s, on, air = false) {
+      if (!audio.unlocked || !bufs.eng0) return
+      if (!engine) {
         if (!on || !s) return
-        loop = build()
+        engine = buildEngine()
       }
-      const t = audio.ctx.currentTime
-      loop.out.gain.setTargetAtTime(on && s ? 1 : 0, t, 0.05)
-      if (!s) return
-      const speed = Math.hypot(s.vx, s.vy)
-      loop.osc.frequency.setTargetAtTime(48 + speed * 0.17, t, 0.05)
-      loop.low.frequency.setTargetAtTime(300 + speed * 0.9, t, 0.05)
-      const sliding = !s.grass && speed > 90 ? Math.min(1, Math.max(0, s.slip - 0.15) * 1.8) : 0
-      loop.tyres.gain.setTargetAtTime(sliding * 0.1, t, 0.04)
+      const E = engine
+      glide(E.o.gain, on && s ? ENGINE : 0)
+      if (!on || !s) return
+      const speed = Math.hypot(s.vx, s.vy), boost = s.boost > 0, r = revs(speed, { drift: s.drift, boost, air }), pitch = 50 + r * 92
+      E.revving.forEach((l, i) => {
+        glide(l.rate, pitch / l.pitch)
+        glide(l.g, Math.max(0, 1 - Math.abs(r - [0.2, 0.6, 1][i]) / 0.45) * (0.55 + 0.3 * r))
+      })
+      glide(E.low.frequency, 650 + r * 2600)
+      glide(E.whine.f, pitch * 11)
+      glide(E.whine.g, 0.012 * r)
+      const sliding = !s.grass && !air && speed > 90 ? Math.min(1, Math.max(0, s.slip - 0.15) * 1.8) : 0
+      glide(E.tyres.g, sliding * 1.15, 0.04)
+      glide(E.tyres2.g, sliding * 0.65, 0.04)
+      glide(E.grass.g, s.grass && !air ? 1 : 0)
+      glide(E.rush.g, boost ? 0.3 : 0.035 * r, 0.1)
     },
-    /** far: 0 for your own car, up to 1 for something at the edge of hearing. */
-    event([e, a, b, , sentBack], far = 0) {
-      const near = 1 - far
-      if (near <= 0) return
-      if (e === 'move') audio.tone({ freq: 540, dur: 0.04, type: 'triangle', gain: 0.07 })
-      if (e === 'pick') [620, 930].forEach((freq, i) => audio.tone({ freq, dur: 0.08, type: 'triangle', gain: 0.12, delay: i * 0.05 }))
-      if (e === 'back') audio.tone({ freq: 460, dur: 0.08, type: 'triangle', gain: 0.1, slide: -160 })
-      if (e === 'light') audio.tone({ freq: 440, dur: 0.16, type: 'triangle', gain: 0.2 })
-      if (e === 'go') audio.tone({ freq: 880, dur: 0.45, type: 'triangle', gain: 0.24 })
-      // Higher at each stage of a drift, so the ear knows when to let go.
-      if (e === 'stage') audio.tone({ freq: [0, 520, 700, 940][a], dur: 0.09, type: 'triangle', gain: 0.15, slide: 90 })
-      if (e === 'twist') [660, 520, 780].forEach((freq, i) => audio.tone({ freq, dur: 0.13, type: 'square', gain: 0.07, delay: i * 0.12 }))
-      if (e === 'thunder') {
-        audio.noise({ dur: 0.9, gain: 0.24 * near })
-        audio.tone({ freq: 95, dur: 1.2, type: 'sine', gain: 0.26 * near, slide: -55 })
+    /** Every frame: rain and wind as strong as the storm, silent without one. */
+    weather(storm) {
+      if (!audio.unlocked || !bufs.rain || (!sky && !storm?.amt)) return
+      if (!sky) {
+        const o = silent(dest), band = filter('bandpass', 420, 1.2, o)
+        o.gain.value = WEATHER
+        sky = { rain: loop(bufs.rain, o), wind: loop(noiseBuf, band), band }
       }
-      if (e === 'splash') audio.noise({ dur: 0.2, gain: 0.13 * near })
-      if (e === 'struck') audio.tone({ freq: 900, dur: 0.3, type: 'sawtooth', gain: 0.12 * near, slide: -750 })
-      if (e === 'gust') audio.noise({ dur: 0.7, gain: 0.09 })
-      if (e === 'tyre') audio.noise({ dur: 0.18, gain: 0.26 * near })
-      if (e === 'strip') audio.tone({ freq: 420, dur: 0.25, type: 'triangle', gain: 0.17 * near, slide: 620 })
-      if (e === 'dent') audio.tone({ freq: 330, dur: 0.1, type: 'square', gain: 0.09 * near, slide: -90 })
-      if (e === 'bale') audio.noise({ dur: 0.22, gain: 0.26 * near })
-      if (e === 'empty') audio.tone({ freq: 200, dur: 0.05, type: 'square', gain: 0.05 })
-      if (e === 'jump') audio.tone({ freq: 260, dur: 0.4, type: 'sine', gain: 0.16 * near, slide: 420 })
-      if (e === 'land') audio.noise({ dur: 0.16, gain: 0.2 * near })
-      if (e === 'finish') [523, 659, 784, 1047].forEach((freq, i) => audio.tone({ freq, dur: 0.22, type: 'triangle', gain: 0.18, delay: i * 0.11 }))
-      if (e === 'hurt') audio.tone({ freq: 1200, dur: 0.16, type: 'triangle', gain: 0.18 * near, slide: -700 })
-      if (e === 'out') {
-        audio.noise({ dur: 0.35, gain: 0.22 * near })
-        audio.tone({ freq: 420, dur: 0.5, type: 'triangle', gain: 0.2 * near, slide: -330 })
+      const [rain, wind, freq, q] = SKIES[storm?.kind] ?? [0, 0, 420, 1.2], amt = storm?.amt ?? 0, gust = storm?.gust ?? 0
+      glide(sky.rain.g, rain * amt, 0.3)
+      glide(sky.wind.g, amt * wind * (1 + gust * 1.8), 0.3)
+      if (wind) {
+        glide(sky.band.frequency, freq * (1 + gust * 0.5), 0.3)
+        glide(sky.band.Q, q, 0.3)
       }
-      if (e === 'boom') audio.noise({ dur: 0.45, gain: 0.26 * near })
-      if (e === 'ping') audio.tone({ freq: 1500, dur: 0.05, type: 'triangle', gain: 0.07 * near })
-      if (e === 'bump') audio.noise({ dur: 0.08, gain: Math.min(0.18, a / 2200) * near })
-      if (e === 'loaded') audio.tone({ freq: 740, dur: 0.06, type: 'triangle', gain: 0.1 })
-      if (e === 'shield') audio.tone({ freq: 520, dur: 0.18, type: 'sine', gain: 0.12, slide: 400 })
-      if (e === 'dry') audio.tone({ freq: 160, dur: 0.04, type: 'square', gain: 0.05 })
-      if (e === 'block') {
-        audio.tone({ freq: sentBack ? 1100 : 520, dur: sentBack ? 0.2 : 0.1, type: 'triangle', gain: 0.2 * near, slide: sentBack ? 500 : -120 })
-        audio.noise({ dur: 0.05, gain: 0.14 * near })
-      }
-      if (e === 'ready') {
-        audio.tone({ freq: 587, dur: 0.07, type: 'triangle', gain: 0.13 * near })
-        audio.tone({ freq: 880, dur: 0.1, type: 'triangle', gain: 0.13 * near, delay: 0.06 })
-      }
-      // A rising whine while a shot charges, a tick as it locks: the ear gets the warning too.
-      if (e === 'charge') audio.tone({ freq: 220, dur: 0.75, type: 'sawtooth', gain: 0.055 * near, slide: 520 })
-      if (e === 'lock') audio.tone({ freq: 1320, dur: 0.2, type: 'square', gain: 0.07 * near })
-      if (e === 'shove') audio.noise({ dur: 0.12, gain: (b ? 0.24 : 0.1) * near })
-      if (e === 'trap') audio.noise({ dur: 0.3, gain: 0.2 * near })
-      if (e === 'slip') audio.tone({ freq: 700, dur: 0.45, type: 'sine', gain: 0.12 * near, slide: -420 })
-      if (e === 'guard') audio.tone({ freq: 300, dur: 0.07, type: 'triangle', gain: 0.1 * near, slide: 200 })
-      if (e === 'perk') {
-        audio.tone({ freq: 660, dur: 0.09, type: 'triangle', gain: 0.16 * near })
-        audio.tone({ freq: 990, dur: 0.14, type: 'triangle', gain: 0.16 * near, delay: 0.08 })
-      }
-      if (e === 'saved') audio.tone({ freq: 900, dur: 0.25, type: 'sine', gain: 0.16 * near, slide: 500 })
-      if (e === 'crate') audio.tone({ freq: 500, dur: 0.14, type: 'triangle', gain: 0.16, slide: 500 })
-      if (e === 'wall') audio.noise({ dur: 0.12, gain: Math.min(0.25, a / 1600) })
-      if (e === 'shot') {
-        if (b === 'rocket') audio.noise({ dur: 0.3, gain: 0.14 * near })
-        else if (b === 'power') {
-          audio.noise({ dur: 0.25, gain: 0.2 * near })
-          audio.tone({ freq: 300, dur: 0.3, type: 'triangle', gain: 0.2 * near, slide: -200 })
-        } else if (b === 'lob') audio.tone({ freq: 260, dur: 0.35, type: 'sine', gain: 0.18 * near, slide: 380 })
-        else if (b === 'scatter') audio.noise({ dur: 0.14, gain: 0.22 * near })
-        else audio.tone({ freq: b === 'bouncer' ? 420 : b === 'mine' ? 240 : 620, dur: 0.07, type: 'triangle', gain: 0.1 * near, slide: b === 'bouncer' ? 260 : -160 })
-      }
-      if (e === 'hit') audio.tone({ freq: 880, dur: 0.12, type: 'triangle', gain: 0.16 * near, slide: 260 })
-      if (e === 'boost') audio.tone({ freq: 200 + a * 60, dur: 0.22 + a * 0.06, type: 'triangle', gain: 0.18, slide: 380 })
-      if (e === 'lap') {
-        audio.tone({ freq: 660, dur: 0.1, type: 'triangle', gain: 0.16 })
-        audio.tone({ freq: 990, dur: 0.18, type: 'triangle', gain: 0.16, delay: 0.1 })
-      }
+    },
+    /** One thing that happened, as the game says it. far: 0 for your own car, up to 1 at the edge of hearing. */
+    event([e, a, b, c, d], far = 0) {
+      const kind = KIND[e]
+      near = 1 - far
+      if (!kind || near <= 0 || (voices > VOICES && far > 0.1)) return
+      // The same sound at most once in 40 ms, however many things happen at once.
+      const now = ctx.currentTime, key = e === 'shot' ? e + b : e
+      if (now > 0 && now - (last[key] ?? -1) < 0.04) return
+      last[key] = now
+      level = LEVEL[kind]
+      SOUNDS[kind][e](a, b, c, d)
     }
   }
 }

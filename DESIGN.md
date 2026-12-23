@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.19.0*
+*Status: a test, not the game · Version: 0.20.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -281,10 +281,17 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
 - Cover and hero (`art/`) are the game's own scene, closer up.
   The page's pictures are the running game with `?graphics=high`, paused on a staged moment: `pushplay screenshots`
   can't be used, because it gets the bare picture.
-- Short sounds for hits, boosts, shots and laps. Engine and tyre sounds are off until turned on in
-  Settings, so the handling is judged without them. No music.
+- **Sound: Race day** (the owner's pick of four sets, 2026-12-23): real recordings for guns, metal, wood, doors, water and thunder, with air and notes
+  made in code under them (`sound.js`, cut from `sounds/race.wav` by `sounds/cuts.js`). Every event is one row in its table. Your own engine is
+  three recordings crossed over by revs, through four gears, with the tyres' squeal over it; on from the start, off in Settings.
+- **The mix**: effects go through one limiter, so a pile-up never crackles. A sound that holds (engine, rain) sits well under the short ones. The engine
+  has little below 230 Hz, which a handheld's speakers lose anyway. Far-off sounds are quieter and duller; past 28 at once only near ones play.
+- **Storms** each have their own wind, and rain, night and mud a rain recording.
+- **Music** (`music.js`): Funked Up in the menus, Fever Stadium in a race and its faster version on the last lap. It sits under the effects, dips
+  for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.20.0: Race day sounds from real recordings, the engine on from the start, and music.
 - 0.19.0: A blaster for every car, always, with a clip and a reload; crates hold upgrades.
 - 0.18.0: New menus in the Race day look: cups and maps side by side, a map screen before each race, the garage.
 - 0.17.0: Tougher storms, every race clockwise, and no freeze when the title changes track.
