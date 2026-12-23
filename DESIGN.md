@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.15.0*
+*Status: a test, not the game · Version: 0.16.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -131,7 +131,18 @@ mock-ups: all six kinds, and "a real change" to the driving. Rules and every num
 - **Fair to see:** cars show through fog and sand, the ramp stays clear of snow, and rivals steer round the same lightning and puddles. Reduced shake also softens the flash.
 - Surprise cup tracks have one about half the time, chosen by their setting. Switchback and the four fighting tracks have none.
 - Car setup → Storms turns them off. Best times with and without are kept apart.
-- Next, already picked: cliffs and waterfalls, and richer ground.
+
+## Hills and cliffs
+Picked by the owner from three mock-ups (2026-12-23), after No Plates. `hills.js` gives one height for every spot of a track, worked out from the roads:
+- **Each road has a flat ledge; where two ledges differ there is a cliff between.** Waterfalls run down the tallest that are clear of roads and landmarks.
+- **The land climbs away from the camera**, so cliff faces show and no road is ever hidden behind one. A test checks every road on the six maps and three others.
+- **Rules stay flat.** Positions, shots and hits are on the plane as before. A slope only changes top speed by up to about 8% and pick-up by up to
+  about 20% (`HILLS`), and grip never. Drifting still beats full stick by as much.
+- **How it is drawn:** the height is a small texture, and `land.js` lifts every corner of everything, shadows included, in the graphics chip. Mouse aim
+  follows the line of sight down to the land.
+- The six maps and the Surprise cup have hills. Switchback and the fighting tracks are flat, so the handling can still be compared there.
+- **Richer ground:** meadows, grass, stones, and rubber from old races, on every track. Flowers and grass are left out on Low graphics.
+- Stretch: roads that cross over each other, as in No Plates. That needs new tracks, and a rule for which level a car is on.
 
 ## The Surprise cup
 For a change: three races by the drift race's rules, each on a track from the list of about 300 good ones, 10, 7, 4 and 2 points, level points settled by the last race.
@@ -238,7 +249,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   pines, Grand tour a seaside, Test loop dusk.
 - **How it is drawn:** three.js, kept in `vendor/three` so the game needs no build step. `models.js` makes
   every model from simple solids, `scene.js` lays a track out and bakes all that stands still into one mesh
-  per square of land, `view.js` draws what moves. About 60 draw calls and 100,000 triangles a frame.
+  per square of land, `view.js` draws what moves. About 100 draw calls and 250,000 triangles a frame, half of it hills, flowers and grass.
 - **The camera's angle never changes the rules.** Sticks and mouse are turned from screen to track
   (`onTrack`, `toTrack`), so shots go where the thumb points on the screen. Signs stand where they cover the
   spot a shot must reach. Nothing tall may hide the road or a sign: `room()` in `scene.js` checks.
@@ -253,6 +264,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   Settings, so the handling is judged without them. No music.
 
 ## Changelog
+- 0.16.0: Hills, cliffs and waterfalls on every race map, and richer ground.
 - 0.15.0: Storms that build through a race, a different one on each set map.
 - 0.14.0: A landmark for each set map, and things to match along its roads.
 - 0.13.0: Six set maps in two cups, forks as long roads of their own, wider lanes, crates and hay where the roads join.

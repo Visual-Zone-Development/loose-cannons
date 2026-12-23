@@ -1,8 +1,10 @@
-// What the weather does to everything drawn: wet and snowy ground, puddles, sand, fog and headlights. It is
+// What the land and the weather do to everything drawn: hills and cliffs (hills.js), wet and snowy ground,
+// puddles, sand, fog and headlights. It is
 // written into three.js's own shaders once, so the road, the trees and the cars all share it, and every part
 // that isn't needed costs nothing. The puddles and cleared snow are the storm's own mask (storm.js).
 import { THREE } from './models.js'
 import { LANES } from './storm.js'
+import { HILLS } from './hills.js'
 
 const rgb = (c) => {
   const q = new THREE.Color(c)
@@ -15,6 +17,7 @@ export const U = {
   uAmount: { value: 0 }, uSnow: { value: 0 }, uWet: { value: 0 }, uDust: { value: 0 }, uDustC: { value: rgb('#e0b070') }, uFog: { value: 0 }, uFogC: { value: rgb('#c8d2dc') },
   uSee: { value: new THREE.Vector2(420, 900) }, uMid: { value: new THREE.Vector2() }, uSky: { value: rgb('#9fb6dc') }, uTime: { value: 0 },
   uBeams: { value: 0 }, uCars: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },
+  uLand: { value: blank }, uBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uTall: { value: 0 }, uRock: { value: rgb('#7d7580') },
   uMask: { value: blank }, uGrid: { value: new THREE.Vector4(1, LANES, 200, 1) }
 }
 /** How each storm looks at full strength: the light, the ground, how far you see, and what falls. */
@@ -28,8 +31,14 @@ const LOOKS = {
 }
 export const sprayOf = (storm) => (storm?.amt > 0.15 ? LOOKS[storm.kind].spray : null)
 
+/** The land's height at a spot. It comes in two parts, tall steps and what is left, to stay exact in a small texture. */
+const LAND = `
+uniform highp sampler2D uLand; uniform vec4 uBox; uniform float uTall;
+float landAt(vec2 p) { if (uTall < .5) return 0.; vec2 q = texture2D(uLand, (p - uBox.xy) / uBox.zw).rg; return q.r + q.g; }
+vec2 landTilt(vec2 p) { return uTall < .5 ? vec2(0.) : vec2(landAt(p + vec2(20., 0.)) - landAt(p - vec2(20., 0.)), landAt(p + vec2(0., 20.)) - landAt(p - vec2(0., 20.))) / 40.; }
+`
 const COMMON = `
-uniform float uAmount, uSnow, uWet, uFog, uBeams, uDust, uTime; uniform vec3 uFogC, uSky, uDustC; uniform vec2 uSee, uMid; uniform vec4 uCars[4], uGrid; uniform sampler2D uMask;
+uniform float uAmount, uSnow, uWet, uFog, uBeams, uDust, uTime; uniform vec3 uFogC, uSky, uDustC, uRock; uniform vec2 uSee, uMid; uniform vec4 uCars[4], uGrid; uniform sampler2D uMask;
 varying vec3 vAt; varying float vUp;
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float soft21(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y); }
@@ -40,14 +49,22 @@ const surface = (kind) => {
   const lane = kind === 'road' || kind === 'runoff'
   return `
 float pool = 0.;
+${kind === 'land' ? `// Rock where it is steep, in layers that follow the height.
+float up = landAt(vAt.xz), rock = uTall * smoothstep(${HILLS.steep.toFixed(2)}, ${(HILLS.steep + 0.09).toFixed(2)}, length(landTilt(vAt.xz)) + (blots(vAt.xz * .03) - .5) * .28);
+vec3 bare = uRock * (.92 + .72 * floor(blots(vec2(vAt.x * .012 + up * .002, up * .03)) * 5.) / 4.);
+diffuseColor.rgb = mix(diffuseColor.rgb, bare, rock);` : ''}
+${kind === 'water' ? `// White where it falls, blue where it lies.
+float drop = length(landTilt(vAt.xz)), run = landAt(vAt.xz) * .03 + uTime * 1.6;
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.93, .98, 1.), max(smoothstep(.35, .8, drop) * (.45 + .55 * step(.42, soft21(vec2(vAt.x * .16, run)))), step(.74, soft21(vAt.xz * vec2(.07, .03) + uTime * .3))));` : ''}
 if (uSnow + uWet + uDust > 0.) {
   float thick = 1.;
   ${lane ? `// Along the road by its texture's own measure; each way has a hundred to itself.
   float row = floor((vMapUv.y + 50.) / 100.), off = (vMapUv.y - row * 100.) * 160.;
   vec2 mask = texture2D(uMask, vec2((vMapUv.x * 15.094 + .5) / uGrid.x, (row * uGrid.y + clamp((off / uGrid.z * .5 + .5) * uGrid.y, .5, uGrid.y - .5)) / uGrid.w)).rg;
   thick = 1. - mask.r * .92;` : ''}
-  float snow = uSnow * ${kind === 'car' ? '0.' : kind === 'land' || lane ? 'smoothstep(.0, .3, blots(vAt.xz * .012) + thick * .3 + uSnow - 1.) * thick' : 'smoothstep(.2, .6, vUp) * (vAt.y < 5. ? .4 : .9)'};
+  float snow = uSnow * ${kind === 'car' || kind === 'water' ? '0.' : kind === 'land' || lane ? 'smoothstep(.0, .3, blots(vAt.xz * .012) + thick * .3 + uSnow - 1.) * thick' : 'smoothstep(.2, .6, vUp) * (vAt.y < 5. ? .4 : .9)'};
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .9, 1.) * (.93 + .07 * soft21(vAt.xz * .05)), snow);
+  ${kind === 'land' ? 'snow *= 1. - rock * .75; diffuseColor.rgb = mix(diffuseColor.rgb, bare, uSnow * rock * .75);' : ''}
   ${lane || kind === 'land' ? `float wet = uWet * (1. - snow);
   diffuseColor.rgb *= mix(1., ${kind === 'land' ? '.78' : '.52'}, wet);` : ''}
   ${lane ? 'float line = 1. - .5 * uAmount; pool = step(.01, uWet) * smoothstep(line - .02, line + .02, mask.g + (blots(vAt.xz * .03) - .5) * .16);' : ''}
@@ -74,28 +91,74 @@ const air = (kind) => `
 }
 #include <opaque_fragment>`
 
+const SPRITE = 'vec4 mvPosition = modelViewMatrix[ 3 ];'
 const kindOf = (m) => m.userData.kind ?? 'car'
 /** Every lit or plain material three.js builds goes through here. userData.kind says what it is; 'plain' is left alone. */
 THREE.Material.prototype.onBeforeCompile = function (shader) {
-  const kind = kindOf(this)
-  if (kind === 'plain' || !shader.vertexShader.includes('#include <project_vertex>') || !shader.fragmentShader.includes('#include <opaque_fragment>')) return
+  // 'rigid' is a model with a middle of its own, which stays in one piece; otherwise the same as a car.
+  const rigid = kindOf(this) === 'rigid', kind = rigid ? 'car' : kindOf(this)
+  if (kind === 'sky') return
+  if (shader.vertexShader.includes(SPRITE)) {
+    Object.assign(shader.uniforms, U)
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>${LAND}`).replace(SPRITE, 'vec4 mvPosition = modelMatrix[ 3 ]; mvPosition.y += landAt(mvPosition.xz); mvPosition = viewMatrix * mvPosition;')
+    return
+  }
+  if (!shader.vertexShader.includes('#include <project_vertex>')) return
   Object.assign(shader.uniforms, U)
-  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt; varying float vUp;').replace('#include <project_vertex>', `#include <project_vertex>
-  vec4 here = vec4(transformed, 1.);
+  // Everything stands on the land, each corner on its own spot; its shadow too, since shadows are drawn this same way.
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>${LAND}varying vec3 vAt; varying float vUp;`)
+    .replace('#include <project_vertex>', `
+  vec4 mvPosition = vec4(transformed, 1.);
   #ifdef USE_INSTANCING
-  here = instanceMatrix * here;
+  mvPosition = instanceMatrix * mvPosition;
   #endif
-  vAt = (modelMatrix * here).xyz;
-  vUp = 1.;
+  mvPosition = modelMatrix * mvPosition;
+  vAt = mvPosition.xyz;
+  ${rigid ? 'vec2 middle = modelMatrix[ 3 ].xz; mvPosition.y += landAt(middle) + dot(landTilt(middle), mvPosition.xz - middle)' : 'mvPosition.y += landAt(mvPosition.xz)'}${kind === 'car' ? ' + uTall * 1.5' : kind === 'runoff' ? ' - uTall * 3.' : ''};
+  mvPosition = viewMatrix * mvPosition;
+  gl_Position = projectionMatrix * mvPosition;`)
+    .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n#if defined(USE_SHADOWMAP) || defined(DISTANCE)\n${rigid ? 'worldPosition.y += landAt(modelMatrix[ 3 ].xz) + dot(landTilt(modelMatrix[ 3 ].xz), worldPosition.xz - modelMatrix[ 3 ].xz);' : 'worldPosition.y += landAt(worldPosition.xz);'}\n#endif`)
+    .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
   #if defined(LAMBERT) && !defined(FLAT_SHADED)
-  vUp = inverseTransformDirection(transformedNormal, viewMatrix).y;
+  {
+    vec4 spot = vec4(position, 1.);
+    #ifdef USE_INSTANCING
+    spot = instanceMatrix * spot;
+    #endif
+    vec2 tilt = landTilt((modelMatrix * spot).xz);
+    vec3 n = inverseTransformDirection(transformedNormal, viewMatrix);
+    vUp = n.y;
+    transformedNormal = normalize((viewMatrix * vec4(n.x - tilt.x * max(n.y, 0.), n.y, n.z - tilt.y * max(n.y, 0.), 0.)).xyz);
+  }
+  #else
+  vUp = 1.;
   #endif`)
-  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>${COMMON}`).replace('#include <color_fragment>', `#include <color_fragment>${surface(kind)}`).replace('#include <opaque_fragment>', air(kind))
+  if (kind === 'plain' || !shader.fragmentShader.includes('#include <opaque_fragment>')) return
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>${kind === 'land' || kind === 'water' ? LAND : ''}${COMMON}`).replace('#include <color_fragment>', `#include <color_fragment>${surface(kind)}`).replace('#include <opaque_fragment>', air(kind))
 }
 THREE.Material.prototype.customProgramCacheKey = function () {
-  return `weather-${kindOf(this)}`
+  return `land-${kindOf(this)}`
 }
 
+let lands = null
+/** Put the picture on the current track's hills, or on the flat (null). */
+export function layHills(hills) {
+  U.uTall.value = hills ? 1 : 0
+  if (!hills || lands?.of === hills) return
+  lands?.map.dispose()
+  const { data, nx, nz } = hills, two = new Uint16Array(data.length * 2), half = THREE.DataUtils.toHalfFloat
+  for (let i = 0; i < data.length; i++) {
+    const steps = Math.round(data[i] / 8) * 8
+    two[i * 2] = half(steps)
+    two[i * 2 + 1] = half(data[i] - steps)
+  }
+  const map = new THREE.DataTexture(two, nx, nz, THREE.RGFormat, THREE.HalfFloatType)
+  map.minFilter = map.magFilter = THREE.LinearFilter
+  map.needsUpdate = true
+  lands = { of: hills, map }
+  U.uLand.value = map
+  U.uBox.value.set(hills.x, hills.z, hills.wide, hills.deep)
+}
 let masks = null
 /** Set the scene's light and the ground to the storm as it is now; without one, back to a dry day. flash: 0 to 1, lightning. */
 export function applyWeather(place, storm, { limit, flash = 0 }) {
@@ -106,7 +169,8 @@ export function applyWeather(place, storm, { limit, flash = 0 }) {
   place.sun.color.copy(mix(C.sun, L.sun))
   place.sun.intensity = C.power * (1 + ((L.power ?? 1) - 1) * t)
   U.uAmount.value = t
-  // Old ruts don't show through snow.
+  // Old ruts and rubber don't show through snow.
+  place.rubber.opacity = 0.15 * (1 - (L.snow ?? 0) * t)
   place.ruts.opacity = 0.45 * (1 - (L.snow ?? 0) * t * 0.85)
   for (const [u, k] of [['uSnow', 'snow'], ['uWet', 'wet'], ['uDust', 'dust'], ['uFog', 'fog'], ['uBeams', 'beams']]) U[u].value = (L[k] ?? 0) * t
   if (!t) return
@@ -142,7 +206,7 @@ const FALLS = {
 const BOX = [1700, 430, 1300]
 export function createFall() {
   const mesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.62, 1), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }), 800)
-  mesh.material.userData.kind = 'plain'
+  mesh.material.userData.kind = 'sky'
   mesh.frustumCulled = false
   mesh.renderOrder = 8
   mesh.count = 0
@@ -151,7 +215,7 @@ export function createFall() {
   return {
     mesh,
     /** share: how many of them the Graphics setting allows. */
-    draw(storm, cam, dt, share) {
+    draw(storm, cam, lift, dt, share) {
       const F = storm?.amt && FALLS[storm.kind]
       mesh.count = 0
       if (!F) return
@@ -166,7 +230,7 @@ export function createFall() {
       const c = Math.cos(turn), s = Math.sin(turn), v = [F.speed[0] * c - F.speed[2] * s, F.speed[1], F.speed[0] * s + F.speed[2] * c], wrap = (a, b) => ((a % b) + b) % b
       for (let i = 0; i < n; i++) {
         const [a, b, d, k] = seeds[i]
-        at.set(cam.x - BOX[0] / 2 + wrap(a * BOX[0] + v[0] * t * k - cam.x, BOX[0]), 6 + wrap(b * BOX[1] + v[1] * t * k, BOX[1]), cam.y + 60 - BOX[2] / 2 + wrap(d * BOX[2] + v[2] * t * k - cam.y, BOX[2]))
+        at.set(cam.x - BOX[0] / 2 + wrap(a * BOX[0] + v[0] * t * k - cam.x, BOX[0]), lift + 6 + wrap(b * BOX[1] + v[1] * t * k, BOX[1]), cam.y + 60 - BOX[2] / 2 + wrap(d * BOX[2] + v[2] * t * k - cam.y, BOX[2]))
         if (F.tumble) e.set(t * 3 * k + i, t * 2 * k, i)
         else if (F.blown) e.set(0, -turn + (a - 0.5) * 0.12, 0)
         else e.set(0.09, 0, -0.08)

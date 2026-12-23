@@ -58,6 +58,8 @@ const mesh = (parts, { shadow = true, material = painted, plain = true } = {}) =
 }
 /** Its colours exactly as given, whatever the light: for things that must read at a glance. */
 const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })
+// Models tilt with the land as one piece, so a flat pad doesn't poke through its own markings: see land.js.
+painted.userData.kind = glow.userData.kind = 'rigid'
 
 // --- Scenery, as solids to be baked into the ground they stand on ---
 const DARK = '#2b2840'

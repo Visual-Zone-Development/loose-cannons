@@ -3,6 +3,7 @@
 import { side } from './course.js'
 import { GUNS, gunplay, harm, throughCut } from './guns.js'
 import { WAY, waySide, wayAt } from './ways.js'
+import { climbing } from './hills.js'
 import { newStorm, stormHazards, stormHere, stormy } from './storm.js'
 import { DT, HALF, KART, LIMIT, N, S, START, TRACKS, TUNING, clamp, dirAt, near, noIn, trackId, wrap } from './sim.js'
 
@@ -239,6 +240,7 @@ export function beforeStep(w, car, I, C) {
   }
   if (more) C = { ...C, top: C.top * (1 + more) }
   // Oil takes most of the grip for a moment, whatever you do with the stick.
+  if (!(car.air > 0) && Math.abs(s.vx) + Math.abs(s.vy) > 30) C = climbing(s, C)
   if (w.storm) C = stormy(w, car, C)
   if (car.slick > 0) C = { ...C, grip: C.grip * 0.22, driftGrip: C.driftGrip * 0.35, turn: C.turn * 0.7 }
   if (car.air > 0) {

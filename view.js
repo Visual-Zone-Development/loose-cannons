@@ -4,7 +4,8 @@ import { KART, LIMIT, TUNING, clamp, lerp, targets, trackId, wrap } from './sim.
 import { FIGHT } from './combat.js'
 import { CUT_HALF, course } from './course.js'
 import { PITCH, buildScene } from './scene.js'
-import { U, applyWeather, createFall, sprayOf } from './land.js'
+import { U, applyWeather, createFall, layHills, sprayOf } from './land.js'
+import { hillsHere } from './hills.js'
 import { WEATHER } from './storm.js'
 import { GUNS } from './guns.js'
 import { WAY, waySide } from './ways.js'
@@ -25,12 +26,18 @@ const QUALITY = { bare: { pixels: 0.5, shadow: 0, puffs: 0.35 }, low: { pixels: 
 const MOST_PUFFS = 320
 const MOST_MARKS = 2400
 
+/**
+ * three.js leaves out what it takes to be off the screen, but it doesn't know that hills lift things (land.js), so
+ * on high ground it would leave out the cars. Nothing that moves may be left out.
+ */
+const alwaysDrawn = (o) => o.traverse((m) => (m.frustumCulled = false))
 /** Meshes made as they are needed and used again: draw(n, place) shows n of them. */
 function pool(scene, make) {
   const all = []
   return (n, place) => {
     while (all.length < n) {
       const m = make()
+      alwaysDrawn(m)
       all.push(m)
       scene.add(m)
     }
@@ -110,7 +117,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
   const camera = new THREE.PerspectiveCamera(FOV, 1.6, 200, 6000)
   const moving = new THREE.Group()
   const cam = { x: 0, y: 0, z: 1 }
-  let place = null, placeOf = null, space = [0, 0], tier = null, trauma = 0, flash = 0, struck = null, spray = null, clock = 0, parts = [], rect = { x: 0, y: 0, w: 1, h: 1 }
+  let place = null, placeOf = null, space = [0, 0], tier = null, trauma = 0, flash = 0, struck = null, spray = null, clock = 0, lift = 0, parts = [], rect = { x: 0, y: 0, w: 1, h: 1 }
 
   // --- What moves ---
   const cars = PAINT.map((_, i) => {
@@ -269,6 +276,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
     }
   }
 
+  alwaysDrawn(moving)
+
   /** What one simulation event looks like. Sound, rumble, laps and words are the game's. */
   function event([e, a, b, c, d]) {
     if (e === 'wall') {
@@ -313,6 +322,11 @@ export function createView(canvas, { quality = 'high' } = {}) {
     if (e === 'hurt' || e === 'out') burst(e === 'out' ? 16 : 9, a.s.x, a.s.y, 240, 0.4, 6, e === 'out' ? ['#ffffff', '#cfd4e6'] : [SHIELD, '#ffffff'])
   }
 
+  /** The height the camera looks at: the car's own, and the lie of the land from there to where it looks. */
+  function liftFor(x, y, cx, cy) {
+    const q = hillsHere()
+    return q ? q.height(x, y) + q.smooth(cx, cy) - q.smooth(x, y) : 0
+  }
   /** Clean track, camera on the car. Also moves to the current track if it has changed. */
   function reset(s) {
     if (placeOf !== trackId) {
@@ -322,6 +336,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
       place.scene.add(moving)
       tier = null
     }
+    layHills(hillsHere())
+    lift = liftFor(s.x, s.y, s.x, s.y)
     ajar = 0
     markCount = 0
     markGeometry.setDrawRange(0, 0)
@@ -556,7 +572,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     })
     const flash = world.race?.strips ?? []
     strips(flash.length, (m, i) => {
-      m.position.set(flash[i].x, 3.2, flash[i].y)
+      m.position.set(flash[i].x, 4.2, flash[i].y)
       m.rotation.y = -flash[i].h
     })
     const spot = world.cars[0].spot
@@ -606,6 +622,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
     renderer.setSize(w, h, false)
     const { sun } = place
     sun.castShadow = tier.shadow > 0
+    // Flowers and grass are the first thing to go.
+    for (const m of place.plants) m.visible = tier !== QUALITY.low && tier !== QUALITY.bare
     if (tier.shadow && sun.shadow.mapSize.x !== tier.shadow) {
       sun.shadow.mapSize.set(tier.shadow, tier.shadow)
       sun.shadow.map?.dispose()
@@ -629,6 +647,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     cam.y += (y + s.vy * C.ahead - cam.y) * K
     cam.z += (1 - C.zoomOut * clamp(sp / 700, 0, 1.25) * (calm ? 0.5 : 1) - cam.z) * K * 0.6
     if (hold) Object.assign(cam, hold)
+    lift = hold ? (hillsHere()?.height(cam.x, cam.y) ?? 0) : lerp(lift, liftFor(x, y, cam.x, cam.y), dt > 0 ? 1 - Math.exp(-10 * dt) : 0)
     trauma = Math.max(0, trauma - dt * 2.2)
     spray = sprayOf(world?.storm)
     const m = calm || !(dt > 0) ? 0 : trauma * trauma * 14, ox = (Math.random() - 0.5) * m, oy = (Math.random() - 0.5) * m
@@ -655,21 +674,21 @@ export function createView(canvas, { quality = 'high' } = {}) {
     list.forEach((c, i) => U.uCars.value[i].set(...pose(c.s).slice(0, 2), Math.cos(c.s.h), Math.sin(c.s.h)))
     // Less of a flash for anyone who asked for calm.
     applyWeather(place, world?.storm, { limit: LIMIT, flash: flash * flash * (calm ? 0.15 : 0.6) })
-    fall.draw(world?.storm, cam, dt, tier.puffs)
+    fall.draw(world?.storm, cam, lift, dt, tier.puffs)
     drawPuffs(dt)
 
     // The same amount of track shows whatever the screen's shape, as much as the drawing board's 1250 × 700.
     const aspect = r.w / r.h, far = Math.sqrt((1250 * 700) / aspect) / 2 / Math.tan((FOV * Math.PI) / 360) / cam.z
     camera.aspect = aspect
-    camera.position.set(cam.x + ox, Math.sin(PITCH) * far, cam.y + oy + Math.cos(PITCH) * far)
-    camera.lookAt(cam.x + ox, 0, cam.y + oy)
+    camera.position.set(cam.x + ox, lift + Math.sin(PITCH) * far, cam.y + oy + Math.cos(PITCH) * far)
+    camera.lookAt(cam.x + ox, lift, cam.y + oy)
     camera.near = far * 0.4
     camera.far = far * 3
     camera.updateProjectionMatrix()
     // The sun follows in whole steps, so shadow edges don't crawl as the camera moves.
-    const { sun, from } = place, sx = Math.round(cam.x / 40) * 40, sy = Math.round((cam.y - 60) / 40) * 40
-    sun.target.position.set(sx, 0, sy)
-    sun.position.set(sx + from[0] * 1800, from[1] * 1800, sy + from[2] * 1800)
+    const { sun, from } = place, sx = Math.round(cam.x / 40) * 40, sy = Math.round((cam.y - 60) / 40) * 40, up = Math.round(lift / 40) * 40
+    sun.target.position.set(sx, up, sy)
+    sun.position.set(sx + from[0] * 1800, up + from[1] * 1800, sy + from[2] * 1800)
     const bottom = h - r.y - r.h
     renderer.setViewport(r.x, bottom, r.w, r.h)
     renderer.setScissor(r.x, bottom, r.w, r.h)
@@ -679,6 +698,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
   const ray = new THREE.Vector3()
   return {
     cam,
+    camera,
     renderer,
     get place() {
       return place
@@ -690,7 +710,22 @@ export function createView(canvas, { quality = 'high' } = {}) {
     /** The point of the track, at shot height, under a point of the screen. */
     toTrack(px, py) {
       ray.set(((px - rect.x) / rect.w) * 2 - 1, 1 - ((py - rect.y) / rect.h) * 2, 0.5).unproject(camera).sub(camera.position)
-      const t = (SHOT_Y - camera.position.y) / ray.y
+      const q = hillsHere(), to = (y) => (SHOT_Y + lift + y - camera.position.y) / ray.y
+      let t = to(0)
+      if (q) {
+        // Down the line of sight to where it first meets the land, then closer in between the last two steps.
+        const under = (at) => camera.position.y + ray.y * at < SHOT_Y + q.height(camera.position.x + ray.x * at, camera.position.z + ray.z * at)
+        let above = to(500), below = above
+        for (let y = 480; y >= -600 && !under(below); y -= 20) {
+          above = below
+          below = to(y)
+        }
+        for (let i = 0; i < 9; i++) {
+          t = (above + below) / 2
+          if (under(t)) below = t
+          else above = t
+        }
+      }
       return [camera.position.x + ray.x * t, camera.position.z + ray.z * t]
     }
   }

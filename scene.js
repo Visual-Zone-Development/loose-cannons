@@ -7,7 +7,8 @@ import { WAY, inWays, waySide } from './ways.js'
 import { RAMP, rampAt } from './race.js'
 import { landmark, trimmings } from './landmarks.js'
 import { MAPS } from './tracks.js'
-import { SCENERY, THREE, box, painted, pick, rampSolid, reseed, rnd, solid } from './models.js'
+import { HILLS, PAD, hillsHere } from './hills.js'
+import { SCENERY, THREE, box, painted, pick, rampSolid, reseed, rnd, solid, toGeometry } from './models.js'
 
 const TAU = Math.PI * 2
 const SQUARE = 1000
@@ -17,10 +18,10 @@ const HIDES = 1 / Math.tan(PITCH)
 
 /** Each track's setting. fill lights the shade: its sky colour is what makes shadows purple. */
 const SETTINGS = {
-  circuit: { grass: '#6b9440', grass2: '#83a548', road: '#776a86', edge: '#e9e2dc', kerb: ['#e8604c', '#f4e6d4'], runoff: '#c5733f', rail: '#2f6fae', sky: '#a9a4f4', bounce: '#8a5a8e', sun: '#ffd3a0', power: 3.2, fill: 1.7, from: [-0.62, 0.78, 0.38], trees: ['pine', 'oak', 'oak'], density: 6e-5, vans: 0.55, van: ['#e4574a', '#3f8fd0', '#f2b33d', '#5aa872', '#6b5a9a', '#f3ede2'], tent: ['#e4574a', '#3f8fd0', '#f2b33d'], roof: '#d2584a', busy: 1 },
-  forest: { grass: '#3f7a3f', grass2: '#4f8c42', road: '#c0703c', edge: '#8a4a28', kerb: null, runoff: '#a35c30', rail: '#6b3f2a', sky: '#9a9cf0', bounce: '#6b4a82', sun: '#ffc78c', power: 3.3, fill: 1.6, from: [0.7, 0.66, 0.35], trees: ['pine'], density: 1.2e-4, vans: 1, van: ['#7a4a3a', '#f3ede2', '#3f7a5a'], tent: ['#3f7a5a'], roof: '#3f7a5a', busy: 0.25 },
-  seaside: { grass: '#7fae4a', grass2: '#93bd54', road: '#7d7089', edge: '#f3ece2', kerb: ['#35b3a6', '#f7efe2'], runoff: '#eebd74', rail: '#f2ede4', sky: '#b4b6f6', bounce: '#9a6a90', sun: '#ffdfb2', power: 3.2, fill: 1.7, from: [-0.5, 0.92, 0.3], trees: ['palm'], density: 2.8e-5, vans: 0.3, van: ['#5bb5c0', '#f2b33d', '#f3ede2'], tent: ['#35b3a6', '#f4efe4', '#ef6f5a'], huts: ['#ef8d5a', '#5bb5c0', '#f2c063', '#e98a94'], roof: '#35b3a6', busy: 1, sea: true },
-  dusk: { grass: '#557f4a', grass2: '#66904e', road: '#685f8c', edge: '#e6d9ea', kerb: ['#f0a13c', '#f4e6d4'], runoff: '#a9573f', rail: '#d8d3e2', sky: '#9c9cf0', bounce: '#6b4a92', sun: '#ffa566', power: 4.1, fill: 1.9, from: [-0.82, 0.46, -0.2], trees: ['pine', 'oak'], density: 6e-5, vans: 0.55, van: ['#e4574a', '#3f8fd0', '#f2b33d', '#f3ede2'], tent: ['#e4574a', '#f2b33d'], roof: '#6b5a9a', busy: 1 }
+  circuit: { meadow: { flowers: 2.6e-5, grass: 1.1e-3 }, grass: '#6b9440', grass2: '#83a548', road: '#776a86', edge: '#e9e2dc', kerb: ['#e8604c', '#f4e6d4'], runoff: '#c5733f', rail: '#2f6fae', sky: '#a9a4f4', bounce: '#8a5a8e', sun: '#ffd3a0', power: 3.2, fill: 1.7, from: [-0.62, 0.78, 0.38], trees: ['pine', 'oak', 'oak'], density: 6e-5, vans: 0.55, van: ['#e4574a', '#3f8fd0', '#f2b33d', '#5aa872', '#6b5a9a', '#f3ede2'], tent: ['#e4574a', '#3f8fd0', '#f2b33d'], roof: '#d2584a', busy: 1 },
+  forest: { meadow: { flowers: 0.9e-5, grass: 0.9e-3 }, grass: '#3f7a3f', grass2: '#4f8c42', road: '#c0703c', edge: '#8a4a28', kerb: null, runoff: '#a35c30', rail: '#6b3f2a', sky: '#9a9cf0', bounce: '#6b4a82', sun: '#ffc78c', power: 3.3, fill: 1.6, from: [0.7, 0.66, 0.35], trees: ['pine'], density: 1.2e-4, vans: 1, van: ['#7a4a3a', '#f3ede2', '#3f7a5a'], tent: ['#3f7a5a'], roof: '#3f7a5a', busy: 0.25 },
+  seaside: { meadow: { flowers: 1.5e-5, grass: 0.8e-3 }, grass: '#7fae4a', grass2: '#93bd54', road: '#7d7089', edge: '#f3ece2', kerb: ['#35b3a6', '#f7efe2'], runoff: '#eebd74', rail: '#f2ede4', sky: '#b4b6f6', bounce: '#9a6a90', sun: '#ffdfb2', power: 3.2, fill: 1.7, from: [-0.5, 0.92, 0.3], trees: ['palm'], density: 2.8e-5, vans: 0.3, van: ['#5bb5c0', '#f2b33d', '#f3ede2'], tent: ['#35b3a6', '#f4efe4', '#ef6f5a'], huts: ['#ef8d5a', '#5bb5c0', '#f2c063', '#e98a94'], roof: '#35b3a6', busy: 1, sea: true },
+  dusk: { meadow: { flowers: 1.6e-5, grass: 0.9e-3 }, grass: '#557f4a', grass2: '#66904e', road: '#685f8c', edge: '#e6d9ea', kerb: ['#f0a13c', '#f4e6d4'], runoff: '#a9573f', rail: '#d8d3e2', sky: '#9c9cf0', bounce: '#6b4a92', sun: '#ffa566', power: 4.1, fill: 1.9, from: [-0.82, 0.46, -0.2], trees: ['pine', 'oak'], density: 6e-5, vans: 0.55, van: ['#e4574a', '#3f8fd0', '#f2b33d', '#f3ede2'], tent: ['#e4574a', '#f2b33d'], roof: '#6b5a9a', busy: 1 }
 }
 const SETTING_OF = { short: 'dusk', lakeside: 'circuit', forest: 'forest', grand: 'seaside', switchback: 'circuit' }
 /** Made-up sponsors: name, board, ink. */
@@ -146,6 +147,11 @@ export function buildScene() {
   /** A strip along the whole road from offset a to b (b further right), at heights ya and yb. */
   const strip = (kind, a, b, ya, yb, { colour = () => '#ffffff', sway = 0, skip = null, on = TRACK, row = 0 } = {}) => {
     const upright = a === b
+    // Wide strips in narrow ones, to lie on the land.
+    if (hills && b - a > 100) {
+      for (let i = 0; i < 7; i++) strip(kind, a + ((b - a) * i) / 7, a + ((b - a) * (i + 1)) / 7, ya, yb, { colour, skip, on, row })
+      return
+    }
     const point = (k, o, y, outer) => {
       const w = sway && outer ? Math.sin(((k % N) * TAU * 30) / N) * sway + Math.sin(((k % N) * TAU * 97) / N) * sway * 0.5 : 0
       const [x, z] = on.side(k, o + Math.sign(o) * w)
@@ -174,7 +180,7 @@ export function buildScene() {
   }
 
   // --- The road and its edges ---
-  const { cut, traps, ways = [] } = course()
+  const { cut, traps, ways = [] } = course(), hills = hillsHere(), steep = hills ? hills.steep : () => 0, lie = hills ? hills.height : () => 0
   const R = HALF, bend = (i, w = 18) => wrap(dirAt(i + w) - dirAt(i - w))
   strip('runoff', -R - 48, R + 48, 0.8, 0.8, { sway: 10 })
   strip('road', -R, R, 1.8, 1.8)
@@ -276,7 +282,9 @@ export function buildScene() {
     if (C.sea && z + r > H - 70) return false
     for (const q of traps) if (Math.abs(q.x - x) < r + 75 && z - q.y > -50 - r && z - q.y < h * HIDES + r + 60) return false
     if (inCut(cut, x, z, r + 26)) return false
-    const back = h * HIDES
+    // Nothing big on a cliff; and standing higher than the road behind it, a thing hides more of that road.
+    if (hills && r > 14 && [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => steep(x + a * r * 0.8, z + b * r * 0.8) > 0.46)) return false
+    const over = hills ? Math.max(0, lie(x, z) - lie(x, z - h * HIDES - 30)) : 0, back = (h + over) * HIDES
     for (let t = 0; t <= back + 30; t += 30) for (const o of [-r * 0.7, 0, r * 0.7]) if (away(x + o, z - Math.min(t, back)) < (t ? HALF + 40 : clear) || (t && inCut(cut, x + o, z - Math.min(t, back)))) return false
     for (const q of targets) if (Math.abs(q.x - x) < r + 85 && z - q.y > -45 - r && z - q.y < back + r + 30) return false
     for (const [a, b, c, d] of ponds) if (((x - a) / (c + r + 30)) ** 2 + ((z - b) / (d + r + 30)) ** 2 < 1) return false
@@ -296,6 +304,20 @@ export function buildScene() {
     place(m, mark.x, mark.z)
     take(mark.x, mark.z, 180)
     for (const [c, a, b, y, dx, dz] of m.ground ?? []) grounds.push([c, a, b, y, mark.x + dx, mark.z + dz])
+  }
+  // Water down the tallest cliffs that are clear of the roads.
+  const falls = []
+  if (hills) {
+    const spots = []
+    for (let x = 200; x < W; x += 60) for (let z = 260; z < H - 420; z += 40) {
+      if (steep(x, z) < HILLS.steep + 0.1 || away(x, z) < LIMIT + 60 || away(x, z + 165) < LIMIT + 62 || away(x, z - 150) < LIMIT + 52 || inCut(cut, x, z, 170) || (mark && Math.hypot(x - mark.x, z - mark.z) < 330)) continue
+      spots.push([lie(x, z - 110) - lie(x, z + 110), x, z])
+    }
+    spots.sort((a, b) => b[0] - a[0])
+    for (const [, x, z] of spots) if (falls.length < 6 && !falls.some((f) => Math.hypot(f[0] - x, f[1] - z) < 620)) {
+      falls.push([x, z])
+      for (const d of [-150, -60, 40, 110, 165]) take(x, z + d, Math.abs(d) > 100 ? 95 : 55)
+    }
   }
   const bits = mark ? trimmings(trackId) : []
   for (let k = 20; bits.length && k < N; k += 26) {
@@ -351,6 +373,7 @@ export function buildScene() {
     const m = new THREE.Mesh(face, boards[shown++ % boards.length])
     m.position.set(x, 48, z)
     m.rotation.y = turn
+    m.frustumCulled = !hills
     scene.add(m)
   }
   const tyres = (C.kerb ?? ['#3a3048', '#e8604c']).map((c) => SCENERY.tyre(c))
@@ -393,12 +416,30 @@ export function buildScene() {
     put(pick(trees[kind]), x, 0, z, rnd() * TAU, s, tall)
   }
 
+  // Meadows, grass and stones wherever nothing else is, and rubber from races gone by.
+  const plants = plantMeadows(C, { away, steep, lie, free: (x, z) => away(x, z) > LIMIT + 26 && steep(x, z) < HILLS.steep - 0.1 && !(C.sea && z > H - 200) && !inCut(cut, x, z, 30) && !near(x, z, ([a, b, r]) => Math.hypot(a - x, b - z) < r * 0.9) }, keep)
+  for (const m of plants) scene.add(m)
+  const stone = solid([[new THREE.IcosahedronGeometry(13, 0).scale(1.2, 0.7, 1).translate(0, 4, 0), '#8f889c']])
+  for (let i = 0; i < 420; i++) {
+    const x = rnd() * W, z = rnd() * H
+    if (room(x, z, 14, 14)) put(stone, x, 0, z, rnd() * TAU, 0.6 + rnd() * 1.1)
+  }
+  if (C.kerb) for (let i = 0; i < 260; i++) {
+    const from = Math.floor(rnd() * N), b = bend(from, 14)
+    if (Math.abs(b) < 0.22) continue
+    const o = (rnd() - 0.5) * 190, sweep = Math.sign(b) * (30 + rnd() * 70), n = 14 + Math.floor(rnd() * 18), edge = (v) => Math.max(8 - HALF, Math.min(HALF - 8, v))
+    for (const w of [-14, 14]) for (let j = 0; j < n; j++) {
+      const f = (t) => o + w + Math.sin((t / n) * 2.6) * sweep, q = [[j, -4], [j, 4], [j + 1, -4], [j + 1, 4]].map(([t, e]) => side(from + t, edge(f(t) + e))), h = heap(q[0][0], q[0][1], 'rubber')
+      for (const m of [0, 1, 2, 1, 3, 2]) h.position.push(q[m][0], 2.5 + (i % 5) * 0.06, q[m][1])
+    }
+  }
+
   // --- Turn the heaps into meshes ---
   const lit = (o) => keep(new THREE.MeshLambertMaterial(o))
   const materials = {
     solid: Object.assign(keep(painted.clone()), { userData: { kind: 'thing' } }),
     // The ramp stays clear of snow and sand: it has to be seen.
-    clean: painted,
+    clean: Object.assign(keep(painted.clone()), { userData: { kind: 'car' } }),
     glow: keep(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })),
     runoff: lit({ map: keep(speckled(C.runoff, '#7c3d24', '#f0b070', 9000)) }),
     road: lit({ map: keep(speckled(C.road, '#3e3560', '#d9cfe6', 16000)) }),
@@ -406,7 +447,7 @@ export function buildScene() {
     ruts: lit({ color: '#8f4c28', transparent: true, opacity: 0.45, depthWrite: false })
   }
   // What each is to the weather: see land.js.
-  for (const [k, kind] of [['road', 'road'], ['runoff', 'runoff'], ['rubber', 'plain'], ['glow', 'plain'], ['ruts', 'plain']]) materials[k].userData.kind = kind
+  for (const [k, kind] of [['road', 'road'], ['runoff', 'runoff'], ['rubber', 'thing'], ['glow', 'plain'], ['ruts', 'plain']]) materials[k].userData.kind = kind
   for (const h of heaps.values()) {
     const g = keep(new THREE.BufferGeometry())
     g.setAttribute('position', new THREE.Float32BufferAttribute(h.position, 3))
@@ -418,6 +459,7 @@ export function buildScene() {
     m.receiveShadow = h.kind !== 'rubber'
     m.renderOrder = h.kind === 'rubber' || h.kind === 'ruts' ? 1 : 0
     m.matrixAutoUpdate = false
+    if (hills) onLand(g, lie)
     scene.add(m)
   }
   const flat = (geo, material, x, y, z, turn = 0) => {
@@ -425,17 +467,27 @@ export function buildScene() {
     m.position.set(x, y, z)
     m.rotation.y = turn
     m.receiveShadow = true
+    m.frustumCulled = !hills
     scene.add(m)
   }
-  const land = keep(grassy(C))
-  land.repeat.set((W + 5000) / 900, (H + 5000) / 900)
-  flat(new THREE.PlaneGeometry(W + 5000, H + 5000), Object.assign(lit({ map: land }), { userData: { kind: 'land' } }), W / 2, 0, H / 2)
+  const land = keep(grassy(C)), [wide, deep] = hills ? [hills.wide, hills.deep] : [W + 5000, H + 5000]
+  land.repeat.set(wide / 900, deep / 900)
+  // A little under the road, which follows the land more closely than these squares can.
+  flat(new THREE.PlaneGeometry(wide, deep, ...(hills ? [Math.round(wide / 38), Math.round(deep / 38)] : [])), Object.assign(lit({ map: land, flatShading: Boolean(hills) }), { userData: { kind: 'land' } }), hills ? wide / 2 - PAD : W / 2, hills ? -4.5 : 0, hills ? deep / 2 - PAD : H / 2)
+  if (falls.length) {
+    const stream = Object.assign(lit({ color: '#4fb0cc' }), { userData: { kind: 'water' } }), pond = (a, b) => new THREE.RingGeometry(0, 1, 30, 8).scale(a, b, 1)
+    for (const [x, z] of falls) {
+      flat(new THREE.PlaneGeometry(74, 330, 6, 40), stream, x, 5, z + 10)
+      flat(pond(92, 52), stream, x, 4, z + 165)
+      flat(pond(80, 44), stream, x, 4, z - 150)
+    }
+  }
   const sand = lit({ color: '#d9a866' }), water = lit({ color: '#4c9cc4', emissive: '#123a5a' })
   for (const [x, z, a, b, tilt] of ponds) {
     flat(new THREE.CircleGeometry(1, 40).scale(a + 26, b + 26, 1), sand, x, 0.9, z, -tilt)
     flat(new THREE.CircleGeometry(1, 40).scale(a, b, 1), water, x, 1.5, z, -tilt)
   }
-  for (const [c, a, b, y, x, z] of grounds) flat(new THREE.CircleGeometry(1, 40).scale(a, b, 1), lit({ color: c }), x, y, z)
+  for (const [c, a, b, y, x, z] of grounds) flat(new THREE.RingGeometry(0, 1, 40, hills ? 9 : 1).scale(a, b, 1), lit({ color: c }), x, y, z)
   if (C.sea) {
     // The beach and the sea run along the bottom of the map, beside the start.
     const foam = lit({ color: '#eaf6f2' })
@@ -457,7 +509,10 @@ export function buildScene() {
     scene,
     C,
     hemi,
+    plants,
+    falls,
     ruts: materials.ruts,
+    rubber: materials.rubber,
     tint: new THREE.Color(),
     other: new THREE.Color(),
     stands,
@@ -469,5 +524,53 @@ export function buildScene() {
       sun.shadow.map?.dispose()
     }
   }
+}
+/** A baked piece moved up on to the land by the shader is culled by where it ends up. */
+function onLand(g, lie) {
+  g.computeBoundingBox()
+  const { min, max } = g.boundingBox, steps = [0, 1, 2, 3, 4, 5, 6, 7, 8], a = steps.flatMap((i) => steps.map((j) => lie(min.x + ((max.x - min.x) * i) / 8, min.z + ((max.z - min.z) * j) / 8)))
+  min.y += Math.min(...a) - 60
+  max.y += Math.max(...a) + 60
+  g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere())
+}
+const PETALS = ['#ffd84a', '#f7f2ff', '#ff7fae', '#a9a4ff', '#ff8a4a'], BLADES = ['#4f8a35', '#75a844', '#93bd50']
+/** Flowers in drifts and tufts of grass, many copies of two small models: one draw for each in every square of land. */
+function plantMeadows(C, { free, lie }, keep) {
+  const flower = keep(new THREE.OctahedronGeometry(4.8, 0).scale(1, 0.6, 1).translate(0, 7, 0)), tuft = keep(toGeometry(solid([-1, 0, 1].map((i) => [new THREE.ConeGeometry(2.6, 14, 3, 1, true).rotateZ(i * 0.42).translate(i * 3, 6, 0), '#ffffff'])))), squares = new Map()
+  const put = (kind, x, z, s, c) => {
+    const key = `${kind}${Math.floor(x / SQUARE)},${Math.floor(z / SQUARE)}`
+    if (!squares.has(key)) squares.set(key, { kind, list: [] })
+    squares.get(key).list.push([x, z, s, c])
+  }
+  const { flowers, grass } = C.meadow
+  for (let i = 0; i < W * H * flowers; i++) {
+    const cx = rnd() * W, cz = rnd() * H, c = Math.floor(rnd() * PETALS.length), R = 50 + rnd() * 110
+    for (let j = 0; j < 26; j++) {
+      const a = rnd() * TAU, d = Math.sqrt(rnd()) * R, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, s = 0.8 + rnd() * 0.8, p = rnd() < 0.82 ? c : 1
+      if (free(x, z)) put('flower', x, z, s, PETALS[p])
+    }
+  }
+  for (let i = 0; i < W * H * grass; i++) {
+    const x = rnd() * W, z = rnd() * H, s = 0.8 + rnd() * 0.9, c = pick(BLADES)
+    if (free(x, z)) put('tuft', x, z, s, c)
+  }
+  const material = { flower: keep(new THREE.MeshLambertMaterial({ emissive: '#ffffff', emissiveIntensity: 0.06 })), tuft: keep(new THREE.MeshLambertMaterial({ vertexColors: true })) }, m4 = new THREE.Matrix4(), tint = new THREE.Color()
+  for (const k in material) material[k].userData.kind = 'thing'
+  return [...squares.values()].map(({ kind, list }) => {
+    const m = new THREE.InstancedMesh(kind === 'flower' ? flower : tuft, material[kind], list.length)
+    let low = 1e9, high = -1e9, sx = 0, sz = 0
+    list.forEach(([x, z, s, c], i) => {
+      m.setMatrixAt(i, m4.makeScale(s, s, s).setPosition(x, 0, z))
+      m.setColorAt(i, tint.set(c))
+      low = Math.min(low, lie(x, z))
+      high = Math.max(high, lie(x, z))
+      sx += x / list.length
+      sz += z / list.length
+    })
+    m.boundingSphere = new THREE.Sphere(new THREE.Vector3(sx, (low + high) / 2, sz), SQUARE + (high - low) / 2)
+    m.receiveShadow = true
+    keep(m)
+    return m
+  })
 }
 const clampUnit = (v) => Math.max(-1, Math.min(1, v))

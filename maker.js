@@ -118,7 +118,7 @@ function draw(number) {
     return { name, setting, S, W: Math.max(...S.map((p) => p[0])) + MAKER.edge, H: Math.max(...S.map((p) => p[1])) + MAKER.edge, ramp: second ? ((second[0] - zero + N) % N) + 24 : 0 }
   }
 }
-const RACE = { race: 3, half: MAKER.half, verge: MAKER.verge, made: true, ponds: [] }
+const RACE = { race: 3, hills: true, half: MAKER.half, verge: MAKER.verge, made: true, ponds: [] }
 /** The track for a number, ready for setTrack(). The same number always gives the same track. ways: the numbers of its other roads, see ways.js. Returns its id. */
 export function makeTrack(number, ways = []) {
   const id = `made:${number}`
