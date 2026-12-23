@@ -1,6 +1,6 @@
 // What a track carries besides road: perk signs, crates, the traps beside it, and the shortcut behind
 // its gates. Worked out once a track, from the road itself. The rules and the scenery both read it.
-import { LIMIT, N, at, dirAt, near, targets, trackId, wrap } from './sim.js'
+import { LIMIT, N, at, dirAt, near, targets, TRACKS, trackId, wrap } from './sim.js'
 
 /** The first track's signs in order: [perk, how far it slides to and fro]. */
 const TEST_SIGNS = [['ammo', 0], ['speed', 60], ['shield', 0], ['ammo', 0], ['speed', 60], ['shield', 50], ['ammo', 0], ['speed', 60], ['shield', 0]]
@@ -23,6 +23,8 @@ let currentOf = null
 export function course() {
   if (currentOf === trackId) return current
   currentOf = trackId
+  // A race track is only road: see race.js.
+  if (TRACKS[trackId].race) return (current = { signs: [], crates: [], shields: [], traps: [], cut: null })
   const [ka, kb] = CUTS[trackId], a = at(ka), b = at(kb), long = Math.hypot(b[0] - a[0], b[1] - a[1])
   const cut = { ka, kb, x: a[0], y: a[1], ux: (b[0] - a[0]) / long, uy: (b[1] - a[1]) / long, long, turn: Math.atan2(b[1] - a[1], b[0] - a[0]) }
   /** Where the shortcut crosses the rail, from either end. */
@@ -70,6 +72,7 @@ export function course() {
 export const along = (cut, x, y) => [(x - cut.x) * cut.ux + (y - cut.y) * cut.uy, -(x - cut.x) * cut.uy + (y - cut.y) * cut.ux]
 /** Whether a point is on the shortcut, or within `more` of it. */
 export function inCut(cut, x, y, more = 0) {
+  if (!cut) return false
   const [t, off] = along(cut, x, y)
   return t > -more && t < cut.long + more && Math.abs(off) < CUT_HALF + more
 }

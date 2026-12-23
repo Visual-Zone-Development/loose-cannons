@@ -3,8 +3,9 @@
 // It wraps the driving in sim.js without changing it: every car is still moved by step(). Nothing
 // here draws or reads a controller, and all chance comes from the world's own seed.
 import { CUT_HALF, along, course, side } from './course.js'
+import { afterStep, beforeStep, isRace, lineUp, moveRace, placeCar, racer } from './race.js'
 import { moveTools, tactics, useTools } from './tools.js'
-import { DT, H, LIMIT, N, PRESETS, S, START, TAU, TUNING, W, at, clamp, dirAt, lerp, near, newSim, noIn, setDetour, step, targets, wrap } from './sim.js'
+import { DT, H, KART, LIMIT, N, PRESETS, S, START, TAU, TUNING, W, at, clamp, dirAt, lerp, near, newSim, noIn, setDetour, step, targets, wrap } from './sim.js'
 
 /** Every number worth tuning in a fight. Distances in world units (a car is 54 long), times in seconds. */
 export const FIGHT = {
@@ -64,14 +65,20 @@ function newCar(id, k = START, off = 0) {
 }
 const GRID = [null, [START + 9, -46], [START + 9, 46], [START + 18, 0]]
 
-/** rivals: how many computer cars, 0 to 3. reload: a key of RELOADS. rush: gain speed on straights. */
+/** On a race track there is no fighting, whatever the mode asked for: see race.js. rivals: how many computer cars, 0 to 3. reload: a key of RELOADS. rush: gain speed on straights. */
 export function newWorld({ mode = 'guns', rivals = 0, reload = 'reload', aim = 'off', rush = false, seed = 7 } = {}) {
+  if (isRace()) mode = 'race'
   const { crates, shields, traps, cut } = course()
   const w = { t: 0, mode, reload, aim, rush, seed, cut, gate: 0, traps: traps.map((q) => ({ ...q, down: 0 })), hazards: [], bombs: [], volley: 0, cars: [newCar(0)], shots: [], mines: [], blasts: [], crates: (mode === 'guns' ? crates : []).map(([k, off]) => ({ k, off, x: side(k, off)[0], y: side(k, off)[1], down: 0 })), pickups: (mode === 'guns' ? [] : shields).map(([k, off]) => ({ k, off, x: side(k, off)[0], y: side(k, off)[1], down: 0 })), ev: [] }
   for (const t of targets) t.down = 0
   if (mode !== 'guns') w.cars[0].shield = 0
   placeSigns(w)
   setRivals(w, rivals)
+  if (mode === 'race') {
+    lineUp(w)
+    setDetour(null)
+    return w
+  }
   // The way through the gates: open to all for a while, and to whoever is already inside when they close.
   setDetour((s, d) => {
     const [t, off] = along(cut, s.x, s.y)
@@ -97,6 +104,7 @@ export function setRivals(w, n) {
     const car = newCar(id, w.t ? (me.k ?? START) + 20 + id * 12 : k, off)
     car.shield = w.mode === 'guns' ? FIGHT.shields : 0
     w.cars.push(car)
+    if (w.race) placeCar(car)
   }
 }
 /** Hand over a full load of an extra weapon. */
@@ -345,6 +353,8 @@ function bump(w) {
   const { radius, bounce } = FIGHT.bump
   for (let i = 0; i < w.cars.length; i++)
     for (let j = i + 1; j < w.cars.length; j++) {
+      // One in the air flies over the other.
+      if (Math.abs((w.cars[i].height ?? 0) - (w.cars[j].height ?? 0)) > 24) continue
       const a = w.cars[i].s, b = w.cars[j].s, dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1
       if (d >= radius * 2) continue
       const nx = dx / d, ny = dy / d, push = (radius * 2 - d) / 2
@@ -515,12 +525,27 @@ function keepInCut(w, s) {
   if (hard) s.ev.push(['wall', vn, s.x + nx * TUNING.radius, s.y + ny * TUNING.radius])
 }
 
+/** The same step where there is only racing. A car that has finished is driven round by the computer. */
+function stepRace(w, I, style, tuning = KART) {
+  moveRace(w)
+  for (const car of w.cars) {
+    const mine = car.id === 0 && I && !car.time
+    const [J, C] = beforeStep(w, car, mine ? I : racer(w, car), mine ? tuning : KART)
+    if (!(w.race.count > 0)) step(car.s, { ...J, fire: false }, mine ? style : 'go', C)
+    afterStep(w, car)
+    for (const e of car.s.ev) w.ev.push([e[0], ...e.slice(1), car])
+    car.s.ev.length = 0
+  }
+  bump(w)
+}
+
 /**
  * One fixed step of 1/120 s for everything. I: the player's controls as sim.js takes them, plus
  * `extra` for the second weapon and `block` for the bumper; null lets the computer drive the player's car too (the title).
  */
 export function stepWorld(w, I, style, tuning) {
   w.t += DT
+  if (w.race) return stepRace(w, I, style, tuning)
   const down = targets.map((q) => q.down)
   placeSigns(w)
   for (const car of w.cars) {

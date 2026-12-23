@@ -6,6 +6,8 @@ import { EXTRAS, FIGHT, PERKS, cycleExtra, giveExtra, hurt, newWorld, stepWorld 
 import { onTrack } from '../view.js'
 import { PITCH } from '../scene.js'
 
+/** The tracks with fighting on them; the race track has a test file of its own. */
+const ARENAS = Object.keys(TRACKS).filter((id) => !TRACKS[id].race)
 const CAR = PRESETS.Balanced
 /** Run the world for some seconds with the player holding I, and return what happened. */
 function run(w, seconds, I = noIn()) {
@@ -271,7 +273,7 @@ test('three rivals lap the track and nobody gets stuck', () => {
   for (const c of w.cars) assert.ok(c.s.laps >= 4, `car ${c.id}: ${c.s.laps} laps`)
 })
 test('every track has all three kinds of sign and crates, and rivals can lap it', () => {
-  for (const id in TRACKS) {
+  for (const id of ARENAS) {
     setTrack(id)
     const w = newWorld({ rivals: 3, seed: 3 })
     assert.deepEqual(new Set(targets.map((q) => q.perk)), new Set(Object.keys(PERKS)), id)
@@ -286,7 +288,7 @@ test('every track has all three kinds of sign and crates, and rivals can lap it'
   setTrack('short')
 })
 test('the long tracks never come close enough to themselves to touch', () => {
-  for (const id in TRACKS) {
+  for (const id of ARENAS) {
     setTrack(id)
     const n = S.length
     for (let i = 0; i < n; i += 3) for (let k = i + 75; k < n; k += 3) if (n - k + i > 75) assert.ok(Math.hypot(S[k][0] - S[i][0], S[k][1] - S[i][1]) > LIMIT * 2 + 60, id)

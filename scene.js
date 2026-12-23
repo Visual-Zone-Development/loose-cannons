@@ -3,7 +3,8 @@
 // screen are drawn.
 import { H, LIMIT, N, TUNING, W, at, dirAt, ponds, targets, trackId, wrap } from './sim.js'
 import { CUT_HALF, course, inCut } from './course.js'
-import { SCENERY, THREE, box, painted, pick, reseed, rnd, solid } from './models.js'
+import { RAMP, rampAt } from './race.js'
+import { SCENERY, THREE, box, painted, pick, rampSolid, reseed, rnd, solid } from './models.js'
 
 const TAU = Math.PI * 2
 const SQUARE = 1000
@@ -18,7 +19,7 @@ const SETTINGS = {
   seaside: { grass: '#7fae4a', grass2: '#93bd54', road: '#7d7089', edge: '#f3ece2', kerb: ['#35b3a6', '#f7efe2'], runoff: '#eebd74', rail: '#f2ede4', sky: '#b4b6f6', bounce: '#9a6a90', sun: '#ffdfb2', power: 3.2, fill: 1.7, from: [-0.5, 0.92, 0.3], trees: ['palm'], density: 2.8e-5, vans: 0.3, van: ['#5bb5c0', '#f2b33d', '#f3ede2'], tent: ['#35b3a6', '#f4efe4', '#ef6f5a'], huts: ['#ef8d5a', '#5bb5c0', '#f2c063', '#e98a94'], roof: '#35b3a6', busy: 1, sea: true },
   dusk: { grass: '#557f4a', grass2: '#66904e', road: '#685f8c', edge: '#e6d9ea', kerb: ['#f0a13c', '#f4e6d4'], runoff: '#a9573f', rail: '#d8d3e2', sky: '#9c9cf0', bounce: '#6b4a92', sun: '#ffa566', power: 4.1, fill: 1.9, from: [-0.82, 0.46, -0.2], trees: ['pine', 'oak'], density: 6e-5, vans: 0.55, van: ['#e4574a', '#3f8fd0', '#f2b33d', '#f3ede2'], tent: ['#e4574a', '#f2b33d'], roof: '#6b5a9a', busy: 1 }
 }
-const SETTING_OF = { short: 'dusk', lakeside: 'circuit', forest: 'forest', grand: 'seaside' }
+const SETTING_OF = { short: 'dusk', lakeside: 'circuit', forest: 'forest', grand: 'seaside', switchback: 'circuit' }
 /** Made-up sponsors: name, board, ink. */
 const SPONSORS = [['ROVERLO', '#d9483b', '#ffffff'], ['PEAK OIL', '#f4e9d6', '#2d4f8e'], ['TURNIP', '#3d8f63', '#ffffff'], ['ZIPLINE', '#f2b33d', '#3a2350'], ['MOSSGRIP', '#35406b', '#ffd98a']]
 const SHIRTS = ['#e4574a', '#f2b33d', '#3f8fd0', '#f3ede2', '#5aa872', '#8d5bb8', '#ef8d5a', '#34405e']
@@ -187,8 +188,10 @@ export function buildScene() {
       put(post, x, 0, z, -dirAt(i), 1, (top + 3) / 29)
     }
   }
+  const jump = rampAt()
+  if (jump) put(rampSolid(RAMP.long, RAMP.half, RAMP.high), jump.x, 2, jump.y, -jump.h)
   // The shortcut: a dirt lane between its own rails, from one gate to the other.
-  {
+  if (cut) {
     const lane = (t, off) => [cut.x + cut.ux * t - cut.uy * off, cut.y + cut.uy * t + cut.ux * off], [from, to] = cut.gates.map((g) => g.t)
     for (let t = from - 60; t < to + 60; t += 40) {
       const q = [[t, -CUT_HALF], [t, CUT_HALF], [t + 40, -CUT_HALF], [t + 40, CUT_HALF]], h = heap(...lane(t, 0), 'runoff')

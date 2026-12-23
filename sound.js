@@ -56,6 +56,13 @@ export function createCarSounds(audio) {
     event([e, a, b, , sentBack], far = 0) {
       const near = 1 - far
       if (near <= 0) return
+      if (e === 'light') audio.tone({ freq: 440, dur: 0.16, type: 'triangle', gain: 0.2 })
+      if (e === 'go') audio.tone({ freq: 880, dur: 0.45, type: 'triangle', gain: 0.24 })
+      // Higher at each stage of a drift, so the ear knows when to let go.
+      if (e === 'stage') audio.tone({ freq: [0, 520, 700, 940][a], dur: 0.09, type: 'triangle', gain: 0.15, slide: 90 })
+      if (e === 'jump') audio.tone({ freq: 260, dur: 0.4, type: 'sine', gain: 0.16 * near, slide: 420 })
+      if (e === 'land') audio.noise({ dur: 0.16, gain: 0.2 * near })
+      if (e === 'finish') [523, 659, 784, 1047].forEach((freq, i) => audio.tone({ freq, dur: 0.22, type: 'triangle', gain: 0.18, delay: i * 0.11 }))
       if (e === 'hurt') audio.tone({ freq: 1200, dur: 0.16, type: 'triangle', gain: 0.18 * near, slide: -700 })
       if (e === 'out') {
         audio.noise({ dur: 0.35, gain: 0.22 * near })

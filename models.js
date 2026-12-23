@@ -177,6 +177,13 @@ export function createGate(long) {
   for (let i = 0; i < n; i++) bar.push([box(long / n, 13, 5, ((i + 0.5) * long) / n, 32, 0), i % 2 ? '#fff4ee' : '#e23a28'], [box(long / n, 8, 5, ((i + 0.5) * long) / n, 14, 0), i % 2 ? '#e23a28' : '#fff4ee'])
   return { bar: mesh(bar), post: mesh([[box(9, 46, 11, 0, 23, 0), DARK]]) }
 }
+/** A ramp across the road, rising to the right: `long` by `half` twice, `high` at its lip, with arrows up it. */
+export function rampSolid(long, half, high) {
+  const wedge = (z0, z1, c, up = 0) => [new THREE.ExtrudeGeometry(shape([[-long / 2, up], [long / 2, high + up], [long / 2, up], [-long / 2 + 0.5, 0]]), { depth: z1 - z0, bevelEnabled: false }).translate(0, 0, z0), c]
+  const slope = Math.atan2(high, long), parts = [wedge(-half, half, '#ff7a1f'), wedge(-half - 5, -half, '#fff4ee', 2), wedge(half, half + 5, '#fff4ee', 2)]
+  for (const z of [-42, 0, 42]) for (const x of [-14, 12]) parts.push([new THREE.ShapeGeometry(shape([[x - 8, -15], [x, -15], [x + 13, 0], [x, 15], [x - 8, 15], [x + 5, 0]])).rotateX(-Math.PI / 2).translate(0, 0.8, z).rotateZ(slope).translate(0, high / 2, 0), '#ffffff'])
+  return solid(parts, true)
+}
 /** Oil on the road, 1 across each way: a few overlapping pools and a rainbow streak. */
 export const createOil = () => mesh([[new THREE.CircleGeometry(0.9, 26).rotateX(-Math.PI / 2), '#1b1430'], [new THREE.CircleGeometry(0.45, 18).rotateX(-Math.PI / 2).translate(0.62, 0.05, 0.32), '#1b1430'], [new THREE.CircleGeometry(0.4, 18).rotateX(-Math.PI / 2).translate(-0.6, 0.05, -0.38), '#1b1430'], [new THREE.CircleGeometry(0.3, 18).rotateX(-Math.PI / 2).scale(1.3, 1, 0.5).translate(-0.2, 0.3, -0.25), '#6d5bb0']], { shadow: false, material: glow })
 

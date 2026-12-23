@@ -14,6 +14,11 @@ const TUNING={
  half:95,verge:75,radius:20,bounce:.35,wallScrape:.88,
  shotSpeed:1150,shotLife:.8,shotGap:.24,assist:.14,targetBack:4,
  camera:{ahead:.42,smooth:3.6,zoomOut:.1}};
+/* The handling of the drift race. feel stands in for the shared numbers above, so the other handlings stay as
+   they were. Flat out the car pushes wide; holding a drift is what gets it round, and the boost is the reward.
+   chargeBy: how hard the car must be turning (radians a second) for the boost to charge at full rate. */
+const KART={grip:9,driftGrip:6,turn:4,accel:760,top:600,feel:{...TUNING,turnAtTop:.42,driftTurn:2.15,driftTop:.97,carry:.85,
+ stages:[.4,.8,1.25],boostTime:[.5,.95,1.6],boostTop:1.42,boostAccel:1700,chargeBy:2.2,grassTop:.62,yawResponse:22}};
 const PRESETS={Grippy:{grip:11,driftGrip:2.6,turn:4.2,accel:640,top:540},Balanced:{grip:8.5,driftGrip:3,turn:3.9,accel:620,top:560},Slidey:{grip:5,driftGrip:2.4,turn:3.7,accel:600,top:580}};
 /* Track */
 /* The first track is the one the handling was tuned on, point for point. The longer ones are laid out from
@@ -24,6 +29,8 @@ const TRACKS={
  forest:{name:'Forest run',ponds:[[1650,1150,120,260,.05],[3550,700,330,110,0],[4200,3000,235,110,-.2]],W:6600,H:3900,P:[[1000,3560],[1900,3600],[2900,3560],[3900,3600],[4600,3350],[4750,2800],[5250,2500],[5900,2700],[6250,2200],[6100,1550],[5450,1350],[4900,1700],[4300,1950],[3750,1650],[3900,1050],[4600,800],[5400,780],[5900,450],[5300,270],[4300,300],[3300,270],[2850,650],[2950,1250],[2850,1850],[3250,2350],[3700,2700],[3250,3020],[2550,2900],[2150,2400],[2250,1750],[2150,1050],[1900,450],[1200,300],[500,480],[330,1100],[800,1500],[1450,1650],[1500,2250],[900,2500],[350,2850],[420,3350]]},
  grand:{name:'Grand tour',ponds:[[6700,1500,420,250,.1],[1500,1000,300,180,.2],[3600,3000,300,170,.3],[4500,2300,230,130,0]],W:8200,H:4700,P:[[1200,4350],[2400,4380],[3600,4340],[4800,4390],[6000,4350],[7100,4330],[7800,3950],[7750,3300],[7050,3150],[6350,3450],[5650,3300],[5550,2700],[6100,2300],[6900,2350],[7600,2100],[7850,1450],[7500,800],[6800,350],[5900,300],[5150,550],[5250,1150],[5900,1450],[5500,1850],[4750,1800],[4450,1250],[4500,650],[3900,300],[3100,350],[2850,900],[3350,1300],[3750,1800],[3700,2450],[4300,2850],[4850,3250],[4450,3700],[3500,3680],[2850,3350],[2950,2750],[2850,2100],[2250,1800],[2150,1150],[2100,500],[1400,290],[650,400],[330,950],[700,1450],[1350,1650],[1500,2250],[950,2600],[1300,3100],[2000,3300],[1850,3800],[1000,3700],[400,3900],[550,4280]]}};
 const spline=(P,n)=>{const S=[];for(let i=0;i<P.length;i++){const[a,b,c,d]=[-1,0,1,2].map(k=>P[(i+k+P.length)%P.length]);for(let j=0;j<n;j++){const t=j/n,f=k=>.5*(2*b[k]+(c[k]-a[k])*t+(2*a[k]-5*b[k]+4*c[k]-d[k])*t*t+(3*b[k]-a[k]-3*c[k]+d[k])*t*t*t);S.push([f(0),f(1)])}}return S};
+/* The drift race's track: bends that run into each other, and nothing straight for long. */
+TRACKS.switchback={name:'Switchback',race:3,ponds:[],W:4700,H:3100,P:[[900,2720],[1500,2750],[2150,2740],[2700,2560],[2760,2130],[2360,1950],[1900,2130],[1450,2230],[1130,1960],[1290,1600],[1750,1520],[2250,1480],[2800,1560],[3230,1880],[3290,2330],[3560,2690],[4000,2620],[4230,2230],[4060,1800],[3700,1520],[3780,1130],[4150,860],[4060,470],[3620,360],[3180,560],[2900,930],[2500,1050],[2180,800],[1960,440],[1560,330],[1200,560],[1050,940],[640,1130],[390,1500],[560,1900],[620,2280],[480,2560]]};
 /* Points one step (10.6) apart, the average spacing of the first track, so drivers look equally far ahead on all. */
 function even(raw){const n=raw.length,cum=[0];for(let i=0;i<n;i++){const q=raw[(i+1)%n];cum.push(cum[i]+Math.hypot(q[0]-raw[i][0],q[1]-raw[i][1]))}
  const L=cum[n],N=Math.round(L/10.6),S=[];let j=0;for(let i=0;i<N;i++){const s=i*L/N;while(cum[j+1]<s)j++;const f=(s-cum[j])/(cum[j+1]-cum[j]),a=raw[j],b=raw[(j+1)%n];S.push([a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f])}return S}
@@ -36,7 +43,7 @@ const LIMIT=TUNING.half+TUNING.verge;
 let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
 /* Lay a track: everything that reads S, N, W, H and targets follows it. */
 function setTrack(id){if(!TRACKS[id])id='short';if(id===trackId)return;const T=TRACKS[id];trackId=id;W=T.W;H=T.H;ponds=T.ponds;seed=7;S.length=0;for(const p of id==='short'?spline(T.P,44):openUp(even(spline(T.P,60))))S.push(p);N=S.length;
- const spots=id==='short'?[60,130,190,250,320,385,450,520,590]:Array.from({length:Math.floor(N/72)-1},(_,i)=>90+i*72);
+ const spots=T.race?[]:id==='short'?[60,130,190,250,320,385,450,520,590]:Array.from({length:Math.floor(N/72)-1},(_,i)=>90+i*72);
  targets.length=0;targets.push(...spots.map((i,n)=>{for(const s of n%2?[1,-1]:[-1,1]){const a=dirAt(i)+s*Math.PI/2,r=LIMIT+42,x=at(i)[0]+Math.cos(a)*r,y=at(i)[1]+Math.sin(a)*r;if(near(x,y)[1]>LIMIT+30&&x>40&&y>40&&x<W-40&&y<H-40)return{x,y,down:0}}}).filter(Boolean))}
 setTrack('short');
 /* Simulation: a pure fixed step of 1/120 s */
@@ -44,7 +51,7 @@ const DT=1/120,noIn=()=>({mx:0,my:0,thr:0,brake:0,drift:false,ax:0,ay:0,fire:fal
 const newSim=()=>{const p=at(START),h=dirAt(START);return{t:0,x:p[0],y:p[1],h,px:p[0],py:p[1],ph:h,vx:0,vy:0,yaw:0,charge:0,drift:false,boost:0,boostN:0,aim:h,gap:0,shots:[],lap:0,lapOn:false,cp:0,laps:0,last:0,hits:0,grass:false,slip:0,ev:[]}};
 /* A way off the road: tells whether car s, d from the middle of it, may be there. None unless combat.js opens one. */
 let detour=null;const setDetour=f=>{detour=f};
-function step(s,I,style,C){const T=TUNING;s.t+=DT;s.px=s.x;s.py=s.y;s.ph=s.h;
+function step(s,I,style,C){const T=C.feel??TUNING;s.t+=DT;s.px=s.x;s.py=s.y;s.ph=s.h;
  let c=Math.cos(s.h),n=Math.sin(s.h),vf=s.vx*c+s.vy*n,vs=-s.vx*n+s.vy*c;
  const[k,dist]=near(s.x,s.y);s.k=k;s.dist=dist;s.grass=dist>T.half+6&&!detour?.(s,dist);
  const mag=Math.min(1,Math.hypot(I.mx,I.my)),sp=Math.abs(vf);
@@ -58,7 +65,7 @@ function step(s,I,style,C){const T=TUNING;s.t+=DT;s.px=s.x;s.py=s.y;s.ph=s.h;
  s.slip=Math.abs(Math.atan2(vs,Math.max(60,Math.abs(vf))));
  /* drift: hold to slide, release for the boost it charged */
  const was=s.drift;s.drift=I.drift&&vf>C.top*.35;
- if(s.drift){if(s.slip>.1||Math.abs(s.yaw)>.9)s.charge+=DT}
+ if(s.drift){if(s.slip>.1||Math.abs(s.yaw)>.9)s.charge+=T.chargeBy?DT*clamp(Math.abs(s.yaw)/T.chargeBy,0,1.15):DT}
  else if(was){const g=T.stages.filter(q=>s.charge>=q).length;if(g&&I.drift===false&&!s.grass){s.boost=T.boostTime[g-1];s.boostN=g;s.ev.push(['boost',g])}s.charge=0}
  /* sideways grip */
  let grip=s.drift?C.driftGrip:C.grip*lerp(1,1-T.slipLoss,sm(T.slipFrom,T.slipTo,Math.abs(vs)));if(s.grass)grip*=T.grassGrip;
@@ -91,4 +98,4 @@ function step(s,I,style,C){const T=TUNING;s.t+=DT;s.px=s.x;s.py=s.y;s.ph=s.h;
 function pilot(s){const v=Math.hypot(s.vx,s.vy),k=s.k??START,a=at(k+13+Math.round(v*.013)),I=noIn(),d=Math.atan2(a[1]-s.y,a[0]-s.x),bend=Math.abs(wrap(dirAt(k+34)-dirAt(k+4))),m=clamp(1.06-bend*.36,.45,1);
  I.mx=Math.cos(d)*m;I.my=Math.sin(d)*m;let b=620,g=null;for(const q of targets){const r=Math.hypot(q.x-s.x,q.y-s.y);if(!(q.down>0)&&r<b){b=r;g=q}}if(g){I.ax=(g.x-s.x)/b;I.ay=(g.y-s.y)/b;I.fire=b<430}return I}
 
-export { TAU, clamp, wrap, lerp, TUNING, PRESETS, TRACKS, setTrack, trackId, ponds, W, H, N, S, at, dirAt, START, near, LIMIT, rnd, targets, DT, noIn, newSim, setDetour, step, pilot }
+export { TAU, clamp, wrap, lerp, TUNING, PRESETS, KART, TRACKS, setTrack, trackId, ponds, W, H, N, S, at, dirAt, START, near, LIMIT, rnd, targets, DT, noIn, newSim, setDetour, step, pilot }

@@ -6,6 +6,8 @@ import { FIGHT, MODES, hurt, newWorld, stepWorld } from '../combat.js'
 import { CUT_HALF, along, course, inCut } from '../course.js'
 import { TOOLS } from '../tools.js'
 
+/** The tracks with fighting on them; the race track has a test file of its own. */
+const ARENAS = Object.keys(TRACKS).filter((id) => !TRACKS[id].race)
 const CAR = PRESETS.Balanced
 function run(w, seconds, I = noIn()) {
   const ev = []
@@ -108,7 +110,7 @@ test('cars start without a shield, pick one up off the road, hold one at most, a
   assert.equal(me.shield, 0, 'it does not grow back')
 })
 test('every track has shields on the road, and no sign gives one', () => {
-  for (const id in TRACKS) {
+  for (const id of ARENAS) {
     setTrack(id)
     const w = newWorld({ mode: 'duel' })
     assert.ok(w.pickups.length >= 1 && w.pickups.every((q) => near(q.x, q.y)[1] < 95), id)
@@ -240,7 +242,7 @@ test('a shove pushes the car beside you, breaks its charge, and has to recharge'
 })
 
 test('every track has all three traps, clear of the road, the signs and the shortcut', () => {
-  for (const id in TRACKS) {
+  for (const id of ARENAS) {
     setTrack(id)
     const { traps, signs, cut } = course()
     assert.deepEqual(new Set(traps.map((q) => q.kind)), new Set(['tyres', 'oil', 'gate']), id)
@@ -250,7 +252,7 @@ test('every track has all three traps, clear of the road, the signs and the shor
   setTrack('short')
 })
 test('the shortcut is shut until its gate is hit, then leads through and still counts the lap', () => {
-  for (const id in TRACKS) {
+  for (const id of ARENAS) {
     setTrack(id)
     for (const open of [false, true]) {
       const w = newWorld({ mode: 'traps' }), s = w.cars[0].s, { cut } = w

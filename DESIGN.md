@@ -1,10 +1,11 @@
 # Top-Down Racer: handling and weapons test
 
-> Four tracks, up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
+> A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.7.0*
+*Status: a test, not the game · Version: 0.8.0*
 
-There is no scoring and no race on purpose. Rivals exist so shields and weapons can be judged, and can be turned off to judge the car alone.
+The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
+purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
 
 ## The game this is for
 A top-down racer with kart elements, played on a controller: one stick moves the car, the other aims
@@ -14,6 +15,7 @@ attacks. Driving skill comes first, items second. References: GeneRally and Circ
 | Decision | Options | Where it stands |
 |---|---|---|
 | Steering style | Point and go / Point to steer / Classic | **Point and go**: it felt good on the Deck. The others stay in the menu for now |
+| What makes driving fun | Drift and boost / brake and line / beat the clock | **Drift and boost** chosen 2026-12-23 and being tried in the drift race. On the older tracks full stick all the way is the fastest way round, so nothing was asked of the driver |
 | Handling | Grippy / Balanced / Slidey, or custom numbers | Open: this test is to choose it |
 | What the right stick is for | Duel / Traps / Lob / Guns | Open: 0.6.0 is to choose it. Guns, as in 0.5.1, was a mess in a pack, hard to block and too easy to hit with |
 | Weapons | Scatter, rocket, bouncer, mines | Open: only in Guns for now |
@@ -55,6 +57,23 @@ drive, so neither is listed, and the title screen says a controller or keyboard 
   place to read the values out. Changing one makes a fourth handling, Custom, which is kept.
 - Best laps are kept per steering style and handling, and laps with rivals apart from laps alone. A lap during which either changed isn't saved,
   and changing a Custom number clears Custom's best laps.
+
+## The drift race
+The track Switchback, three laps, up to three rivals, no shooting. `race.js` holds the rules and every number (`RACE`, `SKILL`); the
+handling is `KART` in `sim.js`, whose `feel` replaces the shared numbers for this race only.
+- **The rule it stands on:** drifting well must clearly beat holding the stick at full. `test/race.test.mjs` holds that. Lap times of the
+  scripted drivers: full stick 30 s, braking for bends 29.5, holding the drift button for ever 27.4, drifting well 23.7.
+- **Why drift:** at speed the car pushes wide of the bends. In a drift it turns more than twice as hard. The boost charges by how hard
+  the car is turning, so weaving down a straight earns little.
+- **Boosts** come in three stages (0.4, 0.8 and 1.25 s of full charge). The smoke, a bar at the bottom right, a rising note and a buzz
+  all say which. Boosting again within 0.7 s of the last one ending is a chain, up to four, each a little faster.
+- **The jump** stands on the only straight. Quick cars fly, can barely steer in the air, fly over others, and get a short boost if they
+  come down on the road. There is room to drive round it.
+- **Slipstream:** close behind another car is up to 9% faster.
+- **Rivals** drift by the same rules with a slower car (`SKILL.top`), drive round each other, ease off ahead of the player and hurry
+  behind. An average scripted driver comes third or fourth within a second or two; a sharp one first to third; full stick is always last.
+- Countdown, place, lap and time, then a result with Race again. R or View restarts at once. Best race time is kept per steering style.
+- Stretch: a ghost of the best race, more tracks, a risky shortcut, shooting back in once the driving is right.
 
 ## Tracks
 `TRACKS` in `sim.js`, picked on the title, which shows the chosen one being driven. The Test loop is the
@@ -146,6 +165,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   Settings, so the handling is judged without them. No music.
 
 ## Changelog
+- 0.8.0: The drift race: the track Switchback, its own handling, boost chains, a jump, countdown, places and results.
 - 0.7.0: Live aim, one shield picked up off the road, fast straights, a slipstream and rivals who catch up.
 - 0.6.0: Duel, Traps and Lob, with a shove, beside the old guns; a shortcut on every track.
 - 0.5.1: Smaller shield rings.

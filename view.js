@@ -1,14 +1,17 @@
 // Draws the race in 3D: the camera, the cars, everything that moves, and the effects. The track
 // itself is scene.js and the models models.js. Nothing here changes the game; it only looks at it.
-import { TUNING, clamp, lerp, targets, trackId, wrap } from './sim.js'
+import { KART, TUNING, clamp, lerp, targets, trackId, wrap } from './sim.js'
 import { FIGHT } from './combat.js'
 import { CUT_HALF, course } from './course.js'
 import { PITCH, buildScene } from './scene.js'
+import { RACE } from './race.js'
 import { TOOLS } from './tools.js'
 import { PAINT, THREE, ballGeometry, boltGeometry, box, createBomb, createBumper, createCar, createCrate, createGate, createMine, createOil, createPad, createRocket, createSign, createTrap, createTyre, ringMaterial, shieldRings, solid, toGeometry } from './models.js'
 
 const TAU = Math.PI * 2
 const SPARK = ['#ffffff', '#4db8ff', '#ffb01f', '#e05cff']
+/** The drift smoke in a race, by how many stages it has charged. */
+const SMOKE = ['#f1e6ea', '#1187ff', '#ff7d00', '#c81cff']
 const SHIELD = '#7fe3ff'
 /** Shots fly at this height, and aiming is worked out there. */
 const SHOT_Y = 16
@@ -227,6 +230,11 @@ export function createView(canvas, { quality = 'high' } = {}) {
     }
     if (e === 'hit') burst(16, a, b, 230, 0.5, 7, ['#ffcf33', '#ffffff', '#ff7a1f'], 34)
     if (e === 'boost') trauma = Math.min(1, trauma + 0.12 * a)
+    if (e === 'chain') burst(6 + b * 3, a.s.x, a.s.y, 170, 0.35, 6, ['#ffcf33', '#ffffff', '#e05cff'], 20)
+    if (e === 'land') {
+      if (a.id === 0) trauma = Math.min(1, trauma + 0.25)
+      burst(12, a.s.x, a.s.y, 190, 0.4, 9, ['#f1e6ea', '#ffffff'], 6)
+    }
     if (e === 'ping') burst(4, a, b, 140, 0.25, 4, ['#9dff5a', '#ffffff'])
     if (e === 'crate') burst(10, b, c, 200, 0.45, 7, ['#d79a4a', '#fff4e6'])
     if (e === 'boom') burst(24, a, b, 260, 0.65, 15, ['#ffb01f', '#ff5a2a', '#fff1d0', '#5a5068'])
@@ -268,18 +276,24 @@ export function createView(canvas, { quality = 'high' } = {}) {
     markGeometry.setDrawRange(0, Math.min(markCount, MOST_MARKS) * 6)
   }
   /** One car's tyre marks, dust, drift sparks and boost flame. */
-  function trail(s, x, y, h, id, dt) {
+  function trail(s, x, y, h, id, dt, { feel = TUNING, height = 0 } = {}) {
+    if (height > 0) return (lastMark[id] = null)
     const sp = Math.hypot(s.vx, s.vy), last = lastMark[id], c = Math.cos(h), n = Math.sin(h), rx = x - c * 17, ry = y - n * 17
     const marking = !s.grass && sp > 90 && (s.drift || s.slip > 0.22)
     if (marking && last) for (const o of [-14.5, 14.5]) layMark(last[0] - last[3] * o, last[1] + last[2] * o, -last[3] * 3.4, last[2] * 3.4, rx - n * o, ry + c * o, -n * 3.4, c * 3.4)
     lastMark[id] = marking ? [rx, ry, c, n] : null
     // As many puffs a second whatever the frame rate.
-    if (Math.random() > dt * 60 * tier.puffs) return
+    if (Math.random() > dt * (feel === TUNING ? 60 : 100) * tier.puffs) return
     const o = Math.random() < 0.5 ? -14 : 14, a = rx - n * o, b = ry + c * o
     if (s.grass && sp > 80) puff(a, b, -s.vx * 0.15, -s.vy * 0.15, 0.5, 9, '#c89a62')
-    else if (marking) puff(a, b, -s.vx * 0.08, -s.vy * 0.08, 0.6, 10, '#f1e6ea')
+    else if (marking && feel === TUNING) puff(a, b, -s.vx * 0.08, -s.vy * 0.08, 0.6, 10, '#f1e6ea')
+    else if (marking) {
+      // In a race the smoke itself takes the colour of the boost, so it reads from the corner of an eye.
+      const k = feel.stages.filter((q) => s.charge >= q).length
+      puff(a, b, -s.vx * 0.08, -s.vy * 0.08, 0.5, k ? 11 : 8, SMOKE[k])
+    }
     if (s.drift && s.charge > 0) {
-      const k = TUNING.stages.filter((q) => s.charge >= q).length
+      const k = feel.stages.filter((q) => s.charge >= q).length
       if (k) puff(a, b, -s.vx * 0.3 + (Math.random() - 0.5) * 160, -s.vy * 0.3 + (Math.random() - 0.5) * 160, 0.28, 5, SPARK[k], 6, 50)
     }
     if (s.boost > 0) puff(rx - c * 14, ry - n * 14, -s.vx * 0.25, -s.vy * 0.25, 0.34, 11, SPARK[s.boostN], 9, 5)
@@ -288,11 +302,12 @@ export function createView(canvas, { quality = 'high' } = {}) {
   function drawCar(k, car, x, y, h, world) {
     const { group, top, gun, front, ring, bumper } = cars[k], s = car.s, turn = car.turn ?? 0
     group.visible = true
-    group.position.set(x, 1.9, y)
+    group.position.set(x, 1.9 + (car.height ?? 0), y)
+    gun.visible = world?.mode !== 'race'
     group.rotation.y = -(h + turn)
     // The body leans out of a turn, and squats under a boost.
     top.rotation.x = clamp(-s.yaw * 0.035, -0.13, 0.13)
-    top.rotation.z = s.boost > 0 ? 0.05 : 0
+    top.rotation.z = (s.boost > 0 ? 0.05 : 0) + (car.air > 0 ? (car.air / RACE.jump.time - 0.45) * 0.35 : 0)
     gun.rotation.y = -(s.aim - h)
     for (const w of front) w.rotation.y = -clamp(s.yaw * 0.16, -0.5, 0.5)
     ring.visible = world && !(car.spin > 0)
@@ -345,8 +360,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
       g.position.set(lying[i].x, 2.6, lying[i].y)
       g.userData.board.position.set(0, 34 + Math.sin(world.t * 3 + i) * 3, 0)
     })
-    for (const { s, rush, tow } of world.cars) {
-      const push = Math.max(rush, tow)
+    for (const { s, rush, tow, wake = 0 } of world.cars) {
+      const push = Math.max(rush, tow, wake, world.race && s.boost > 0 ? 1 : 0)
       if (!(dt > 0) || push < 0.35 || gusts.length > 40 || Math.random() > dt * 26 * push * tier.puffs) continue
       const o = (Math.random() < 0.5 ? -1 : 1) * (22 + Math.random() * 34), f = 40 - Math.random() * 60, c = Math.cos(s.h), n = Math.sin(s.h)
       gusts.push({ x: s.x + c * f - n * o, y: s.y + n * f + c * o, h: s.h, v: Math.hypot(s.vx, s.vy) * 0.35, t: 0.3 })
@@ -448,6 +463,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
     ajar += ((world.gate > 0 ? 1 : 0) - ajar) * Math.min(1, dt * 9)
     const { cut } = course()
     gates.forEach(({ g, bar }, i) => {
+      g.visible = Boolean(cut)
+      if (!cut) return
       // Hung on the lane's left post, swinging into the lane.
       const q = cut.gates[i]
       g.position.set(q.x + cut.uy * CUT_HALF, 0, q.y - cut.ux * CUT_HALF)
@@ -515,11 +532,11 @@ export function createView(canvas, { quality = 'high' } = {}) {
     list.forEach((car, i) => {
       const [cx, cy, ch] = pose(car.s)
       drawCar(car.id, car, cx, cy, ch, world)
-      if (dt > 0) trail(car.s, cx, cy, ch, i, dt)
+      if (dt > 0) trail(car.s, cx, cy, ch, i, dt, world?.race ? { feel: KART.feel, height: car.height } : {})
     })
     // The charge line or the landing ring says it better, when there is one.
     const me = world?.cars[0]
-    aimLine.visible = Boolean(s.aiming) && !(me && (me.spin > 0 || me.charge > 0 || me.spot))
+    aimLine.visible = Boolean(s.aiming) && !world?.race && !(me && (me.spin > 0 || me.charge > 0 || me.spot))
     aimLine.position.set(x, 0, y)
     aimLine.rotation.y = -s.aim
     if (world) drawWorld(world, dt)
