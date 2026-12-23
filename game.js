@@ -8,7 +8,7 @@ import { createAudio } from './audio.js'
 import { createSave, createSettings } from './save.js'
 import { createSettingsScreen } from './settings.js'
 import { createTheme, createUI, loadFonts } from './ui.js'
-import { KART, TUNING, PRESETS, TRACKS, DT, H, S, W, clamp, noIn, setTrack, targets, trackId } from './sim.js'
+import { KART, TUNING, PRESETS, TRACKS, DT, H, S, W, clamp, noIn, setTrack, spline, targets, trackId } from './sim.js'
 import { AIMS, EXTRAS, FIGHT, MODES, PERKS, cycleExtra, newWorld, setRivals, stepWorld } from './combat.js'
 import { course } from './course.js'
 import { hillsHere } from './hills.js'
@@ -17,7 +17,8 @@ import { goodTrack } from './maker.js'
 import { CUPS, GOOD, MAPS } from './tracks.js'
 import { POINTS, TWISTS, isRace, placeOf, standings } from './race.js'
 import { TOOLS, TOOL_NAMES } from './tools.js'
-import { stormHere } from './storm.js'
+import { STORMS, stormHere } from './storm.js'
+import { createRaceDay, loadLettering } from './menus.js'
 import { createView, noGraphicsChip } from './view.js'
 import { WEAPON_ICONS, drawPerk } from './icons.js'
 import { PAINT } from './models.js'
@@ -38,7 +39,7 @@ const settings = createSettings(ID, { rumble: true, engine: false })
 const audio = createAudio({ settings })
 const sounds = createCarSounds(audio)
 // custom: the player's own tuning, kept beside the three presets once they change a number.
-const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, mode: 'duel', aim: 'off', rush: true, track: 'sunny', met: '', cups: 0, won: {}, guns: true, storms: true })
+const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, mode: 'duel', aim: 'off', rush: true, track: 'sunny', met: '', cups: 0, won: {}, guns: true, storms: true, placed: {} })
 
 /** The five numbers a player can change: label, lowest, highest, step. */
 const RANGES = { grip: ['Grip', 1, 14, 0.5], driftGrip: ['Grip in a drift', 0.5, 5, 0.1], turn: ['Turning', 2, 6, 0.1], accel: ['Acceleration', 250, 1200, 10], top: ['Top speed', 300, 800, 10] }
@@ -53,17 +54,20 @@ if (typeof save.data.guns !== 'boolean') save.data.guns = true
 if (typeof save.data.storms !== 'boolean') save.data.storms = true
 if (typeof save.data.rush !== 'boolean') save.data.rush = true
 
-const theme = createTheme({ accent: '#ffcf33', onAccent: '#241c00', info: '#4db8ff' })
-const ui = createUI({ fit, input, settings, theme, template: 'console', name: 'Top-Down Racer', tagline: 'Drift, boost and race. A test of what feels right.' })
+loadLettering()
+const theme = createTheme({ accent: '#ffcf33', onAccent: '#17132b', info: '#4db8ff', ground: '#17132b', surface: '#211b3d', raised: '#352c60', line: '#3a3160', lineStrong: '#5b4f92', muted: '#b3a9d4', display: 'Race Black', body: 'Race Text', texture: 'none' })
+const ui = createUI({ fit, input, settings, theme, template: 'console', name: 'Top-Down Racer', tagline: 'Drift, boost and race.' })
+const look = createRaceDay({ ui, fit })
 
 const state = {
-  screen: 'title', // title | playing | paused | settings | gameover (the race's result)
+  screen: 'title', // title | cups | races (a cup's three) | map (just before a race) | garage | playing | paused | settings | gameover (the race's result)
   from: 'title', // where Settings returns to
   setup: false // the Car setup panel, over the pause screen
 }
 if (!CUPS[save.data.track] && !TRACKS[save.data.track]) save.data.track = 'sunny'
 // The set maps are what there is to try now: show them once to whoever had another track chosen.
 if (save.data.met !== 'maps') Object.assign(save.data, { met: 'maps', track: 'sunny' })
+if (!save.data.placed || typeof save.data.placed !== 'object') save.data.placed = {}
 if (!save.data.won || typeof save.data.won !== 'object') save.data.won = {}
 /** A cup in progress: three races, on its own maps or on made-up tracks. Points by car id. */
 const CUP_RACES = 3
@@ -74,24 +78,24 @@ function newTrack() {
   lastTrack = i === lastTrack ? (i + 1) % GOOD.length : i
   setTrack(goodTrack(lastTrack))
 }
-/** The track for the cup's race now. */
-const cupTrack = () => (cup.maps ? setTrack(cup.maps[cup.race]) : newTrack())
-/** Put the chosen track in place; a cup starts afresh. */
-function layTrack() {
-  cup = CUPS[save.data.track] ? { ...CUPS[save.data.track], id: save.data.track, race: 0, points: [0, 0, 0, 0] } : null
-  if (cup) cupTrack()
-  else setTrack(save.data.track)
+/** Put the track for the race to come in place: the cup's next one, or the one chosen. */
+function placeTrack() {
+  if (!cup) setTrack(save.data.track)
+  else if (cup.maps) setTrack(cup.maps[cup.race])
+  else newTrack()
 }
+/** A cup starts afresh; a single track has none. */
+const startCup = () => (cup = CUPS[save.data.track] ? { ...CUPS[save.data.track], id: save.data.track, race: 0, points: [0, 0, 0, 0] } : null)
+/** Which track comes next, or null when it is still to be drawn. */
+const coming = () => (!cup ? save.data.track : cup.maps ? cup.maps[cup.race] : laying && !laying.placed ? null : trackId)
 const racing = () => Boolean(CUPS[save.data.track]) || isRace(save.data.track)
 const trackName = () => TRACKS[trackId].name
-layTrack()
-function titleWorld() {
-  const w = newWorld({ mode: save.data.mode, rivals: 3, rush: save.data.rush, guns: save.data.guns })
-  if (w.race) Object.assign(w.race, { count: 0.5, laps: Infinity })
-  return w
-}
-/** The title shows the computer driving every car; Drive starts a fresh world with the player in the red one. */
-let world = titleWorld()
+startCup()
+placeTrack()
+/** Built a little at a time while the menus are up, so nothing ever waits for it if it can be helped: { steps, placed }. */
+let laying = null
+/** What is driven, or was last. The menus don't show it. */
+let world = newWorld({ rivals: 3 })
 let sim = world.cars[0].s
 let acc = 0
 let flash = ''
@@ -110,11 +114,11 @@ await loadFonts()
 const bare = noGraphicsChip() && new URLSearchParams(location.search).get('graphics') !== 'high'
 const quality = () => (bare ? 'bare' : settings.data.quality)
 const view = createView(stage, { quality: quality() })
-view.reset(sim)
 
 /** Each track has its own best laps; laps alone, laps in traffic, with shortcuts to open and with fast straights are kept apart. */
 const onTrack = () => (save.data.track === 'short' ? '' : `${save.data.track}:`)
-const bestKey = () => cup ? 'cup' : isRace(save.data.track) ? `race:${save.data.track}:${save.data.style}${save.data.guns ? ':guns' : ''}${save.data.storms && stormHere(1) ? ':storm' : ''}` : `${onTrack()}${save.data.style}/${save.data.preset}${save.data.rivals ? '/rivals' : ''}${save.data.mode === 'traps' ? '/traps' : ''}${save.data.rush ? '/fast' : ''}`
+const raceKey = (id) => `race:${id}:${save.data.style}${save.data.guns ? ':guns' : ''}${save.data.storms && MAPS.some((q) => q.id === id) ? ':storm' : ''}`
+const bestKey = () => cup ? 'cup' : isRace(save.data.track) ? raceKey(save.data.track) : `${onTrack()}${save.data.style}/${save.data.preset}${save.data.rivals ? '/rivals' : ''}${save.data.mode === 'traps' ? '/traps' : ''}${save.data.rush ? '/fast' : ''}`
 const secs = (t) => (t ? t.toFixed(2) : '–')
 const say = (text, time = 1.6) => {
   flash = text
@@ -165,22 +169,24 @@ function setRivalCount(n) {
   save.data.rivals = n
   save.save()
   // The grid is set before the lights, so a race starts again.
-  if (world.race) restart()
+  if (world.race) again()
   else setRivals(world, n)
   showSetup()
 }
 /** With or without guns is another race, so it starts again. */
+/** What is changed in the middle of a race starts it again; from the menus there is no race to start. */
+const again = () => state.screen === 'paused' && restart()
 function setGuns(on) {
   save.data.guns = on
   save.save()
   showSetup()
-  restart()
+  again()
 }
 function setStorms(on) {
   save.data.storms = on
   save.save()
   showSetup()
-  restart()
+  again()
 }
 function setRush(on) {
   if (on !== save.data.rush) mixedLap = true
@@ -196,37 +202,36 @@ function setMode(k) {
   restart()
   say(modeLine(save.data.style, k), 5)
 }
-/** Only from the title, where the new track shows at once with the computer driving it. */
-function pickTrack(id) {
-  save.data.track = id
-  save.save()
-  showSetup()
-  // Not until the player stops on one, so running through the list is free.
-  laying = { wait: 0.3, steps: null }
+/** Start on the next race's track: its road first, then the 3D scene. */
+function layAhead(place = null) {
+  laying = { placed: !place, steps: build(place) }
 }
-/** A new track on its way to the title: how long until it starts, and what is left to do. The last picture stays up until then. */
-let laying = null
-let lastPicture = null
-function* layTitle() {
-  layTrack()
-  yield
+function* build(place) {
+  if (place) {
+    yield
+    place()
+    laying.placed = true
+    yield
+  }
   course()
   yield
   hillsHere()
   yield
   yield* view.prepare()
-  world = titleWorld()
-  sim = world.cars[0].s
-  acc = 0
-  view.reset(sim)
 }
 /** Get on with it for a few milliseconds, or all the way. */
-function keepLaying(dt, all = false) {
-  if (!all && (!lastPicture || (laying.wait -= dt) > 0)) return
-  laying.steps ??= layTitle()
+function keepLaying(all = false) {
   const until = performance.now() + 7
-  do if (laying.steps.next().done) return void (laying = lastPicture = null)
+  do if (laying.steps.next().done) return void (laying = null)
   while (all || performance.now() < until)
+}
+/** Choose what to race: a cup's id or a track's. */
+function pickTrack(id) {
+  save.data.track = id
+  save.save()
+  showSetup()
+  startCup()
+  layAhead(placeTrack)
 }
 function setAim(k) {
   save.data.aim = k
@@ -246,40 +251,63 @@ function cyclePreset() {
 const styleItem = (extra) => ({ id: 'style', label: 'Steering', type: 'choice', value: save.data.style, options: Object.entries(STYLES).map(([value, label]) => ({ value, label })), onChange: setStyle, ...extra })
 const presetItem = (extra) => ({ id: 'preset', label: 'Handling', type: 'choice', value: save.data.preset, options: [], onChange: setPreset, ...extra })
 const TRACK_NOTES = { switchback: 'The first drift track. Under half a minute a lap.', short: 'The first track. About 15 seconds a lap.', lakeside: 'Long straights and open bends. About 40 seconds.', forest: 'Two hairpins and a winding middle. About a minute.', grand: 'The long one. Close to a minute and a half.' }
-const PRESET_NOTES = { Grippy: 'Holds the road and turns in fast.', Balanced: 'Grips, then slides if you push it.', Slidey: 'Lets go early and drifts for longer.', Custom: 'Your own numbers, from Car setup.' }
 
+/** Where a race would start from the title: the last cup or track raced. */
+const lastPick = () => CUPS[save.data.track]?.name ?? TRACKS[save.data.track].name
 const titleMenu = createMenu(
   [
     {
       id: 'play',
-      label: 'Drive',
-      verb: 'Drive',
+      label: 'Quick race',
       get description() {
-        return input.mode === 'touch' ? 'Needs a controller or a keyboard.' : controlLine(save.data.style, racing(), save.data.guns)
+        return input.mode === 'touch' ? 'Needs a controller or a keyboard.' : `${lastPick()}. ${controlLine(save.data.style, racing(), save.data.guns)}`
       }
     },
-    {
-      id: 'track',
-      label: 'Track',
-      type: 'choice',
-      value: save.data.track,
-      options: [...Object.entries(CUPS), ...MAPS.map((q) => [q.id, q]), ...Object.entries(TRACKS).filter(([id]) => !MAPS.some((q) => q.id === id))].map(([value, { name }]) => ({ value, label: name })),
-      onChange: pickTrack,
-      get description() {
-        if (cup) return `${cup.note}${save.data.won[cup.id] ? ` Won: ${save.data.won[cup.id]}.` : ''}`
-        const best = save.data.best[bestKey()]
-        return `${MAPS.find((q) => q.id === save.data.track)?.note ?? TRACK_NOTES[save.data.track]}${best ? ` Your best: ${best.toFixed(2)} s.` : ''}`
-      }
-    },
-    presetItem({
-      get description() {
-        return racing() ? 'Made for this race: it pushes wide unless you drift.' : PRESET_NOTES[save.data.preset]
-      }
-    }),
-    { id: 'settings', label: 'Settings', secondary: true }
+    { id: 'cups', label: 'Cups', description: 'Three races for points, or any track on its own.' },
+    { id: 'garage', label: 'Garage', description: 'How you steer, guns, storms and rivals.' },
+    { id: 'settings', label: 'Settings', description: 'Sound, picture, text size and buttons.' }
   ],
   { style: 'console' }
 )
+/** The tracks from before the cups: flat, dry, and good for trying things. */
+const PRACTICE = ['switchback', 'short', 'lakeside', 'forest', 'grand']
+const wins = (n) => (n === 1 ? 'Won once' : n === 2 ? 'Won twice' : `Won ${n} times`)
+const cupLine = (id) => (save.data.won[id] ? wins(save.data.won[id]) : save.data.placed[id] ? `Best: ${ordinal(save.data.placed[id])}` : 'Not raced yet')
+const cupCard = (id, picture) => ({ id, label: CUPS[id].name, card: { name: CUPS[id].name, picture, get line() { return cupLine(id) } } })
+const cupsMenu = createMenu([cupCard('sunny', 'picnic-mark'), cupCard('sunset', 'lantern-mark'), cupCard('surprise', 'timber-air'), { id: 'practice', label: 'Practice', card: { name: 'Practice', line: 'Five flat tracks', picture: 'palm-air' } }, { id: 'back', label: 'Back' }], { style: 'console' })
+/** A practice track's outline, from its corners. */
+const outlines = {}
+const outline = (id) => (outlines[id] ??= spline(TRACKS[id].P, 40))
+const GROUNDS = { switchback: '#6b9440', short: '#557f4a', lakeside: '#6b9440', forest: '#3f7a3f', grand: '#7fae4a' }
+const trackCard = (id) => {
+  const map = MAPS.find((q) => q.id === id)
+  return { id, label: TRACKS[id].name, card: { name: TRACKS[id].name, get line() { const t = save.data.best[isRace(id) ? raceKey(id) : '']; return t ? `Best: ${t.toFixed(2)}` : map ? STORMS[map.storm].name : isRace(id) ? 'Race' : 'Drive and shoot' }, ...(map ? { picture: `${id}-mark` } : { road: outline(id), ground: GROUNDS[id] }) } }
+}
+/** The races of a cup, made when it is opened: all three for points, or one on its own. */
+let racesMenu = null
+let opened = 'sunny'
+function openRaces(id) {
+  opened = id
+  const maps = id === 'practice' ? PRACTICE : CUPS[id].maps
+  racesMenu = createMenu([...(id === 'practice' ? [] : [{ id: 'cup', label: 'Race the cup', main: true }]), ...maps.map(trackCard), { id: 'back', label: 'Back' }], { style: 'console' })
+  racesMenu.place({ look: look.cards((on) => ({ title: id === 'practice' ? 'Practice' : CUPS[id].name, foot: on.id === 'back' ? '' : on.main ? 'All three in a row, for points.' : noteOf(on.id) })) })
+  state.screen = 'races'
+}
+const noteOf = (id) => MAPS.find((q) => q.id === id)?.note ?? TRACK_NOTES[id] ?? ''
+const mapMenu = createMenu([{ id: 'start', label: 'Start race' }, { id: 'back', label: 'Back' }], { style: 'console' })
+/** Everything the map screen says about the race to come. */
+function aboutRace() {
+  const id = coming(), map = MAPS.find((q) => q.id === id), here = id && id === trackId && (!laying || laying.placed), road = here ? { road: S, ways: isRace() ? course().ways.map((w) => w.pts) : [] } : id && TRACKS[id].P ? { road: outline(id) } : {}
+  return {
+    name: id ? TRACKS[id].name : 'Somewhere new',
+    picture: map ? `${id}-air` : null,
+    ground: GROUNDS[id] ?? '#4b7a45',
+    line: cup ? `Race ${cup.race + 1} of ${CUP_RACES} in the ${cup.name}` : map ? 'A single race' : 'Practice',
+    note: map ? map.note : cup ? 'A track nobody has seen before.' : noteOf(id),
+    storm: !save.data.storms ? (map ? 'Dry all the way' : '') : map ? `${STORMS[map.storm].name} from lap two` : cup ? 'Any weather' : '',
+    ...road
+  }
+}
 const pauseMenu = createMenu(
   [
     { id: 'resume', label: 'Resume' },
@@ -307,7 +335,7 @@ const setupMenu = createMenu(
 const gunsItem = { id: 'guns', label: 'Right stick', type: 'choice', value: save.data.guns, options: [{ value: true, label: 'Guns' }, { value: false, label: 'Nothing' }], secondary: true, onChange: setGuns }
 const stormsItem = { id: 'storms', label: 'Storms', type: 'choice', value: save.data.storms, options: [{ value: true, label: 'On' }, { value: false, label: 'Off' }], secondary: true, onChange: setStorms }
 const raceSetupMenu = createMenu([setupMenu.items.find((it) => it.id === 'style'), gunsItem, stormsItem, setupMenu.items.find((it) => it.id === 'rivals'), { id: 'back', label: 'Back', secondary: true }], { style: 'console' })
-const setupNow = () => (world.race ? raceSetupMenu : setupMenu)
+const setupNow = () => (state.screen === 'garage' || world.race ? raceSetupMenu : setupMenu)
 const overMenu = createMenu(
   [
     // What it says depends on the race: see raceTurn().
@@ -316,8 +344,18 @@ const overMenu = createMenu(
   ],
   { style: 'console' }
 )
-menuItems.push(...[...titleMenu.items, ...setupMenu.items, gunsItem, stormsItem].filter((it) => it.type && it.id !== 'track'))
+menuItems.push(...[...setupMenu.items, gunsItem, stormsItem].filter((it) => it.type))
 setPreset(save.data.preset)
+layAhead()
+
+// Where each menu sits and how it looks: see menus.js.
+const middle = (at) => (n) => fit.safe.top + at + Math.max(0, (fit.h - 800) / 3)
+titleMenu.place({ look: look.rows({ from: middle(312), foot: 92, wide: 460 }) })
+cupsMenu.place({ look: look.cards((on) => ({ title: 'Choose your cup', foot: on.id === 'back' ? '' : on.id === 'practice' ? 'The first tracks: no hills and no storms.' : CUPS[on.id].note })) })
+mapMenu.place({ look: look.map(aboutRace) })
+pauseMenu.place({ look: look.rows({ from: middle(196), foot: 40, wide: 480 }) })
+raceSetupMenu.place({ look: look.rows({ x: 122, from: middle(196), foot: 130, wide: 760 }) })
+overMenu.place({ look: look.rows({ x: 30, from: (n) => fit.h - fit.safe.bottom - 40 - n * 86, foot: 40, wide: 440 }) })
 
 const settingsScreen = createSettingsScreen({
   settings,
@@ -347,16 +385,22 @@ function restart() {
   result = null
 }
 function drive() {
-  if (laying) keepLaying(0, true)
+  if (laying) keepLaying(true)
   restart()
   state.screen = 'playing'
   say(cup?.race ? `Race ${cup.race + 1} of ${CUP_RACES}: ${trackName()}` : cup ? raceLine(save.data.style, save.data.guns) : world.race ? raceLine(save.data.style, save.data.guns) : modeLine(save.data.style, save.data.mode), 6)
 }
 /** On from a result: the next race of the cup, a new cup, or the same race again. */
 function goOn() {
-  if (cup && ++cup.race < CUP_RACES) cupTrack()
-  else if (cup) layTrack()
-  drive()
+  if (!cup) return drive()
+  if (++cup.race >= CUP_RACES) startCup()
+  layAhead(placeTrack)
+  openMap()
+}
+function openMap() {
+  mapMenu.items[1].label = cup?.race ? 'Quit cup' : 'Back'
+  mapMenu.select('start')
+  state.screen = 'map'
 }
 function pause() {
   pauseMenu.select('resume')
@@ -365,15 +409,18 @@ function pause() {
   save.save()
 }
 function toTitle(focus = 'play') {
-  laying = lastPicture = null
-  layTrack()
-  world = titleWorld()
-  sim = world.cars[0].s
-  acc = 0
-  view.reset(sim)
+  startCup()
+  // A cup begins again from its first map.
+  if (cup || trackId !== save.data.track) layAhead(placeTrack)
   titleMenu.select(focus)
   state.screen = 'title'
 }
+/** A sweep across the screen into and out of a race; act happens while it is covered. */
+let sweep = null
+function sweepTo(act) {
+  sweep ??= { t: 0, act }
+}
+const SWEEP = 0.24
 function openSettings(from) {
   state.from = from
   state.screen = 'settings'
@@ -384,7 +431,7 @@ input.onPause(() => {
 
 // Keys the runtime has no button for. Cycling with X and Y is for controllers, in play().
 addEventListener('keydown', (e) => {
-  if (e.code === 'KeyR' && state.screen === 'gameover') return goOn()
+  if (e.code === 'KeyR' && state.screen === 'gameover' && !sweep) return goOn()
   if (state.screen !== 'playing' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
   const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code)
   if (i >= 0) {
@@ -469,6 +516,8 @@ function raceTurn(dt) {
     result.place = order.indexOf(me) + 1
     result.last = cup.race === CUP_RACES - 1
     result.cupPlace = result.table.findIndex(([id]) => id === 0) + 1
+    if (result.last && world.cars.length > 1) save.data.placed[cup.id] = Math.min(save.data.placed[cup.id] ?? 9, result.cupPlace)
+    if (result.last) save.save()
     if (result.last && result.cupPlace === 1 && world.cars.length > 1) {
       save.data.won[cup.id] = (save.data.won[cup.id] ?? 0) + 1
       save.save()
@@ -609,20 +658,66 @@ function playerEvent(e) {
   }
 }
 
+/** One frame of a menu, with a tick as the choice moves and a note as one is made. */
+function turn(menu, dt) {
+  const was = menu.selected, choice = menu.update(input, dt)
+  if (menu.selected !== was) sounds.event(['move'])
+  if (choice) sounds.event([choice === 'back' ? 'back' : 'pick'])
+  return choice
+}
 function update(dt) {
+  if (sweep) {
+    sweep.t += dt
+    if (sweep.act && sweep.t >= SWEEP) {
+      sweep.act()
+      Object.assign(sweep, { act: null, t: SWEEP })
+    }
+    if (sweep.t >= SWEEP * 2) sweep = null
+    if (sweep?.act) return
+  }
+  if (laying && state.screen !== 'playing' && state.screen !== 'paused') keepLaying()
   switch (state.screen) {
     case 'title': {
-      if (laying) keepLaying(dt)
-      else {
-        advance(dt, null, 'go', PRESETS.Balanced)
-        for (const e of world.ev) if (e[0] !== 'wall' && e[0] !== 'boost') view.event(e)
-        world.ev.length = 0
+      const choice = turn(titleMenu, dt)
+      if (choice === 'play') sweepTo(drive)
+      if (choice === 'cups') state.screen = 'cups'
+      if (choice === 'garage') {
+        raceSetupMenu.select('style')
+        state.screen = 'garage'
       }
-      const choice = titleMenu.update(input, dt)
-      if (choice === 'play') drive()
       if (choice === 'settings') openSettings('title')
       return
     }
+    case 'cups': {
+      const choice = turn(cupsMenu, dt)
+      if (choice === 'back') state.screen = 'title'
+      else if (choice === 'surprise') {
+        pickTrack(choice)
+        openMap()
+      } else if (choice) openRaces(choice)
+      return
+    }
+    case 'races': {
+      const choice = turn(racesMenu, dt)
+      if (choice === 'back') state.screen = 'cups'
+      else if (choice) {
+        pickTrack(choice === 'cup' ? opened : choice)
+        openMap()
+      }
+      return
+    }
+    case 'map': {
+      const choice = turn(mapMenu, dt)
+      if (choice === 'start') sweepTo(drive)
+      if (choice === 'back') {
+        if (cup?.race) toTitle()
+        else state.screen = cup && !cup.maps ? 'cups' : 'races'
+      }
+      return
+    }
+    case 'garage':
+      if (turn(raceSetupMenu, dt) === 'back') state.screen = 'title'
+      return
     case 'settings':
       if (settingsScreen.update(input, dt) === 'back') state.screen = state.from
       return
@@ -630,17 +725,17 @@ function update(dt) {
       // The others drive on behind the result.
       advance(dt, noIn(), 'go', KART)
       world.ev.length = 0
-      const choice = overMenu.update(input, dt)
-      if (choice === 'again') goOn()
+      const choice = turn(overMenu, dt)
+      if (choice === 'again') cup ? goOn() : sweepTo(goOn)
       if (choice === 'title' || choice === 'back') toTitle()
       return
     }
     case 'paused': {
       if (state.setup) {
-        if (setupNow().update(input, dt) === 'back') state.setup = false
+        if (turn(setupNow(), dt) === 'back') state.setup = false
         return
       }
-      const choice = pauseMenu.update(input, dt)
+      const choice = turn(pauseMenu, dt)
       if (choice === 'resume' || choice === 'back') state.screen = 'playing'
       if (choice === 'restart') {
         restart()
@@ -740,33 +835,6 @@ function drawRaceHud(s) {
   }
   drawMap(s)
   ui.pauseButton(ctx, pauseButton())
-}
-/** The cup so far, on the results: every car, leader first, and its points. */
-function drawTable(c, r) {
-  const row = (r.h - 78) / 4
-  c.textBaseline = 'middle'
-  c.textAlign = 'left'
-  c.font = ui.font('body', 700, 18)
-  c.fillStyle = theme.muted
-  c.fillText(result.last ? 'Final points' : 'Cup points', r.x + 24, r.y + 34)
-  result.table.forEach(([id, points], i) => {
-    const y = r.y + 62 + row * (i + 0.5)
-    if (!id) {
-      c.fillStyle = 'rgba(255,207,51,0.14)'
-      c.fillRect(r.x + 10, y - row / 2 + 3, r.w - 20, row - 6)
-    }
-    c.fillStyle = PAINT[id][0]
-    c.beginPath()
-    c.arc(r.x + 76, y, 13, 0, Math.PI * 2)
-    c.fill()
-    c.fillStyle = theme.text
-    c.font = ui.font('body', 700, 24)
-    c.textAlign = 'left'
-    c.fillText(String(i + 1), r.x + 28, y + 1)
-    c.fillText(CAR_NAMES[id], r.x + 106, y + 1)
-    c.textAlign = 'right'
-    c.fillText(String(points), r.x + r.w - 28, y + 1)
-  })
 }
 const STAGE_PAINT = ['#4db8ff', '#ffb01f', '#e05cff']
 /** Bottom right: the drift button, and the boost it has charged in three steps coloured like the sparks. */
@@ -982,7 +1050,7 @@ function drawWeapons() {
   })
 }
 
-/** Every value, big enough to read out: the one place to look when telling someone your setup. */
+/** Every value, big enough to read out: the one place to look when telling someone your setup. For the practice tracks, which have more to set. */
 function drawSetup() {
   const w = Math.min(560, fit.w)
   ctx.fillStyle = 'rgba(13,15,20,0.35)'
@@ -994,10 +1062,7 @@ function drawSetup() {
   ctx.textAlign = 'left'
   // The largest text needs the heading's room for the rows.
   if (settings.data.textScale < 1.5) {
-    ctx.textBaseline = 'top'
-    ctx.font = ui.font('display', 700, 40)
-    ctx.fillStyle = theme.text
-    ctx.fillText('Car setup', x, y)
+    look.write(ctx, 'CAR SETUP', x, y + ui.px(40) / 2, { face: 'Race Black', size: 40 })
     y += ui.px(40) + 24
   }
   const menu = setupNow()
@@ -1005,66 +1070,116 @@ function drawSetup() {
   menu.place({ x: 0, y, width: w, padX: x })
   menu.draw(ctx, { ui })
 }
+/** The focused row's description along the foot of a list. */
+const footnote = (menu, max = fit.w * 0.6) => menu.selected?.description && look.lines(ctx, menu.selected.description, fit.safe.left + 40, fit.h - fit.safe.bottom - 84, max, { size: 24, colour: '#e9e4f7', tall: 72 })
+const SETUP_NOTES = {
+  style: () => controlLine(save.data.style, true, save.data.guns),
+  guns: () => (save.data.guns ? 'Aim and fire what you pick up.' : 'No guns or shortcuts: just drive.'),
+  storms: () => (save.data.storms ? 'Dry at first, then the weather turns.' : 'Dry all the way.'),
+  rivals: () => (save.data.rivals ? 'Computer drivers to race against.' : 'Just you and the clock.')
+}
+function drawGarage() {
+  if (state.screen === 'garage') look.fill(ctx, 'garage', 0, 0, fit.w, fit.h)
+  look.side(ctx, state.screen === 'garage' ? 'Garage' : 'Car setup')
+  raceSetupMenu.draw(ctx, { ui })
+  const note = SETUP_NOTES[raceSetupMenu.selected?.id]?.()
+  if (note) look.lines(ctx, note, fit.safe.left + 40, fit.h - fit.safe.bottom - 100, fit.w * 0.7, { size: 26, colour: '#e9e4f7', tall: 84 })
+}
 
+/** The result: how you came, big; the times; the cup's points down the right. */
+function drawResult() {
+  const { place, time, lap, old, best } = result, first = standings(world)[0], many = world.cars.length > 1, x = fit.safe.left + 134, right = fit.w - fit.safe.right
+  look.side(ctx, cup ? (result.last ? cup.name : `Race ${cup.race + 1} of ${CUP_RACES}`) : trackName(), { size: 60, back: 0.86 })
+  const main = result.last ? ordinal(result.cupPlace) : many ? ordinal(place) : time.toFixed(2), won = (result.last ? result.cupPlace : place) === 1 && many
+  look.write(ctx, main.toUpperCase(), x - 22, fit.safe.top + 254, { face: 'Race Black', size: 190, fixed: true, colour: won ? '#ffcf33' : '#fff', max: 560 })
+  const badge = result.last && result.cupPlace === 1 && many ? 'Cup won' : best ? 'Best time' : ''
+  const words = result.last ? `You came ${ordinal(place)} in the last race.` : place > 1 ? `${(time - first.time).toFixed(2)} s behind the winner.` : best && old ? `${(old - time).toFixed(2)} s quicker than before.` : ''
+  let y = fit.safe.top + 356
+  if (badge) {
+    look.slab(ctx, x - 42, y, 230, 54, '#f03d2e')
+    look.write(ctx, badge, x - 10, y + 29, { size: 28, max: 180 })
+    y += 60
+  }
+  if (words) y = look.lines(ctx, words, x - 56, y, 560, { size: 27, colour: '#e9e4f7', tall: 40 }) + 6
+  const facts = [['Time', time.toFixed(2)], ['Best lap', lap.toFixed(2)], ...(cup ? [] : [['Best time', secs(save.data.best[bestKey()])]])]
+  facts.forEach(([label, value], i) => {
+    const at = x - 64 + i * 190
+    // Larger text only grows these as far as there is room above the buttons.
+    const grow = Math.min(1.15, settings.data.textScale)
+    look.write(ctx, label, at, y + 18, { face: 'Race Text', size: 24 * grow, fixed: true, colour: '#cfc6ea', max: 176 })
+    look.write(ctx, value, at - 6, y + 20 + 36 * grow, { size: 36 * grow, fixed: true, max: 176 })
+  })
+  if (result.table) {
+    const w = 460, h = 84, top = fit.safe.top + 150, at = right - w - 130
+    look.write(ctx, result.last ? 'Final points' : 'Cup points', at + 4 * h * 0.2126 + 40, top - 34, { size: 30, max: w })
+    result.table.forEach(([id, points], i) => {
+      const ty = top + i * (h + 12), tx = at + (3 - i) * (h + 12) * 0.2126, mine = id === 0, colour = mine ? '#17132b' : '#fff'
+      look.slab(ctx, tx, ty, w, h, mine ? '#ffcf33' : '#17132be8')
+      look.write(ctx, String(i + 1), tx + 40, ty + h / 2 + 2, { face: 'Race Black', size: 40, colour, max: 40 })
+      look.slab(ctx, tx + 92, ty + 24, 26, 36, PAINT[id][0])
+      look.write(ctx, CAR_NAMES[id], tx + 146, ty + h / 2 + 2, { size: 32, colour, max: 190 })
+      look.write(ctx, String(points), tx + w - 14, ty + h / 2 + 2, { face: 'Race Black', size: 38, colour, align: 'right', max: 90 })
+    })
+  }
+  overMenu.draw(ctx, { ui })
+}
+function drawPause() {
+  look.side(ctx, 'Paused', { back: 0.8 })
+  pauseMenu.draw(ctx, { ui })
+  const w = 470, x = fit.w - fit.safe.right - w - 110, y = fit.safe.top + 210
+  const facts = [['Last lap', secs(sim.last)], cup ? ['Points', String(cup.points[0])] : ['Best', secs(save.data.best[bestKey()])], ...(world.race ? [] : [['Hits', String(world.cars[0].hits)]])]
+  look.slab(ctx, x + 62, y, w - 20, 74, '#f03d2e')
+  look.write(ctx, trackName(), x + 104, y + 39, { size: 34, max: w - 90 })
+  look.lines(ctx, cup ? `Race ${cup.race + 1} of ${CUP_RACES} in the ${cup.name}` : world.race ? `${world.race.laps} laps` : `${MODES[save.data.mode]}, ${save.data.preset}`, x + 70, y + 88, w - 60, { size: 25, tall: 76 })
+  facts.forEach(([label, value], i) => {
+    look.write(ctx, label, x + 46 - i * 20, y + 210 + i * 92, { face: 'Race Text', size: 26, colour: '#e9e4f7', max: 190 })
+    look.write(ctx, value, x + w - 10 - i * 20, y + 210 + i * 92, { face: 'Race Black', size: 46, align: 'right', max: 230 })
+  })
+}
+
+let clock = 0
 function draw(dt) {
-  const al = clamp(acc / DT, 0, 1)
-  const all = { x: 0, y: 0, w: fit.w, h: fit.h }
-  // With larger text the menus need the room, so the extras around them go.
-  const text = settings.data.textScale
-  if (state.screen === 'title') {
-    ui.title(ctx, {
-      ...(text > 1 ? { subtitle: '' } : {}),
-      menu: titleMenu,
-      art: (c, r) => {
-        if (lastPicture) return void c.drawImage(lastPicture, r.x, r.y, r.w, r.h)
-        view.draw(fit.w, fit.h, r, sim, dt, al, drawOpts())
-        // Copied across while the picture is still there, so the menu's fade covers it.
-        const k = stage.width / fit.w, from = [stage, r.x * k, r.y * k, r.w * k, r.h * k]
-        c.drawImage(...from, r.x, r.y, r.w, r.h)
-        if (!laying) return
-        lastPicture = Object.assign(document.createElement('canvas'), { width: r.w * k, height: r.h * k })
-        lastPicture.getContext('2d').drawImage(...from, 0, 0, r.w * k, r.h * k)
-      },
-      status: text < 1.5 ? { tone: 'info', text: 'Needs a controller or a keyboard', detail: 'a mouse can aim' } : null
-    })
-  } else if (state.screen === 'settings') settingsScreen.draw(ctx, { ui })
-  else if (state.screen === 'gameover') {
-    const { place, time, lap, old, best } = result, first = standings(world)[0]
-    ctx.clearRect(0, 0, fit.w, fit.h)
-    view.draw(fit.w, fit.h, all, sim, dt, al, drawOpts())
-    ui.results(ctx, {
-      menu: overMenu,
-      label: cup ? `${result.last ? 'Cup finished' : `Race ${cup.race + 1} of ${CUP_RACES}`} · ${trackName()}` : `${trackName()} · ${world.race.laps} laps`,
-      score: result.last ? ordinal(result.cupPlace) : world.cars.length > 1 ? ordinal(place) : time.toFixed(2),
-      badge: result.last && result.cupPlace === 1 && world.cars.length > 1 ? 'Cup won' : best ? 'Best time' : '',
-      ...(result.table ? { aside: drawTable } : {}),
-      line: result.last ? `You came ${ordinal(place)} in the last race.` : place > 1 ? `${(time - first.time).toFixed(2)} s behind the winner.` : best && old ? `${(old - time).toFixed(2)} s quicker than before.` : '',
-      stats: [
-        { label: 'Time', value: time.toFixed(2) },
-        { label: 'Best lap', value: lap.toFixed(2) },
-        cup ? { label: 'Points', value: `+${result.gained}`, accent: true } : { label: 'Best time', value: secs(save.data.best[bestKey()]), accent: best }
-      ]
-    })
+  const al = clamp(acc / DT, 0, 1), all = { x: 0, y: 0, w: fit.w, h: fit.h }
+  clock += dt
+  ctx.clearRect(0, 0, fit.w, fit.h)
+  /** The race itself, under whatever goes over it. */
+  const race = (t) => view.draw(fit.w, fit.h, all, sim, t, al, drawOpts())
+  switch (state.screen) {
+    case 'title':
+      look.title(ctx, clock, settings.data.reducedShake)
+      titleMenu.draw(ctx, { ui })
+      footnote(titleMenu)
+      break
+    case 'cups':
+      cupsMenu.draw(ctx, { ui })
+      break
+    case 'races':
+      racesMenu.draw(ctx, { ui })
+      break
+    case 'map':
+      mapMenu.draw(ctx, { ui })
+      break
+    case 'garage':
+      drawGarage()
+      break
+    case 'settings':
+      settingsScreen.draw(ctx, { ui })
+      break
+    case 'gameover':
+      race(dt)
+      drawResult()
+      break
+    case 'paused':
+      race(0)
+      if (!state.setup) drawPause()
+      else if (world.race) drawGarage()
+      else drawSetup()
+      break
+    default:
+      race(dt)
+      drawHud()
   }
-  else {
-    const playing = state.screen === 'playing'
-    ctx.clearRect(0, 0, fit.w, fit.h)
-    view.draw(fit.w, fit.h, all, sim, playing ? dt : 0, al, drawOpts())
-    if (playing) drawHud()
-    else if (state.setup) drawSetup()
-    else {
-      ui.pause(ctx, {
-        menu: pauseMenu,
-        title: 'Paused',
-        label: cup ? `Race ${cup.race + 1} of ${CUP_RACES} · ${trackName()}` : world.race ? `${trackName()} · ${world.race.laps} laps` : `${TRACKS[save.data.track].name} · ${MODES[save.data.mode]} · ${save.data.preset}`,
-        stats: text > 1.25 ? [] : [
-          { label: 'Last lap', value: secs(sim.last) },
-          cup ? { label: 'Points', value: cup.points[0], accent: true } : { label: 'Best', value: secs(save.data.best[bestKey()]), accent: true },
-          ...(world.race ? [] : [{ label: 'Hits', value: world.cars[0].hits }])
-        ]
-      })
-    }
-  }
+  if (sweep) look.wipe(ctx, clamp(sweep.t / (SWEEP * 2), 0, 1))
   canvas.style.cursor = state.screen === 'playing' ? 'crosshair' : ''
 }
 
@@ -1082,7 +1197,7 @@ function drawDebug() {
 }
 
 // The check presses Start and expects state.screen 'paused', and finds the menus here.
-window.__game = { state, view, TUNING, save, settings, titleMenu, pauseMenu, setupMenu, raceSetupMenu, overMenu, get cup() { return cup }, get pauseButton() { return pauseButton() }, get sim() { return sim }, get world() { return world }, targets }
+window.__game = { state, view, TUNING, save, settings, titleMenu, pauseMenu, setupMenu, raceSetupMenu, overMenu, cupsMenu, mapMenu, get racesMenu() { return racesMenu }, get laying() { return laying }, get sweep() { return sweep }, get cup() { return cup }, get pauseButton() { return pauseButton() }, get sim() { return sim }, get world() { return world }, targets }
 
 let last = performance.now()
 function frame(now) {

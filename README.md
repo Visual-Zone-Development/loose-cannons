@@ -8,6 +8,6 @@ is for and what is still undecided is in [DESIGN.md](DESIGN.md).
   perk signs and rivals. `race.js`: the drift race. `ways.js`: forks in the road. `tracks.js`: the set maps, the cups and the list of good tracks. `guns.js`: guns, health and what there is to shoot in a race. `maker.js`: new tracks for the cup. `storm.js`: the storms' rules. `hills.js`: the height of the land. `tools.js`: power shot, traps, lob and shove. `course.js`: where signs, crates, traps
   and shortcuts stand. `scene.js`, `models.js`, `landmarks.js` (the set maps' landmarks and roadside things), `land.js` (draws hills and weather), `view.js`: the 3D
   drawing.
-  `controls.js`: controller, keyboard and mouse. `game.js`: the screens.
+  `controls.js`: controller, keyboard and mouse. `game.js`: the screens. `menus.js`: how the menus look, with their pictures in `pictures/` (`test/take-pictures.cjs` takes them again).
 - `node --test` checks that the handling hasn't changed by accident, and the fighting rules.
 - Every push to `main` is built and published for PushPlay by the PushPlay workflow.

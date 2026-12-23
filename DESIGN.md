@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.17.0*
+*Status: a test, not the game · Version: 0.18.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -90,7 +90,7 @@ happens at once.
 
 ## The set maps and cups
 Six maps that are always there, the best of thousands, in `tracks.js`: Sunny cup (Picnic Park, Palm Bay, Timber Valley) and Sunset cup (Driftwood Coast,
-Pinewood Pass, Lantern Loop). Drive starts the Sunny cup. Each map can also be raced alone, with its best time kept.
+Pinewood Pass, Lantern Loop). Quick race starts the Sunny cup the first time. Each map can also be raced alone, with its best time kept.
 `test/find-tracks.mjs` finds tracks: two long forks, drifting at least 10% quicker than full stick with the forks and boosts in play, and races of four that all
 finish with nobody ever stuck. Everything a track needs is three numbers, so the list of good ones is small. **Run it again after changing `maker.js`,
 `ways.js`, the road's width or the Kart handling:** the numbers stand for other tracks then, and the set maps would change.
@@ -133,13 +133,22 @@ mock-ups: all six kinds, and "a real change" to the driving. Rules and every num
 - Surprise cup tracks have one about half the time, chosen by their setting. Switchback and the four fighting tracks have none.
 - Car setup → Storms turns them off. Best times with and without are kept apart.
 
+## Menus
+The owner picked "Race day" from four looks, with "cards side by side" for the cups (2026-12-23): slanted panels, big italic Archivo, red, gold and dark
+violet, and pictures from the game. `menus.js` draws them; every one is still a `menu.js` menu, so any controls work.
+
+- **Title:** Quick race (straight into the last cup or track), Cups, Garage, Settings. The first item has to start play in one press, which is why
+  Quick race is there. *Play online* joins them when there is something behind it.
+- **Cups → a cup's races → the map → the race.** A cup opens on *Race the cup*; its three maps beside it can be raced alone. The Surprise cup goes
+  straight to the map screen, with the new track's outline. Practice holds Switchback and the four fighting tracks.
+- **The map screen** shows the track, what is special about it and the storm to come, before every race and between a cup's races. The next track is
+  built while it shows (`keepLaying`, `layScene`), so starting rarely waits.
+- A red and gold sweep covers the change into a race.
+- Pictures are in `pictures/`, taken from the game by `test/take-pictures.cjs`. **Take them again when a map or the look changes.**
+
 ## Which way round
 Every race goes clockwise (the owner, 2026-12-23). A track drawn the other way is turned over, left for right (`mirror`), rather than driven backwards, so its
 bends, forks, shortcut and balance are exactly those it was picked for. The four fighting tracks aren't races and stay as they were: tests hold their handling to the last digit.
-
-## Changing track on the title
-The last picture stays up while the new track is built a few milliseconds at a time (`keepLaying` in `game.js`, `layScene` in `scene.js`), once the player
-has stopped on one for 0.3 s. Drive finishes it at once.
 
 ## Hills and cliffs
 Picked by the owner from three mock-ups (2026-12-23), after No Plates. `hills.js` gives one height for every spot of a track, worked out from the roads:
@@ -265,7 +274,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
 - The Graphics setting changes sharpness, shadows and smoke. Shadows are off on Low. With no graphics chip
   (such as the build check's machine) the game draws a bare picture whatever the setting; `?graphics=high`
   overrides that for taking pictures.
-- Menus: the kit's console template, accent `#ffcf33`. Cover title: Russo One.
+- Menus: "Race day", our own (see *Menus*), accent `#ffcf33`; Settings is the kit's console screen in the same colours and letters. Cover title: Russo One.
 - Cover and hero (`art/`) are the game's own scene, closer up.
   The page's pictures are the running game with `?graphics=high`, paused on a staged moment: `pushplay screenshots`
   can't be used, because it gets the bare picture.
@@ -273,6 +282,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   Settings, so the handling is judged without them. No music.
 
 ## Changelog
+- 0.18.0: New menus in the Race day look: cups and maps side by side, a map screen before each race, the garage.
 - 0.17.0: Tougher storms, every race clockwise, and no freeze when the title changes track.
 - 0.16.0: Hills, cliffs and waterfalls on every race map, and richer ground.
 - 0.15.0: Storms that build through a race, a different one on each set map.
