@@ -12,7 +12,7 @@ import { KART, TUNING, PRESETS, TRACKS, DT, H, S, W, clamp, noIn, setTrack, spli
 import { AIMS, EXTRAS, FIGHT, MODES, PERKS, cycleExtra, newWorld, setRivals, stepWorld } from './combat.js'
 import { course } from './course.js'
 import { hillsHere } from './hills.js'
-import { GUNS } from './guns.js'
+import { GUNS, UPGRADES } from './guns.js'
 import { goodTrack } from './maker.js'
 import { CUPS, GOOD, MAPS } from './tracks.js'
 import { POINTS, TWISTS, isRace, placeOf, standings } from './race.js'
@@ -637,8 +637,12 @@ function playerEvent(e) {
     say(e[4] ? 'Sent back' : 'Blocked', 1.1)
     buzz(e[4] ? 0.4 : 0.15, 0.5, e[4] ? 140 : 80)
   }
-  if (kind === 'crate') say(world.race ? GUNS[me.gun.kind].name : EXTRAS[me.extra.kind])
+  if (kind === 'crate') say(world.race ? UPGRADES[e[4]] : EXTRAS[me.extra.kind])
   if (kind === 'out' && world.race && b === me && who !== me) say(`${CAR_NAMES[who.id]} wrecked`, 1.6)
+  if (kind === 'saved' && who === me) {
+    say('Shield gone', 1.2)
+    buzz(0.2, 0.5, 90)
+  }
   if (who !== me) return
   if (kind === 'hurt' && world.race) {
     // Hits are many and small: a tap, not a jolt.
@@ -855,8 +859,9 @@ function drawDrift(s) {
   ctx.textBaseline = 'middle'
   ctx.fillText(tag, x + 12 * k + tagW / 2, mid + 1)
   if (world.guns) {
-    // Over it the gun, if there is one, and over that the health that is left.
-    const me = world.cars[0], fire = input.mode === 'gamepad' ? controlNames(save.data.style).fire : 'F', gun = me.gun && GUNS[me.gun.kind], line = (n, draw) => {
+    // Over it the gun: the blaster's clip as marks that go dark, filling again while it reloads; anything else by name
+    // and number. Over that the health that is left.
+    const me = world.cars[0], fire = input.mode === 'gamepad' ? controlNames(save.data.style).fire : 'F', gun = me.gun && GUNS[me.gun.kind], loading = me.load > 0, line = (n, draw) => {
       const top = y - n * (h + 10)
       ctx.fillStyle = PLATE
       ctx.beginPath()
@@ -867,7 +872,7 @@ function drawDrift(s) {
     line(1, (at) => {
       ctx.font = ui.font('body', 700, 18)
       const fireW = Math.max(tagW, ctx.measureText(fire).width + 18)
-      ctx.fillStyle = gun ? '#eef0f5' : '#8b93a3'
+      ctx.fillStyle = gun && !loading ? '#eef0f5' : '#8b93a3'
       ctx.beginPath()
       ctx.roundRect(x + 12 * k, at - 14 * k, fireW, 28 * k, 8)
       ctx.fill()
@@ -876,9 +881,20 @@ function drawDrift(s) {
       ctx.fillText(fire, x + 12 * k + fireW / 2, at + 1)
       ctx.textAlign = 'left'
       ctx.font = ui.font('body', 600, 22)
-      ctx.fillStyle = gun ? '#fff' : '#a9b0bf'
-      ctx.fillText(gun ? gun.name : 'No gun', x + fireW + 26 * k, at + 1)
       if (!gun) return
+      if (me.gun.kind === 'blaster') {
+        const from = x + fireW + 26 * k, room = x + w - 16 * k - from, n = gun.shots, wide = (room - (n - 1) * 5 * k) / n, full = loading ? (1 - me.load / gun.reload) * n : me.gun.n
+        for (let i = 0; i < n; i++) {
+          const left = from + i * (wide + 5 * k), part = clamp(full - i, 0, 1)
+          ctx.fillStyle = '#5a5f6a'
+          ctx.fillRect(left, at - 11 * k, wide, 22 * k)
+          ctx.fillStyle = loading ? '#a9b0bf' : me.quick > 0 ? '#5fd0ff' : '#ffcf33'
+          if (part > 0) ctx.fillRect(left, at - 11 * k, wide * part, 22 * k)
+        }
+        return
+      }
+      ctx.fillStyle = '#fff'
+      ctx.fillText(gun.name, x + fireW + 26 * k, at + 1)
       ctx.textAlign = 'right'
       ctx.fillStyle = '#ffcf33'
       ctx.font = ui.font('body', 700, 26)
@@ -1074,7 +1090,7 @@ function drawSetup() {
 const footnote = (menu, max = fit.w * 0.6) => menu.selected?.description && look.lines(ctx, menu.selected.description, fit.safe.left + 40, fit.h - fit.safe.bottom - 84, max, { size: 24, colour: '#e9e4f7', tall: 72 })
 const SETUP_NOTES = {
   style: () => controlLine(save.data.style, true, save.data.guns),
-  guns: () => (save.data.guns ? 'Aim and fire what you pick up.' : 'No guns or shortcuts: just drive.'),
+  guns: () => (save.data.guns ? 'A blaster that reloads, and upgrades in the crates.' : 'No guns or shortcuts: just drive.'),
   storms: () => (save.data.storms ? 'Dry at first, then the weather turns.' : 'Dry all the way.'),
   rivals: () => (save.data.rivals ? 'Computer drivers to race against.' : 'Just you and the clock.')
 }

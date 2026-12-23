@@ -1,7 +1,7 @@
 // The drift race: grid, countdown, positions, finish, the jump, boost chains, and the drivers who race you.
 // No shooting. Like combat.js it only wraps the driving in sim.js; stepWorld() there calls in here.
 import { side } from './course.js'
-import { GUNS, gunplay, harm, throughCut } from './guns.js'
+import { GUNS, gunplay, harm, special, throughCut } from './guns.js'
 import { WAY, waySide, wayAt } from './ways.js'
 import { climbing } from './hills.js'
 import { newStorm, stormHazards, stormHere, stormy } from './storm.js'
@@ -92,7 +92,7 @@ export function lineUp(w, round = 2, guns = false, storm = false) {
 export function placeCar(c) {
   const [back, off] = GRID[c.id], k = START + back, [x, y, h] = side(k, off)
   Object.assign(c.s, { on: null, x, y, h, px: x, py: y, ph: h, aim: h, k: (k + N) % N })
-  Object.assign(c, { safe: 0, shield: 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, wet: false, health: GUNS.health, gun: null, gap: 0, spin: 0, turn: 0, calm: 9, time: 0, best: 0, place: c.id ? c.id : 4 })
+  Object.assign(c, { safe: 0, shield: 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, wet: false, health: GUNS.health, gun: null, load: 0, still: 0, quick: 0, gap: 0, spin: 0, turn: 0, calm: 9, time: 0, best: 0, place: c.id ? c.id : 4 })
 }
 
 /** First to last: those who have finished, then by how far they have come. */
@@ -127,7 +127,7 @@ function chooseWay(w, car, k) {
     if (ai.asked === way) continue
     ai.asked = way
     // More likely for whoever needs what is on it.
-    ai.way = roll(w) < (way.kind === 'supply' && w.guns ? (car.gun ? 0.3 : 0.65) : 0.5) ? way : null
+    ai.way = roll(w) < (way.kind === 'supply' && w.guns ? (special(car) ? 0.3 : 0.65) : 0.5) ? way : null
   }
   // Bumped on to the other road: carry on along that one.
   if (car.s.on) ai.way = car.s.on
@@ -166,8 +166,8 @@ export function racer(w, car, skill = car.skill ?? SKILL[car.id], how = 'drift')
     for (const q of w.race.strips) if (on(q) && ahead(q) > 0 && ahead(q) < 34) lane = q.off
     for (const q of [...w.hazards, ...stormHazards(w)]) if (on(q) && ahead(q) > 0 && ahead(q) < 38 && Math.abs(q.off - lane) < 56) lane = q.off > 0 ? q.off - 64 : q.off + 64
   }
-  // Over a crate when unarmed, on whichever side is nearer.
-  if (w.guns && how === 'drift' && !car.gun) {
+  // Over a crate, on whichever side is nearer.
+  if (w.guns && how === 'drift') {
     const c = w.crates.filter((q) => !(q.down > 0) && on(q) && ahead(q) > 0 && ahead(q) < 30).sort((a, b) => Math.abs(a.off - ai.lane) - Math.abs(b.off - ai.lane))[0]
     if (c) lane = c.off
   }
@@ -343,7 +343,7 @@ function meet(w, car) {
       s.vy *= RACE.tyre.slow
       z.life = 0
       w.ev.push(['tyre', car, z.x, z.y])
-      if (w.guns) harm(w, car, GUNS.tyre, z.by)
+      if (w.guns) harm(w, car, GUNS.tyre, z.by, true)
     } else if (((dx * Math.cos(z.h) + dy * Math.sin(z.h)) / RACE.oil.long) ** 2 + ((dy * Math.cos(z.h) - dx * Math.sin(z.h)) / RACE.oil.wide) ** 2 < 1) {
       if (!(car.slick > 0)) w.ev.push(['slip', car])
       car.slick = RACE.oil.time

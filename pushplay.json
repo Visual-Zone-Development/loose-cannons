@@ -2,9 +2,10 @@
   "$schema": "https://raw.githubusercontent.com/Visual-Zone-Development/pushplay-kit/v1/schema/manifest.schema.json",
   "id": "top-down-racer",
   "name": "Top-Down Racer",
-  "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Pick your road at every fork, grab a gun, shoot open the shortcut and drop hay in front of your rivals. Six hilly maps in two cups, with cliffs and waterfalls, each with its own landmark and its own storm that blows in mid-race, and a Surprise cup with a different track every race. On four more tracks you can fight as well. Duel with charged shots everyone sees coming, set off traps beside the track, or lob bombs where they are about to be. This is a test build: try it all and tune the car until it feels right.",
-  "version": "0.18.0",
+  "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Pick your road at every fork, fire your blaster, grab upgrades, shoot open the shortcut and drop hay in front of your rivals. Six hilly maps in two cups, with cliffs and waterfalls, each with its own landmark and its own storm that blows in mid-race, and a Surprise cup with a different track every race. On four more tracks you can fight as well. Duel with charged shots everyone sees coming, set off traps beside the track, or lob bombs where they are about to be. This is a test build: try it all and tune the car until it feels right.",
+  "version": "0.19.0",
   "whatsNew": {
+    "0.19.0": "You always have a gun now: a blaster with six shots that reloads by itself. Crates hold upgrades instead: scatter, rockets, bouncer, a turbo, a shield that stops one hit, or faster reloading",
     "0.18.0": "A whole new look for the menus. Choose your cup or a single map from pictures, see the track and its weather before every race, and visit the garage. Quick race puts you straight back into the last one you played",
     "0.17.0": "Storms are much tougher: far less grip, slides that cost you speed, more puddles, stronger gusts, twice the lightning, and thicker fog and sand. Every race now goes round clockwise. Changing track on the title screen no longer freezes the game",
     "0.16.0": "Every map now climbs into the hills: roads on ledges, cliffs between them and waterfalls down the rock. Uphill is a little slower, downhill a little quicker. Meadows, grass, stones and old skid marks fill in the rest",
@@ -23,8 +24,7 @@
     "0.5.0": "A whole new look: the race is now in 3D, with a sunny circuit, a dirt forest, a seaside and a dusk track, crowds and grandstands, and a map of the track in the corner",
     "0.4.0": "Three longer tracks: Lakeside, Forest run and Grand tour, from about 40 seconds to nearly a minute and a half a lap. Pick one on the title screen",
     "0.3.0": "Harder shooting: lead your shots, because rivals swerve and block. Block shots yourself, or time it well and send them back. Shoot the signs by the track for speed, a shield or a full blaster",
-    "0.2.0": "Rivals who shoot back, shields on every car, a blaster that reloads and four extra weapons: scatter, rocket, bouncer and mines",
-    "0.1.0": "The test track, with three ways to steer, three kinds of handling and five numbers to tune"
+    "0.2.0": "Rivals who shoot back, shields on every car, a blaster that reloads and four extra weapons: scatter, rocket, bouncer and mines"
   },
   "entry": {
     "web": "index.html"
@@ -56,7 +56,7 @@
       "keyboard": "Mouse"
     },
     {
-      "action": "Fire the gun you picked up",
+      "action": "Fire",
       "gamepad": "R2",
       "keyboard": "Click or F"
     },

@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.18.0*
+*Status: a test, not the game · Version: 0.19.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -62,11 +62,14 @@ drive, so neither is listed, and the title screen says a controller or keyboard 
 
 ## Guns in the races
 On unless Car setup → Right stick says Nothing. Rules, numbers (`GUNS`) and the rivals' use of them are in `guns.js`; the driving is untouched.
-- **A gun comes from a crate** and is gone when its shots are: blaster 10, scatter 4, rocket 2, bouncer 6. Crates stand four across where the roads join
-  (see Room, then chaos). The gun shows on the roof, so everyone sees who is armed. Shots keep the car's own speed (point at a car and you hit it).
-- **Health is 100** and a blaster hit takes 9. A hit does nothing to the driving. At nothing the car spins for 1.1 s and comes back whole,
-  2.5 s untouchable. A small bar shows over a car that has lost some; under 35 it smokes. In scripted races the player is
-  wrecked about once a race.
+- **Every car always has a blaster** (the owner, 2026-12-23: being without a gun was annoying): six shots, then 1.8 s to reload by itself. A half-used
+  clip fills after 1.4 s without firing. The clip is what keeps it from being a spray of shots, which spoiled an early version.
+- **Crates hold upgrades**, four across where the roads join (see Room, then chaos): scatter (4 shots), rockets (2) or bouncer (6), after which the
+  blaster is back; a 1.5 s turbo; a shield that stops one hit, never more than one; or reloading three times as fast for 14 s. Never a gun over one
+  still in use. A shield doesn't stop hay or tyres. Shots keep the car's own speed (point at a car and you hit it).
+- **Health is 100** and a blaster hit takes 7. A hit does nothing to the driving. At nothing the car spins for 1.1 s and comes back whole,
+  2.5 s untouchable. A small bar shows over a car that has lost some; under 35 it smokes. In scripted races the
+  player takes about ten hits a race and is wrecked in one race of every five or six.
 - **Things to shoot**, each under its pink symbol: **hay**, which one shot brings down across the road for 9 s, and the **gate** of the
   shortcut, which takes three hits (or one rocket), counted for everyone, and then stays open for 9 s. On the road the hay leaves a gap; at a fork it
   shuts the way altogether, because there is another. Nothing shuts one road and opens another in one shot (asked for that way,
@@ -282,6 +285,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   Settings, so the handling is judged without them. No music.
 
 ## Changelog
+- 0.19.0: A blaster for every car, always, with a clip and a reload; crates hold upgrades.
 - 0.18.0: New menus in the Race day look: cups and maps side by side, a map screen before each race, the garage.
 - 0.17.0: Tougher storms, every race clockwise, and no freeze when the title changes track.
 - 0.16.0: Hills, cliffs and waterfalls on every race map, and richer ground.

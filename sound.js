@@ -134,6 +134,7 @@ export function createCarSounds(audio) {
         audio.tone({ freq: 660, dur: 0.09, type: 'triangle', gain: 0.16 * near })
         audio.tone({ freq: 990, dur: 0.14, type: 'triangle', gain: 0.16 * near, delay: 0.08 })
       }
+      if (e === 'saved') audio.tone({ freq: 900, dur: 0.25, type: 'sine', gain: 0.16 * near, slide: 500 })
       if (e === 'crate') audio.tone({ freq: 500, dur: 0.14, type: 'triangle', gain: 0.16, slide: 500 })
       if (e === 'wall') audio.noise({ dur: 0.12, gain: Math.min(0.25, a / 1600) })
       if (e === 'shot') {

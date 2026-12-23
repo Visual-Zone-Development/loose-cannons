@@ -313,6 +313,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
       burst(12, a.s.x, a.s.y, 190, 0.4, 9, ['#f1e6ea', '#ffffff'], 6)
     }
     if (e === 'ping') burst(4, a, b, 140, 0.25, 4, ['#9dff5a', '#ffffff'])
+    if (e === 'saved') burst(16, a.s.x, a.s.y, 280, 0.35, 7, [SHIELD, '#ffffff'], 20)
     if (e === 'crate') burst(10, b, c, 200, 0.45, 7, ['#d79a4a', '#fff4e6'])
     if (e === 'boom') burst(24, a, b, 260, 0.65, 15, ['#ffb01f', '#ff5a2a', '#fff1d0', '#5a5068'])
     if (e === 'trap') burst(16, a, b, 220, 0.5, 8, d === 'oil' ? ['#1b1430', '#6d5bb0', PINK] : [PINK, '#ffffff', '#e23a28'], 26)
