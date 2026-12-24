@@ -139,7 +139,6 @@ export const PART_ICONS = {
   ram: [['M4 14h16v20H4zM24 24l10-12v7h10v10H34v7z']],
   spot: [['M24 5a19 19 0 1 0 .1 0M24 24 36 12M24 1v8M24 39v8M1 24h8M39 24h8', 4]],
   mend: [['M18 5h12v13h13v12H30v13H18V30H5V18h13z']],
-  wave: [['M3 40C5 18 18 7 32 11c9 3 12 12 6 17-5 4-11 0-9-5-9 2-10 12 1 17z']],
   spikes: [['M4 44 12 6l8 38zM16 44 24 2l8 42zM28 44l8-38 8 38z']]
 }
 const paths = new Map()

@@ -1,12 +1,10 @@
 // What the Chaos cup's events look like: see events.js for what they do.
 import { THREE, cyl, box, lumpy, solid, toGeometry } from './models.js'
-import { EVENT, crackSpan, placed, slabAt } from './events.js'
-import { N, LIMIT, START, clamp } from './sim.js'
-import { WAY } from './ways.js'
+import { EVENT, crackSpan, slabAt } from './events.js'
+import { clamp } from './sim.js'
 
 const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide }), lit = new THREE.MeshLambertMaterial({ vertexColors: true })
-const sea = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.68, depthWrite: false, side: THREE.DoubleSide })
-glow.userData.kind = lit.userData.kind = sea.userData.kind = 'rigid'
+glow.userData.kind = lit.userData.kind = 'rigid'
 const mesh = (parts, material = lit, shadow = false) => {
   const m = new THREE.Mesh(toGeometry(solid(parts, material !== lit)), material)
   m.castShadow = shadow
@@ -51,32 +49,6 @@ function rockModel() {
   return g
 }
 const craterModel = () => mesh([[new THREE.CylinderGeometry(EVENT.meteor.crater + 7, EVENT.meteor.crater + 11, 3, 13).translate(0, 1.2, 0), '#8a7488'], [new THREE.CylinderGeometry(EVENT.meteor.crater - 1, EVENT.meteor.crater - 1, 1, 13).translate(0, 3, 0), '#2a1a30'], [cyl(30, 30, 1, 10, 4, 3.5, 3), '#170d1e'], [lumpy(13, 0, 0.2).scale(1, 0.6, 1).translate(4, 6, 4), '#ff8a3a'], ...[0.4, 1.9, 3.3, 4.8].map((a) => [lumpy(8, 0, 0.3).translate(Math.cos(a) * 58, 4, Math.sin(a) * 58), '#a48fa2'])], glow)
-/** The front of the wave, breaking at x = 0, and one stretch of the water behind it. Low and clear enough to see the cars in it. */
-function swellModel(front) {
-  const wide = LIMIT * 2 + 70, n = 34, g = new THREE.Group(), foam = [], at = (i) => (i / n - 0.5) * wide, bow = (i) => Math.sin(i * 0.9) * 7 + Math.sin(i * 2.3 + 1) * 5
-  if (!front) {
-    g.add(mesh([[new THREE.BoxGeometry(100, 3, wide - 10).translate(-46, 7, 0), '#3fa9d8']], sea))
-    for (let i = 0; i < 26; i++) foam.push([lumpy(5 + ((i * 7) % 6), 0, 0.3).scale(1, 0.3, 1.5).translate(-8 - ((i * 61) % 84), 9, (((i * 0.618) % 1) - 0.5) * (wide - 40)), i % 3 ? '#c9f1fc' : '#ffffff'])
-  } else {
-    const strip = (profile, colour) => {
-      const p = []
-      for (let i = 0; i < n; i++) for (let q = 1; q < profile.length; q++) {
-        const [[a, b], [c, d]] = [profile[q - 1], profile[q]], [z0, z1, m, k] = [at(i), at(i + 1), bow(i), bow(i + 1)]
-        p.push(a + m, b, z0, c + m, d, z0, a + k, b, z1, c + m, d, z0, c + k, d, z1, a + k, b, z1)
-      }
-      const geo = new THREE.BufferGeometry()
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3))
-      return [geo, colour]
-    }
-    g.add(mesh([strip([[-96, 9], [-58, 17], [-26, 30]], '#3fa9d8'), strip([[-26, 30], [-6, 36], [8, 30]], '#8adcf4'), strip([[8, 30], [14, 16], [18, 3]], '#1f7fb4')], sea))
-    for (let i = 0; i <= n * 2; i++) {
-      const f = i / 2, r = 5 + ((i * 7) % 5)
-      foam.push([lumpy(r, 0, 0.2).translate(4 + bow(f) - ((i * 5) % 11), 35 + ((i * 3) % 5), at(f)), '#ffffff'], [lumpy(r * 0.8, 0, 0.2).translate(20 + bow(f) + ((i * 11) % 13), 4, at(f)), i % 3 ? '#ffffff' : '#c9f1fc'])
-    }
-  }
-  g.add(mesh(foam, glow))
-  return g
-}
 function saucerModel() {
   const g = new THREE.Group(), body = new THREE.Group()
   const lights = Array.from({ length: 10 }, (_, i) => [new THREE.IcosahedronGeometry(5.5, 1).translate(Math.cos((i / 10) * Math.PI * 2) * 60, -3, Math.sin((i / 10) * Math.PI * 2) * 60), '#ffcf33'])
@@ -100,7 +72,7 @@ export function createEventView(moving, pool, away) {
     g.userData = { fill, closing }
     return g
   }, away)
-  const rocks = pool(moving, rockModel, away), craters = pool(moving, craterModel, away), fronts = pool(moving, () => swellModel(true), away), swells = pool(moving, () => swellModel(false), away), saucers = pool(moving, saucerModel, away), cracks = new Map()
+  const rocks = pool(moving, rockModel, away), craters = pool(moving, craterModel, away), saucers = pool(moving, saucerModel, away), cracks = new Map()
   const clear = () => {
     for (const g of cracks.values()) {
       moving.remove(g)
@@ -158,35 +130,9 @@ export function createEventView(moving, pool, away) {
       m.scale.set(f, 1, f)
       if (q.age < 4 && dt > 0 && Math.random() < dt * 5) puff(q.x, q.y, 0, 0, 1, 8, '#6d6072', 14, 60)
     })
-    // The wave follows the road, and every way that is as far round, though not where that is still one road with the track.
-    const lines = [[], []]
-    if (st?.wave) for (const back of [0, 9, 17]) {
-      const k = START + st.wave.p - back, on = ((k % N) + N) % N, to = lines[back ? 1 : 0]
-      to.push([placed(null, on, 0), 1])
-      for (const way of world.ways) {
-        const f = (on - way.ka) / (way.kb - way.ka)
-        if (f > 0.07 && f < 0.92) to.push([placed(way, f * (way.pts.length - 2), 0), (WAY.half + WAY.verge + 35) / (LIMIT + 35)])
-      }
-    }
-    fronts(lines[0].length, (g, i) => {
-      const [{ x, y, h }, wide] = lines[0][i]
-      g.position.set(x, 3, y)
-      g.rotation.y = -h
-      g.scale.set(1, 0.92 + 0.1 * Math.sin(t * 7 + i), wide)
-      if (dt > 0 && Math.random() < dt * 40) {
-        const o = (Math.random() - 0.5) * LIMIT * 2 * wide
-        puff(x - Math.sin(h) * o + Math.cos(h) * 18, y + Math.cos(h) * o + Math.sin(h) * 18, Math.cos(h) * 260, Math.sin(h) * 260, 0.45, 8, Math.random() < 0.5 ? '#ffffff' : '#bfeaff', 26, 60)
-      }
-    })
-    swells(lines[1].length, (g, i) => {
-      const [{ x, y, h }, wide] = lines[1][i]
-      g.position.set(x, 3 + Math.sin(t * 5 + i * 2), y)
-      g.rotation.y = -h
-      g.scale.set(1, 1, wide)
-    })
-    const q = st?.saucer
-    saucers(q ? 1 : 0, (g) => {
-      const { body, beam, pool: floor, rim } = g.userData, come = clamp(q.t / 0.9, 0, 1), go = clamp((EVENT.ufo.stays - q.t) / 0.5, 0, 1), high = 185 + (1 - Math.min(come, go)) * 700, ready = q.t >= EVENT.ufo.arrives
+    const over = st?.saucers ?? []
+    saucers(over.length, (g, i) => {
+      const q = over[i], { body, beam, pool: floor, rim } = g.userData, come = clamp(q.t / 0.9, 0, 1), go = clamp((EVENT.ufo.stays - q.t) / 0.5, 0, 1), high = 185 + (1 - Math.min(come, go)) * 700, ready = q.t >= EVENT.ufo.arrives
       g.position.set(q.x, 0, q.y)
       body.position.y = high
       body.rotation.set(Math.sin(t * 2) * 0.1, t * 1.6, Math.cos(t * 2.3) * 0.1)

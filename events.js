@@ -1,4 +1,4 @@
-// The Chaos cup's events: an earthquake, a meteor shower, giant waves and a flying saucer. Lap one is calm; from lap two on they
+// The Chaos cup's events: an earthquake, a meteor shower and flying saucers. Lap one is calm; from lap two on they
 // come, more often on the last. Each shows where it will be before it is there, and none ever leaves a road with no way past.
 // Nothing here draws; eventview.js shows it. What a car's upgrades take off is in parts.js.
 import { harm } from './guns.js'
@@ -10,27 +10,25 @@ import { DT, HALF, N, START, clamp, lerp } from './sim.js'
 export const EVENTS = {
   quake: { name: 'Earthquake', tip: 'Go round the cracks, or up a slab' },
   meteor: { name: 'Meteor shower', tip: 'Keep out of the shadows' },
-  wave: { name: 'Giant waves', tip: 'Stay just ahead and ride them' },
-  ufo: { name: 'Flying saucer', tip: 'Keep out of its light' }
+  ufo: { name: 'Flying saucers', tip: 'Keep out of the light' }
 }
 /** Tuning. Seconds, world units, and points of road (10.6 units) where it says so. again: between two of them, on lap two and on the last. */
 export const EVENT = {
   warn: 0.88, // laps in, when it is announced
   // long: the crack, along the road; in: how far past the middle it reaches, as a share of half the road; slab: [middle as a share, half as wide, how long].
-  quake: { again: [9.5, 7], shake: 1.4, long: 60, in: 0.1, slab: [0.46, 36, 66], each: [5, 2], clear: 75, apart: 60, grip: 0.5, slow: 0.3, harm: 12, fast: 280 },
+  // stuck: seconds spent climbing out.
+  quake: { again: [8, 5.5], shake: 1.3, long: 64, in: 0.2, slab: [0.42, 34, 66], each: [7, 2], clear: 72, apart: 46, grip: 0.45, slow: 0.15, stuck: 1, harm: 24, fast: 280 },
   // show: how long the shadow is there; more: what Big lights add to that for each level.
-  meteor: { again: [1.15, 0.8], show: 1.5, more: 0.35, size: 70, harm: 20, slow: 0.4, push: 260, crater: 52, lasts: 26, most: 26, room: 112, top: 0.7, grip: 0.55, drag: 1.1 },
-  // Points of road: from: how far behind the last car it starts; ride: how far ahead of it a car is carried; deep: the water.
-  wave: { again: [8, 5], from: 42, faster: 1.12, ride: 17, deep: 20, lasts: 22, top: 1.16, accel: 1.25, grip: 0.4, push: 620, drag: 1.0 },
+  meteor: { again: [0.75, 0.48], show: 1.35, more: 0.35, size: 78, harm: 32, slow: 0.15, stuck: 0.7, push: 200, crater: 54, lasts: 40, most: 40, room: 100, top: 0.6, grip: 0.45, drag: 1.9, rough: 5 },
   // stays: before it goes somewhere else; arrives: its light harms nobody yet; back: points of road.
-  ufo: { again: [2.6, 1.6], stays: 7, arrives: 1.3, ahead: 66, pace: 7, swing: 1.9, reach: 0.56, size: 70, hold: 1.5, high: 120, back: 24, after: 330, safe: 1.4 }
+  ufo: { again: [1.6, 0.9], stays: 7, arrives: 1.1, ahead: 62, pace: 7, swing: 2.3, reach: 0.6, size: 74, most: [1, 2], hold: 1.6, high: 120, back: 42, after: 250, safe: 1.2, harm: 10 }
 }
 
 export function newEvent(w, kind) {
   let seed = (w.seed * 47 + 29) % 2147483647
   const dice = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   for (let i = 0; i < 5; i++) dice()
-  return { kind, ...EVENTS[kind], dice, on: 0, told: 0, wait: 0.4, turn: 1, shake: 0, cracks: [], rocks: [], craters: [], wave: null, saucer: null }
+  return { kind, ...EVENTS[kind], dice, on: 0, told: 0, wait: 0.4, turn: 1, shake: 0, cracks: [], rocks: [], craters: [], saucers: [] }
 }
 const half = (way) => (way ? WAY.half : HALF)
 /** A spot on the track, or on a way: { way, i or k, off, x, y, h }. j may lie between two points. */
@@ -61,8 +59,8 @@ export function moveEvent(w) {
   st.on = laps < 1 ? 0 : laps < R.laps - 1 ? 1 : 2
   if (!st.on) return
   st.wait -= DT
-  const next = () => (st.wait = EVENT[st.kind].again[st.on - 1] * (0.85 + st.dice() * 0.3))
-  ;({ quake, meteor, wave, ufo })[st.kind](w, st, next)
+  const next = () => (st.wait = EVENT[st.kind].again[st.on - 1] * (0.85 + st.dice() * 0.3) * w.level.calm)
+  ;({ quake, meteor, ufo })[st.kind](w, st, next)
 }
 
 /** Which part of the road a crack takes, from its middle line to the right: [from, to]. */
@@ -112,11 +110,8 @@ function quake(w, st, next) {
         break
       }
       if (Math.abs(f) > Q.long / 2 || o < a || o > b) continue
-      const keep = lerp(Q.slow, 1, ease(car, 'susp'))
-      s.vx *= keep
-      s.vy *= keep
-      s.boost = 0
-      car.fell = 1.2
+      stun(car, Q.slow, Q.stuck, ease(car, 'susp'), true)
+      car.fell = Q.stuck + 0.8
       w.ev.push(['fell', car])
       if (w.guns) harm(w, car, Q.harm * (1 - ease(car, 'susp')), null, true)
       break
@@ -149,7 +144,9 @@ function meteor(w, st, next) {
     for (const car of w.cars) {
       const dx = car.s.x - q.x, dy = car.s.y - q.y, d = Math.hypot(dx, dy) || 1
       if (d > M.size || car.height > 8 || car.time || car.held > 0) continue
-      Object.assign(car.s, { vx: car.s.vx * M.slow + (dx / d) * M.push * (1 - ease(car, 'weight')), vy: car.s.vy * M.slow + (dy / d) * M.push * (1 - ease(car, 'weight')), boost: 0 })
+      stun(car, M.slow, M.stuck, ease(car, 'weight'))
+      car.s.vx += (dx / d) * M.push * (1 - ease(car, 'weight'))
+      car.s.vy += (dy / d) * M.push * (1 - ease(car, 'weight'))
       if (w.guns) harm(w, car, M.harm)
       w.ev.push(['struck', car, 'rock'])
     }
@@ -161,7 +158,10 @@ function meteor(w, st, next) {
   if (st.craters.some((q) => q.age > M.lasts)) st.craters = st.craters.filter((q) => q.age <= M.lasts)
   for (const car of w.cars) {
     const rough = !(car.height > 8) && st.craters.some((q) => Math.hypot(car.s.x - q.x, car.s.y - q.y) < M.crater)
-    if (rough && !car.rough) w.ev.push(['rough', car])
+    if (rough && !car.rough) {
+      w.ev.push(['rough', car])
+      if (w.guns) harm(w, car, M.rough * (1 - ease(car, 'susp')), null, true)
+    }
     car.rough = rough
     if (!rough) continue
     const drag = Math.exp(-M.drag * (1 - ease(car, 'susp')) * DT)
@@ -170,64 +170,38 @@ function meteor(w, st, next) {
   }
 }
 
-/** Where a car is to the wave: points of road ahead of its front, less than none in the water. */
-export const aheadOfWave = (w, car) => (w.event?.wave ? car.prog - w.event.wave.p : 1e9)
-function wave(w, st, next) {
-  const V = EVENT.wave
-  if (!st.wave) {
-    const all = racing(w)
-    if (st.wait > 0 || !all.length) return
-    st.wave = { p: Math.min(...all.map((c) => c.prog)) - V.from, t: 0, v: 0 }
-    w.ev.push(['wave'])
-  }
-  const q = st.wave
-  q.t += DT
-  // A little quicker than the cars are going, whatever the track.
-  const all = racing(w), pace = all.reduce((n, c) => n + Math.min(720, Math.hypot(c.s.vx, c.s.vy)), 0) / Math.max(1, all.length) / 10.6
-  q.v = q.v ? lerp(q.v, pace * V.faster, DT * 0.5) : pace * V.faster
-  q.p += clamp(q.v, 34, 78) * DT
-  for (const car of w.cars) {
-    const a = car.prog - q.p, was = car.wash
-    car.wash = !car.time && a < 0 && a > -V.deep && !(car.height > 20)
-    if (car.wash && !was) {
-      car.washed = st.dice() < 0.5 ? -1 : 1
-      w.ev.push(['wash', car])
-    }
-    if (!car.wash) continue
-    const s = car.s, less = 1 - ease(car, 'weight'), drag = Math.exp(-V.drag * less * DT), push = V.push * less * DT * car.washed
-    s.vx = s.vx * drag - Math.sin(s.h) * push
-    s.vy = s.vy * drag + Math.cos(s.h) * push
-  }
-  if (q.t > V.lasts || q.p > Math.max(...w.cars.map((c) => c.prog)) + 40) {
-    st.wave = null
-    for (const car of w.cars) car.wash = false
-    next()
-  }
-}
-
 function ufo(w, st, next) {
   const U = EVENT.ufo
-  if (!st.saucer) {
+  if (st.wait <= 0 && st.saucers.length < U.most[st.on - 1]) {
     // Mostly in front of whoever leads, so that everyone comes past it.
     const all = racing(w).sort((a, b) => b.prog - a.prog), car = all[st.dice() < 0.6 ? 0 : Math.floor(st.dice() * all.length)]
-    if (st.wait > 0 || !car) return
-    const q = aheadOf(w, car, U.ahead, 0)
-    st.saucer = { ...q, j: q.i ?? q.k, t: 0, turn: st.dice() * 6 }
-    w.ev.push(['saucer', q.x, q.y])
+    next()
+    if (car) {
+      const q = aheadOf(w, car, U.ahead + Math.floor(st.dice() * 24), 0)
+      st.saucers.push({ ...q, j: q.i ?? q.k, t: 0, turn: st.dice() * 6 })
+      w.ev.push(['saucer', q.x, q.y])
+    }
   }
-  const q = st.saucer
-  q.t += DT
-  q.j += U.pace * DT
-  if (q.t > U.stays || (q.way && q.j > q.way.pts.length - 4)) {
-    st.saucer = null
-    return void next()
+  for (const q of st.saucers) {
+    q.t += DT
+    q.j += U.pace * DT
+    if (q.way && q.j > q.way.pts.length - 4) q.t = U.stays + 1
+    if (q.t > U.stays) continue
+    Object.assign(q, placed(q.way, q.j, Math.sin(q.turn + q.t * U.swing) * U.reach * half(q.way)))
+    if (q.t < U.arrives) continue
+    for (const car of w.cars) {
+      if (car.time || car.held > 0 || car.spin > 0 || car.safe > 0 || car.height > 8 || Math.hypot(car.s.x - q.x, car.s.y - q.y) > U.size) continue
+      lift(w, car)
+    }
   }
-  Object.assign(q, placed(q.way, q.j, Math.sin(q.turn + q.t * U.swing) * U.reach * half(q.way)))
-  if (q.t < U.arrives) return
-  for (const car of w.cars) {
-    if (car.time || car.held > 0 || car.spin > 0 || car.safe > 0 || car.height > 8 || Math.hypot(car.s.x - q.x, car.s.y - q.y) > U.size) continue
-    lift(w, car)
-  }
+  if (st.saucers.some((q) => q.t > U.stays)) st.saucers = st.saucers.filter((q) => q.t <= U.stays)
+}
+/** Knocked out of its stride: most of the speed gone at once, and none to be had for a while. deep: down in a hole. less: what its upgrades take off. */
+function stun(car, slow, time, less, deep = false) {
+  const keep = lerp(slow, 1, less * 0.6)
+  Object.assign(car.s, { vx: car.s.vx * keep, vy: car.s.vy * keep, boost: 0, charge: 0 })
+  car.stun = car.stunFor = time * (1 - less)
+  car.deep = deep
 }
 /** Up it goes; let() sets it down again. */
 function lift(w, car) {
@@ -236,6 +210,7 @@ function lift(w, car) {
   car.heldAt = { x: s.x, y: s.y, h: s.h, back: EVENT.ufo.back * less }
   Object.assign(s, { vx: 0, vy: 0, boost: 0, charge: 0, drift: false, yaw: 0 })
   w.ev.push(['lifted', car])
+  if (w.guns) harm(w, car, EVENT.ufo.harm * less, null, true)
 }
 /** A car in the saucer's light, once a step after it has moved. */
 export function holdCar(w, car) {
@@ -254,6 +229,15 @@ export function holdCar(w, car) {
   w.ev.push(['dropped', car])
 }
 
+/** Once a step after a car has moved: hardly crawling while it is stunned. */
+export function holdBack(car) {
+  if (!(car.stun > 0)) return
+  const s = car.s, v = Math.hypot(s.vx, s.vy), most = 90
+  car.stun -= DT
+  if (v > most) Object.assign(s, { vx: (s.vx * most) / v, vy: (s.vy * most) / v })
+  if (car.deep) car.height = car.stun > 0 ? -15 * Math.min(1, Math.sin(clamp(car.stun / car.stunFor, 0, 1) * Math.PI) * 1.6) : 0
+}
+
 /** The handling C as the event leaves it for this car, now. The very same object for a car it doesn't touch. */
 export function eventful(w, car, C) {
   const st = w.event
@@ -267,18 +251,11 @@ export function eventful(w, car, C) {
     const g = lerp(EVENT.quake.grip, 1, ease(car, 'susp'))
     return { ...C, grip: C.grip * g, driftGrip: C.driftGrip * g }
   }
-  const V = EVENT.wave
-  if (car.wash) {
-    const g = lerp(V.grip, 1, ease(car, 'weight'))
-    return { ...C, grip: C.grip * g, driftGrip: C.driftGrip * g }
-  }
-  const a = aheadOfWave(w, car)
-  if (a >= 0 && a < V.ride) return { ...C, top: C.top * V.top, accel: C.accel * V.accel }
   return C
 }
 
 /** What a computer driver steers round: [{ way, i, k, off }]. */
-export const eventHazards = (w) => (w.event?.on ? [...w.event.rocks.filter((q) => q.t < EVENT.meteor.show), ...w.event.craters, ...(w.event.saucer ? [w.event.saucer] : [])] : [])
+export const eventHazards = (w) => (w.event?.on ? [...w.event.rocks.filter((q) => q.t < EVENT.meteor.show), ...w.event.craters, ...w.event.saucers] : [])
 /** Its lane past a crack ahead: the side that is whole. at: a point of the way, or of the track. */
 export function pastCracks(w, way, at, lane) {
   for (const q of w.event?.cracks ?? []) {
@@ -291,6 +268,6 @@ export function pastCracks(w, way, at, lane) {
 }
 /** Everything there is to look out for now, for the map: [{ x, y }]. */
 export const dangers = (w) => [
-  ...(w.event?.on ? [...w.event.rocks, ...w.event.craters, ...w.event.cracks, ...(w.event.saucer ? [w.event.saucer] : [])] : []),
+  ...(w.event?.on ? [...w.event.rocks, ...w.event.craters, ...w.event.cracks, ...w.event.saucers] : []),
   ...(w.storm?.amt > 0.3 ? [...w.storm.puddles, ...w.storm.strikes] : [])
 ]

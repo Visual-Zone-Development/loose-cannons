@@ -16,8 +16,6 @@ export const BADGES = {
   primed: { text: 'Nitro ready', icon: 'nitro', colour: '#c98bff' },
   wreck: { text: 'Wreck', icon: 'damage', colour: COLOURS.blaster },
   leader: { text: 'Leader down', icon: 'damage', colour: COLOURS.blaster },
-  wave: { text: 'Wave behind you', icon: 'wave', colour: '#7fd8f5' },
-  wash: { text: 'Washed out', icon: 'wave', colour: '#7fd8f5' },
   hay: { text: 'Hay hit', icon: 'damage', colour: COLOURS.blaster }
 }
 /** Seconds the badge stays over the car, and then takes to drop into the ring. */

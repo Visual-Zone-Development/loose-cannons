@@ -13,7 +13,7 @@ export const MAPS = [
 export const CUPS = {
   sunny: { name: 'Sunny cup', maps: ['picnic', 'palm', 'timber'], note: 'Picnic Park, Palm Bay and Timber Valley.' },
   sunset: { name: 'Sunset cup', maps: ['driftwood', 'pinewood', 'lantern'], note: 'Driftwood Coast, Pinewood Pass and Lantern Loop.' },
-  chaos: { name: 'Chaos cup', maps: null, events: 3, note: 'Earthquakes, meteors, giant waves and a flying saucer. Three new tracks, another disaster on each.' },
+  chaos: { name: 'Chaos cup', maps: null, events: 3, note: 'Earthquakes, meteors and flying saucers. Three new tracks, a disaster on each.' },
   surprise: { name: 'Surprise cup', maps: null, note: 'Three races on tracks drawn from hundreds. For when you want a change.' }
 }
 export const GOOD = [

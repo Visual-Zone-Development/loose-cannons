@@ -325,7 +325,10 @@ export function createView(canvas, { quality = 'high' } = {}) {
       burst(14, a.s.x, a.s.y, 210, 0.5, 9, ['#cbb6a6', '#8a7488', '#ffb45c'], 8)
     }
     if (e === 'rough') burst(6, a.s.x, a.s.y, 150, 0.35, 7, ['#a48fa2', '#6d6072'], 6)
-    if (e === 'wash') burst(16, a.s.x, a.s.y, 260, 0.55, 10, ['#ffffff', '#bfeaff', '#63c6e6'], 16)
+    if (e === 'crunch') {
+      if (a.id === 0) trauma = Math.min(1, trauma + 0.35)
+      burst(9, a.s.x, a.s.y, 230, 0.45, 6, ['#ffcf33', '#ffffff', '#8a8098'], 16)
+    }
     if (e === 'lifted' || e === 'dropped') burst(12, a.s.x, a.s.y, 170, 0.5, 7, ['#c9ff9a', '#ffffff'], 12)
     if (e === 'struck' && a.id === 0) trauma = Math.min(1, trauma + 0.6)
     if (e === 'dent') burst(14, a, b, 230, 0.4, 7, ['#fff4ee', '#e23a28', PINK], 26)

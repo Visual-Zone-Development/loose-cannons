@@ -6,7 +6,7 @@ export const SHOP = { ammo: 2, cars: 4 }
 /** Which car upgrades take the edge off each storm (storm.js) and event (events.js). Every one of them helps with several. */
 export const HELPS = {
   rain: ['grip', 'susp', 'seal'], sand: ['weight', 'lights'], mud: ['grip', 'susp'], fog: ['lights', 'grip'], snow: ['grip', 'susp'], night: ['lights', 'grip', 'susp'],
-  quake: ['susp', 'armour'], meteor: ['susp', 'lights', 'armour', 'weight'], wave: ['weight'], ufo: ['weight', 'lights']
+  quake: ['susp', 'armour'], meteor: ['susp', 'lights', 'armour', 'weight'], ufo: ['weight', 'lights']
 }
 /** What sets a cup apart: everyone starts it with one level of this. A cup without one gets one of `any` by chance. */
 export const GIFTS = { sunny: 'boost', sunset: 'armour', chaos: 'susp', any: ['speed', 'boost', 'grip', 'armour'] }

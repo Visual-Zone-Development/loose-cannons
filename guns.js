@@ -60,6 +60,7 @@ export function harm(w, car, n, by, knock = false) {
     w.ev.push(['saved', car, by])
     return false
   }
+  if (car.id === 0) n *= w.level?.hurt ?? 1
   car.health -= n
   car.calm = 0
   if (by && by !== car) {
@@ -69,7 +70,7 @@ export function harm(w, car, n, by, knock = false) {
     w.ev.push(['hurt', car, by])
     return true
   }
-  Object.assign(car, { health: 0, spin: GUNS.wreck, gun: null, cold: 0, chill: 0, burn: 0, jolt: 0, charge: 0, lock: false, queue: 0, spot: null })
+  Object.assign(car, { health: 0, spin: w.level?.wreck ?? GUNS.wreck, spinFor: w.level?.wreck ?? GUNS.wreck, stun: 0, gun: null, cold: 0, chill: 0, burn: 0, jolt: 0, charge: 0, lock: false, queue: 0, spot: null })
   Object.assign(car.s, { boost: 0, charge: 0, drift: false })
   w.ev.push(['out', car, by])
   if (by && by !== car) w.ev.push(['credit', by, w.cars.every((c) => c === car || c.prog <= car.prog) ? 'leader' : 'wreck'])
@@ -356,7 +357,7 @@ export function moveGun(w, car, I) {
   const s = car.s
   if (car.spin > 0) {
     car.spin = Math.max(0, car.spin - DT)
-    car.turn = car.spin > 0 ? (1 - car.spin / GUNS.wreck) ** 0.7 * TAU * 2 : 0
+    car.turn = car.spin > 0 ? (1 - car.spin / car.spinFor) ** 0.7 * TAU * 2 : 0
     if (!car.spin) Object.assign(car, { health: healthOf(car), safe: GUNS.safe })
   } else car.safe = Math.max(0, car.safe - DT)
   car.calm += DT
@@ -400,13 +401,15 @@ export function railCut(w, s) {
   }
 }
 
+/** Whoever leads, when this rival goes for them; how often is a matter of the level. */
+const hunted = (w, foes) => (w.level.hunt && roll(w) < w.level.hunt ? foes.find((c) => w.cars.every((q) => q.prog <= c.prog)) : null)
 /**
  * What a computer driver does with a gun, on top of the driving in I: a burst at someone it picks, or a shot at
  * something beside the road when that would help it or hinder someone.
  */
 export function gunplay(w, car, I) {
   const s = car.s, ai = car.ai, X = car.gun && GUNS[car.gun.kind]
-  ai.rest = (ai.rest ?? 2 + roll(w) * 2) - DT
+  ai.rest = (ai.rest ?? 2 + roll(w) * 2) - DT / w.level.rest
   if (!X || car.air > 0 || car.load > 0) return I
   if (car.gun.kind === 'mines') {
     // For whoever is close behind, now and then.
@@ -431,8 +434,8 @@ export function gunplay(w, car, I) {
     // Whoever was hit a moment ago has had enough.
     const foes = w.cars.filter((c) => c !== car && !(c.spin > 0) && !(c.safe > 0) && !c.time && c.calm > 1.5 && !hidden(w, c) && far(c.s) < range && far(c.s) > 90)
     const gate = things.find((q) => q.kind === 'gate'), pick = (list) => list[Math.floor(roll(w) * list.length)]
-    const q = gate && roll(w) < 0.85 ? gate : things.length && roll(w) < 0.5 ? pick(things) : pick(foes)
-    if (q) Object.assign(ai, { mark: q, left: q.ai ? 2 + Math.floor(roll(w) * 2) : q.kind === 'gate' ? Math.ceil(q.left / worth(car.gun.kind)) : 1, miss: (roll(w) - 0.5) * (q.ai ? 0.34 : 0.1) * (1 + blind(w, car)), until: w.t + 1.6 })
+    const q = gate && roll(w) < 0.85 ? gate : things.length && roll(w) < 0.5 ? pick(things) : hunted(w, foes) ?? pick(foes)
+    if (q) Object.assign(ai, { mark: q, left: q.ai ? 2 + Math.floor(roll(w) * 2) : q.kind === 'gate' ? Math.ceil(q.left / worth(car.gun.kind)) : 1, miss: (roll(w) - 0.5) * (q.ai ? 0.34 * w.level.miss : 0.1) * (1 + blind(w, car)), until: w.t + 1.6 })
     else ai.rest = 0.4
   }
   const m = ai.mark

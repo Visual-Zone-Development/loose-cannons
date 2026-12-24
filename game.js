@@ -18,7 +18,7 @@ import { AMMO_IDS, CAR_IDS, GUN_IDS, LEVEL_IDS, WARES, has, levelOf, mostOf } fr
 import { GIFTS, choose, dealParts, full, left, openShop, rivalShops, startCars, stock, taken } from './shop.js'
 import { goodTrack } from './maker.js'
 import { CUPS, GOOD, MAPS } from './tracks.js'
-import { POINTS, TWISTS, isRace, placeOf, standings } from './race.js'
+import { LEVELS, POINTS, TWISTS, isRace, placeOf, standings } from './race.js'
 import { TOOLS, TOOL_NAMES } from './tools.js'
 import { STORMS } from './storm.js'
 import { EVENTS, dangers } from './events.js'
@@ -45,7 +45,7 @@ const audio = createAudio({ settings })
 const sounds = createCarSounds(audio)
 const music = createMusic(audio)
 // custom: the player's own tuning, kept beside the three presets once they change a number.
-const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, mode: 'duel', aim: 'off', rush: true, track: 'sunny', met: '', cups: 0, won: {}, guns: true, storms: true, placed: {}, kit: {} })
+const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, mode: 'duel', aim: 'off', rush: true, track: 'sunny', met: '', cups: 0, won: {}, guns: true, level: 'hard', storms: true, placed: {}, kit: {} })
 
 /** The five numbers a player can change: label, lowest, highest, step. */
 const RANGES = { grip: ['Grip', 1, 14, 0.5], driftGrip: ['Grip in a drift', 0.5, 5, 0.1], turn: ['Turning', 2, 6, 0.1], accel: ['Acceleration', 250, 1200, 10], top: ['Top speed', 300, 800, 10] }
@@ -53,6 +53,7 @@ const isTuning = (t) => Boolean(t) && Object.keys(RANGES).every((k) => Number.is
 if (!STYLES[save.data.style]) save.data.style = 'go'
 if (!isTuning(save.data.custom)) save.data.custom = null
 if (!PRESETS[save.data.preset] && !(save.data.preset === 'Custom' && save.data.custom)) save.data.preset = 'Balanced'
+if (!LEVELS[save.data.level]) save.data.level = 'hard'
 if (![0, 1, 2, 3].includes(save.data.rivals)) save.data.rivals = 3
 if (!MODES[save.data.mode]) save.data.mode = 'duel'
 if (!AIMS[save.data.aim]) save.data.aim = 'off'
@@ -164,7 +165,7 @@ function showSetup() {
     else if (it.id === 'preset') {
       it.value = race ? 'Kart' : save.data.preset
       it.options = (race ? ['Kart'] : presetNames()).map((value) => ({ value, label: value }))
-    } else if (['rivals', 'mode', 'aim', 'rush', 'guns', 'storms'].includes(it.id)) it.value = save.data[it.id]
+    } else if (['rivals', 'mode', 'aim', 'rush', 'guns', 'storms', 'level'].includes(it.id)) it.value = save.data[it.id]
     else it.value = TUNING.car[it.id]
   }
 }
@@ -208,6 +209,10 @@ function setGuns(on) {
   save.save()
   showSetup()
   again()
+}
+function setLevel(k) {
+  save.data.level = k
+  save.save()
 }
 function setStorms(on) {
   save.data.storms = on
@@ -291,7 +296,7 @@ const titleMenu = createMenu(
       }
     },
     { id: 'cups', label: 'Cups', description: 'Three races for points, or any track on its own.' },
-    { id: 'garage', label: 'Garage', description: 'How you steer, guns, storms and rivals.' },
+    { id: 'garage', label: 'Garage', description: 'Difficulty, how you steer, guns, storms and rivals.' },
     { id: 'settings', label: 'Settings', description: 'Sound, picture, text size and buttons.' }
   ],
   { style: 'console' }
@@ -329,7 +334,7 @@ function aboutRace() {
     name: id ? TRACKS[id].name : 'Somewhere new',
     picture: map ? `${id}-air` : null,
     ground: GROUNDS[id] ?? '#4b7a45',
-    line: cup ? `Race ${cup.race + 1} of ${CUP_RACES} in the ${cup.name}.` : map ? 'A single race' : 'Practice',
+    line: cup ? `Race ${cup.race + 1} of ${CUP_RACES} in the ${cup.name}, on ${LEVELS[save.data.level].name}.` : map ? `A single race, on ${LEVELS[save.data.level].name}.` : 'Practice',
     note: map ? map.note : cup ? 'A track nobody has seen before.' : noteOf(id),
     storm: cup?.events.length ? `${brings().name} from lap two` : !save.data.storms ? (map ? 'Dry all the way' : '') : map ? `${STORMS[map.storm].name} from lap two` : cup ? 'Any weather' : '',
     ...(cup ? { races: cupRaces(), table: cupTable() } : {}),
@@ -362,9 +367,10 @@ const setupMenu = createMenu(
 /** What there is to set in a race: how you steer and how many you race. */
 const gunsItem = { id: 'guns', label: 'Right stick', type: 'choice', value: save.data.guns, options: [{ value: true, label: 'Guns' }, { value: false, label: 'Nothing' }], secondary: true, onChange: setGuns }
 const stormsItem = { id: 'storms', label: 'Storms', type: 'choice', value: save.data.storms, options: [{ value: true, label: 'On' }, { value: false, label: 'Off' }], secondary: true, onChange: setStorms }
-const raceSetupMenu = createMenu([setupMenu.items.find((it) => it.id === 'style'), gunsItem, stormsItem, setupMenu.items.find((it) => it.id === 'rivals'), { id: 'back', label: 'Back', secondary: true }], { style: 'console' })
+const levelItem = { id: 'level', label: 'Difficulty', type: 'choice', value: save.data.level, options: Object.entries(LEVELS).map(([value, { name }]) => ({ value, label: name })), secondary: true, onChange: setLevel }
+const raceSetupMenu = createMenu([levelItem, setupMenu.items.find((it) => it.id === 'style'), gunsItem, stormsItem, setupMenu.items.find((it) => it.id === 'rivals'), { id: 'back', label: 'Back', secondary: true }], { style: 'console' })
 /** The garage has the parts for races on their own too: free there, and as many for each rival. */
-const garageMenu = createMenu([setupMenu.items.find((it) => it.id === 'style'), gunsItem, stormsItem, setupMenu.items.find((it) => it.id === 'rivals'), { id: 'kit', label: 'Car for single races' }, { id: 'back', label: 'Back', secondary: true }], { style: 'console' })
+const garageMenu = createMenu([levelItem, setupMenu.items.find((it) => it.id === 'style'), gunsItem, stormsItem, setupMenu.items.find((it) => it.id === 'rivals'), { id: 'kit', label: 'Car for single races' }, { id: 'back', label: 'Back', secondary: true }], { style: 'console' })
 function setKit(what, v) {
   save.data.kit[what] = v
   save.save()
@@ -384,7 +390,7 @@ const overMenu = createMenu(
   ],
   { style: 'console' }
 )
-menuItems.push(...[...setupMenu.items, gunsItem, stormsItem].filter((it) => it.type))
+menuItems.push(...[...setupMenu.items, gunsItem, stormsItem, levelItem].filter((it) => it.type))
 setPreset(save.data.preset)
 layAhead()
 
@@ -417,7 +423,7 @@ function restart() {
   if (cup && save.data.guns && !cup.armed) arm()
   // In a cup, what was picked; in a race on its own, what was chosen in the garage, and as many parts for each rival.
   const parts = cup ? cup.parts : dealParts(kitParts(), save.data.rivals)
-  world = newWorld({ parts, rivals: save.data.rivals, mode: save.data.mode, aim: save.data.aim, rush: save.data.rush, round: cup?.race ?? 2, guns: save.data.guns, storm: save.data.storms, event: cup?.events[cup.race] ?? null, seed: 1 + Math.floor(Math.random() * 1e9) })
+  world = newWorld({ parts, rivals: save.data.rivals, mode: save.data.mode, aim: save.data.aim, rush: save.data.rush, round: cup?.race ?? 2, guns: save.data.guns, storm: save.data.storms, event: cup?.events[cup.race] ?? null, level: save.data.level, seed: 1 + Math.floor(Math.random() * 1e9) })
   sim = world.cars[0].s
   view.reset(sim)
   acc = 0
@@ -723,20 +729,18 @@ function playerEvent(e) {
     return say(b, 4.5)
   }
   if (kind === 'quake') buzz(0.5, 0.6, 1300)
-  if (kind === 'wave') got = { badge: BADGES.wave, t: world.t }
-  if (kind === 'gust' || kind === 'quake' || kind === 'wave') {
+  if (kind === 'gust' || kind === 'quake') {
     sounds.event(e)
     return
   }
-  if (['impact', 'fell', 'rough', 'wash', 'saucer', 'lifted', 'dropped'].includes(kind)) {
+  if (['impact', 'fell', 'rough', 'crunch', 'saucer', 'lifted', 'dropped'].includes(kind)) {
     view.event(e)
     const mine = a === me, far = mine ? 0 : typeof a === 'object' ? away(a.s.x, a.s.y) : away(a, b)
     sounds.event(e, far)
     if (kind === 'impact') buzz(clamp(0.5 - far, 0, 0.5), 0.3, 160)
     if (!mine) return
     buzz(kind === 'rough' ? 0.25 : 0.6, 0.4, 200)
-    if (kind === 'wash') got = { badge: BADGES.wash, t: world.t }
-    if (kind === 'lifted') say('Caught by the saucer', 1.4)
+    if (kind === 'lifted') say('Caught by a saucer', 1.4)
     if (kind === 'fell') say('Into the crack', 1.2)
     return
   }
@@ -872,7 +876,7 @@ function update(dt) {
       if (choice === 'play') sweepTo(drive)
       if (choice === 'cups') state.screen = 'cups'
       if (choice === 'garage') {
-        garageMenu.select('style')
+        garageMenu.select('level')
         state.kit = false
         state.screen = 'garage'
       }
@@ -1229,6 +1233,7 @@ const SETUP_NOTES = {
   guns: () => (save.data.guns ? 'A gun that reloads by itself. In a cup you choose it first and make it better in the shop.' : 'No guns or shortcuts: just drive.'),
   storms: () => (save.data.storms ? 'Dry at first, then the weather turns.' : 'Dry all the way.'),
   kit: () => 'Try any weapon, ammo and upgrades, for free. In a cup you pick them one at a time.',
+  level: () => `${LEVELS[save.data.level].line}${state.screen === 'paused' ? ' From the next race.' : ''}`,
   rivals: () => (save.data.rivals ? 'Computer drivers to race against.' : 'Just you and the clock.')
 }
 function drawGarage() {

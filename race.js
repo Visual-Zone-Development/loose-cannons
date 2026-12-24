@@ -4,7 +4,7 @@ import { side } from './course.js'
 import { AMMO, GUNS, gunplay, harm, ignite, throughCut } from './guns.js'
 import { TUNE, has, healthOf, inStorm, tuned } from './parts.js'
 import { WAY, waySide, wayAt } from './ways.js'
-import { eventful, eventHazards, holdCar, newEvent, pastCracks } from './events.js'
+import { eventful, eventHazards, holdBack, holdCar, newEvent, pastCracks } from './events.js'
 import { climbing } from './hills.js'
 import { blind, clearLane, newStorm, stormHazards, stormHere, stormy } from './storm.js'
 import { DT, HALF, KART, LIMIT, N, S, START, TRACKS, TUNING, clamp, dirAt, near, noIn, trackId, wrap } from './sim.js'
@@ -21,9 +21,9 @@ export const RACE = {
   oil: { long: 74, wide: 42, time: 0.4, off: 44 },
   tyre: { size: 33, slow: 0.62 },
   strip: { long: 44, half: 30, boost: 0.7 },
-  // Rivals behind the player find a little speed and those ahead ease off: [track points away for all of it, how much].
-  chase: [110, 0.1],
-  ease: [120, 0.12]
+  // Rivals behind the player find a little speed and those ahead ease off, all of it this many track points away. How much: LEVELS.
+  chase: [110],
+  ease: [120]
 }
 export const RAMP = { long: 74, half: 70, high: 20 }
 /** How each rival drives: what its car can do, the drift it waits for, and how often it lets go too soon. */
@@ -33,6 +33,17 @@ export const SKILL = [
   { pace: 1, hold: 0.8, slip: 0.3, top: 0.95 },
   { pace: 1, hold: 0.4, slip: 0.3, top: 0.942 }
 ]
+/**
+ * How hard the game is. top: added to what the rivals' cars can do. chase, ease: how much more speed those behind the player find, and how much those
+ * ahead give away. slip: how often they get a drift wrong, against SKILL. miss: how wide they shoot, rest: how long between, hunt: how often they go
+ * for whoever leads. hurt: what the player's car suffers. wreck: seconds lost to one. wall: damage of running into a barrier, for each unit of speed
+ * over 230. calm: the time between two of an event's blows.
+ */
+export const LEVELS = {
+  easy: { name: 'Easy', line: 'Rivals wait for you, and crashes cost little.', top: 0, chase: 0.1, ease: 0.12, slip: 1, miss: 1, rest: 1, hunt: 0, hurt: 1, wreck: 1.1, wall: 0, calm: 1.3 },
+  hard: { name: 'Hard', line: 'Rivals race to win. Walls hurt, and a wreck costs you places.', top: 0.042, chase: 0.12, ease: 0.008, slip: 0.5, miss: 0.7, rest: 0.75, hunt: 0.35, hurt: 1.15, wreck: 1.8, wall: 0.06, calm: 1 },
+  brutal: { name: 'Brutal', line: 'Faster rivals who go for the leader. Every mistake counts.', top: 0.072, chase: 0.13, ease: 0, slip: 0.2, miss: 0.5, rest: 0.55, hunt: 0.6, hurt: 1.4, wreck: 2.3, wall: 0.1, calm: 0.8 }
+}
 /** How a rival's day is going: added to what its car can do, by turns and by chance. */
 const FORM = 0.012
 /** On a track nobody has seen before, the player learns it as they go: rivals are this much slower, and fluff this share of their bends. */
@@ -61,8 +72,9 @@ export function rampAt() {
   return { k, x, y, h }
 }
 
-/** Set the cars of a fresh world on the grid, the player last. round: 0 to 2, how far into a cup; rivals warm up. guns: see guns.js. storm: whether one may come, see storm.js. event: which of events.js comes instead, if any. */
-export function lineUp(w, round = 2, guns = false, storm = false, event = null) {
+/** Set the cars of a fresh world on the grid, the player last. round: 0 to 2, how far into a cup; rivals warm up. guns: see guns.js. storm: whether one may come, see storm.js. event: which of events.js comes instead, if any. level: one of LEVELS. */
+export function lineUp(w, round = 2, guns = false, storm = false, event = null, level = 'easy') {
+  w.level = LEVELS[level]
   w.guns = guns
   w.pickups = []
   w.crates = []
@@ -95,7 +107,7 @@ export function lineUp(w, round = 2, guns = false, storm = false, event = null) 
 export function placeCar(c) {
   const [back, off] = GRID[c.id], k = START + back, [x, y, h] = side(k, off)
   Object.assign(c.s, { on: null, x, y, h, px: x, py: y, ph: h, aim: h, k: (k + N) % N })
-  Object.assign(c, { safe: 0, shield: 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, wet: false, parts: c.parts ?? {}, health: healthOf(c), gun: null, load: 0, still: 0, charge: 0, lock: false, queue: 0, queueT: 0, spot: null, nitro: has(c, 'nitro'), held: 0, leap: false, fell: 0, rough: false, wash: false, rammed: 0, extraHeld: false, wasFast: 0, cold: 0, chill: 0, thaw: 0, burn: 0, jolt: 0, tick: 0, pricked: 0, trail: 0, gap: 0, spin: 0, turn: 0, calm: 9, time: 0, best: 0, place: c.id ? c.id : 4 })
+  Object.assign(c, { safe: 0, shield: 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, wet: false, parts: c.parts ?? {}, health: healthOf(c), gun: null, load: 0, still: 0, charge: 0, lock: false, queue: 0, queueT: 0, spot: null, nitro: has(c, 'nitro'), held: 0, leap: false, fell: 0, stun: 0, deep: false, rough: false, rammed: 0, extraHeld: false, wasFast: 0, cold: 0, chill: 0, thaw: 0, burn: 0, jolt: 0, tick: 0, pricked: 0, trail: 0, gap: 0, spin: 0, turn: 0, calm: 9, time: 0, best: 0, place: c.id ? c.id : 4 })
 }
 
 /** First to last: those who have finished, then by how far they have come. */
@@ -203,7 +215,7 @@ export function racer(w, car, skill = car.skill ?? SKILL[car.id], how = 'drift')
         I.drift = !(ai.fluff > w.t)
       }
     } else {
-      ai.held ??= (roll(w) < skill.slip ? 0.2 : skill.hold)
+      ai.held ??= (roll(w) < skill.slip * (car.id ? w.level.slip : 1) ? 0.2 : skill.hold)
       // Let go once the bend is done, or the other way round: hold on a little to reach the next boost.
       const over = Math.abs(here) < grips * 0.55 || Math.sign(here) !== Math.sign(s.yaw || here)
       I.drift = !(over && (s.charge >= ai.held || Math.abs(total) < 0.12 || Math.sign(total) !== Math.sign(s.yaw)))
@@ -249,10 +261,10 @@ export function beforeStep(w, car, I, C) {
     return q !== s && f > W.near && f < W.far && Math.abs(dy * c - dx * n) < W.wide && q.vx * c + q.vy * n > 300
   })
   car.wake = clamp(car.wake + (behind ? DT / W.build : -DT / W.fade), 0, 1)
-  let more = (car.id ? (car.skill ?? SKILL[car.id]).top - 1 : 0) + car.wake * W.top + (s.boost > 0 ? Math.max(0, car.chain - 1) * RACE.chain.each : 0)
+  let more = (car.id ? (car.skill ?? SKILL[car.id]).top - 1 + w.level.top : 0) + car.wake * W.top + (s.boost > 0 ? Math.max(0, car.chain - 1) * RACE.chain.each : 0)
   if (car.id && !car.time) {
     const gap = w.cars[0].prog - car.prog
-    more += gap > 0 ? clamp(gap / RACE.chase[0], 0, 1) * RACE.chase[1] : -clamp(-gap / RACE.ease[0], 0, 1) * RACE.ease[1]
+    more += gap > 0 ? clamp(gap / RACE.chase[0], 0, 1) * w.level.chase : -clamp(-gap / RACE.ease[0], 0, 1) * w.level.ease
   }
   if (more) C = { ...C, top: C.top * (1 + more) }
   // Oil takes most of the grip for a moment, whatever you do with the stick.
@@ -274,6 +286,7 @@ export function beforeStep(w, car, I, C) {
 export function afterStep(w, car) {
   const R = w.race, s = car.s, J = RACE.jump
   holdCar(w, car)
+  holdBack(car)
   let d = s.k - car.seenK
   if (d > N / 2) d -= N
   if (d < -N / 2) d += N
@@ -291,6 +304,10 @@ export function afterStep(w, car) {
       const v = Math.hypot(s.vx, s.vy) || 1, f = Math.max(1, car.wasFast / v)
       s.vx *= f
       s.vy *= f
+    }
+    if (e[0] === 'wall' && w.guns && w.level.wall && e[1] > 230 && !has(car, 'wall')) {
+      w.ev.push(['crunch', car, e[1]])
+      harm(w, car, Math.min(30, (e[1] - 230) * w.level.wall), null, true)
     }
     if (e[0] === 'lap') {
       car.best = Math.min(car.best || 1e9, e[1])

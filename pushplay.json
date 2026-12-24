@@ -2,9 +2,10 @@
   "$schema": "https://raw.githubusercontent.com/Visual-Zone-Development/pushplay-kit/v1/schema/manifest.schema.json",
   "id": "top-down-racer",
   "name": "Top-Down Racer",
-  "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Pick your road at every fork, pick a weapon for the cup and make it or your car better between races, shoot open the shortcut and drop hay in front of your rivals. Six hilly maps in two cups, with cliffs and waterfalls, each with its own landmark and its own storm that blows in mid-race, a Surprise cup with a different track every race, and a Chaos cup with earthquakes, meteors, giant waves and a flying saucer. On four more tracks you can fight as well. Duel with charged shots everyone sees coming, set off traps beside the track, or lob bombs where they are about to be. This is a test build: try it all and tune the car until it feels right.",
-  "version": "0.27.0",
+  "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Pick your road at every fork, pick a weapon for the cup and make it or your car better between races, shoot open the shortcut and drop hay in front of your rivals. Six hilly maps in two cups, with cliffs and waterfalls, each with its own landmark and its own storm that blows in mid-race, a Surprise cup with a different track every race, and a Chaos cup with earthquakes, meteors and flying saucers. On four more tracks you can fight as well. Duel with charged shots everyone sees coming, set off traps beside the track, or lob bombs where they are about to be. This is a test build: try it all and tune the car until it feels right.",
+  "version": "0.28.0",
   "whatsNew": {
+    "0.28.0": "Pick a difficulty in the garage: Easy, Hard or Brutal. Rivals no longer wait for you on Hard, walls and wrecks hurt more, and earthquakes, meteors and saucers hit much harder. The giant wave is gone",
     "0.27.0": "The Chaos cup: earthquakes that crack the road, meteor showers, giant waves to ride and a flying saucer. Four new car upgrades to soften the blows: suspension, ballast, big lights and insulation",
     "0.26.0": "Pick one weapon for the whole cup, then one upgrade before each race. No more coins, and the mortar is gone. See the races to come and the standings between races, your health right above your car, and fire you can't miss",
     "0.25.0": "Storms with tricks of their own: an arrow shows the next gust so you can ride it, tracks in the snow are worth following, and fog lies in banks where nobody can lock on to you. Rivals can't see through it either",
@@ -23,8 +24,7 @@
     "0.13.0": "Six race maps that are always there, in two new cups. Forks are now long roads of their own that part and meet again, lanes are wider still, and where the roads join there is a full row of guns and hay on both sides. The Surprise cup still mixes things up",
     "0.12.0": "More than one way round: every track now splits in two places, one road with boosts, the other with guns and repairs. Wider roads, a shortcut gate that takes three hits, and hay to drop across the road or into a fork behind you",
     "0.11.0": "Guns in the races: pick one up, use its few shots well. Cars have plenty of health, so it takes many hits to wreck one. Better still, shoot the track: open a shortcut, block the road with bales, spill oil and tyres, or hit a sign for speed, repairs or shots",
-    "0.10.1": "The hook is gone again: back to pure drifting while we work out the gun",
-    "0.10.0": "The hook: hold fire to catch a yellow post and whip round the bend, or catch a rival and pull yourself up to them"
+    "0.10.1": "The hook is gone again: back to pure drifting while we work out the gun"
   },
   "entry": {
     "web": "index.html"

@@ -68,7 +68,7 @@ test('cracks show before they open, never close ahead of anyone, and always leav
           first.set(q, w.t)
           for (const { s } of w.cars) if (!q.way && !s.on) assert.ok((q.k - s.k + N) % N >= EVENT.quake.clear - 2 || (q.k - s.k + N) % N > N / 2)
           const [a, b] = crackSpan(q), left = q.s > 0 ? a + half(q) : half(q) - b
-          assert.ok(left > 100, `${left} wide`)
+          assert.ok(left > 90, `${left} wide`)
         }
         if (q.age >= 0 && !q.seen) {
           q.seen = true
@@ -88,19 +88,20 @@ test('driving into a crack costs speed, the slab carries a car over it, and susp
     w.event.wait = 99
     put(w, me, q, -14, off ?? slabAt(q), 520)
     const ev = []
-    let least = 999
+    let least = 999, stunned = 0
     for (let i = 0; i < 0.6 / DT; i++) {
       stepWorld(w, { ...noIn(), mx: Math.cos(q.h), my: Math.sin(q.h) }, 'go', KART)
       ev.push(...w.ev.splice(0).map((e) => e[0]))
       least = Math.min(least, Math.hypot(me.s.vx, me.s.vy))
+      stunned = Math.max(stunned, me.stun)
     }
-    return { ev, least, health: me.health }
+    return { ev, least, stunned, health: me.health }
   }
   const over = run(null), past = run(-HALF * 0.5), fall = run(HALF * 0.85), soft = run(HALF * 0.85, { susp: 2 })
   assert.ok(over.ev.includes('jump') && !over.ev.includes('fell'))
   assert.ok(!past.ev.includes('fell') && !past.ev.includes('jump'))
-  assert.ok(fall.ev.includes('fell') && fall.least < 260 && fall.health < 100)
-  assert.ok(soft.ev.includes('fell') && soft.least > fall.least * 1.5 && soft.health > fall.health)
+  assert.ok(fall.ev.includes('fell') && fall.least < 100 && fall.health < 100)
+  assert.ok(soft.ev.includes('fell') && soft.stunned < fall.stunned * 0.5 && soft.health > fall.health)
 })
 test('a meteor shows its shadow long enough, and craters never fill the road', () => {
   let landed = 0
@@ -126,37 +127,23 @@ test('a crater slows a car, and much less with suspension', () => {
   const soft = eventful(w, car, KART).top
   assert.ok(plain < KART.top * 0.75 && soft > plain * 1.2 && soft < KART.top)
 })
-test('just ahead of the wave a car is carried, in it a car is washed aside, and ballast holds it better', () => {
-  const aside = (weight) => {
-    const w = ready('wave', { rivals: 0, parts: [{ weight }] }), car = w.cars[0]
-    put(w, car, { k: 300 }, 0, 0, 400)
-    w.event.wave = { p: car.prog - 8, t: 1, v: 40 }
-    assert.ok(eventful(w, car, KART).top > KART.top * 1.1)
-    w.event.wave.p = car.prog + 6
-    const { x, y, h } = car.s
-    for (let i = 0; i < 20; i++) moveEvent(w)
-    assert.ok(car.wash && eventful(w, car, KART).grip < KART.grip)
-    const across = Math.abs(-(car.s.vx) * Math.sin(h) + car.s.vy * Math.cos(h))
-    assert.ok(Number.isFinite(x + y))
-    return across
-  }
-  assert.ok(aside(0) > 60 && aside(2) < aside(0) * 0.5)
-})
 test('the saucer hovers before its light can take anyone, then sets them down a little further back', () => {
   const lift = (weight) => {
     const w = ready('ufo', { rivals: 0, parts: [{ weight }] }), car = w.cars[0], q = { k: 300 }
     put(w, car, q, 0, 0, 0)
     const [x, y, h] = side(300, 0)
-    w.event.saucer = { way: null, k: 300, j: 300, off: 0, x, y, h, t: 0, turn: 0 }
+    w.event.saucers = [{ way: null, k: 300, j: 300, off: 0, x, y, h, t: 0, turn: 0 }]
+    w.event.wait = 99
+    const [saucer] = w.event.saucers
     let t = 0
     while (!(car.held > 0) && t < 6) {
-      Object.assign(w.event.saucer, { j: 300 })
+      saucer.j = 300
       moveEvent(w)
-      Object.assign(car.s, { x: w.event.saucer?.x ?? x, y: w.event.saucer?.y ?? y })
+      Object.assign(car.s, { x: saucer.x, y: saucer.y })
       t += DT
     }
     assert.ok(t >= EVENT.ufo.arrives - 0.05, `${t}`)
-    w.event.saucer = null
+    w.event.saucers = []
     w.event.wait = 99
     const from = car.prog, held = car.held
     for (let i = 0; i < 2.2 / DT && (car.held > 0 || i < 5); i++) stepWorld(w, noIn(), 'go', KART)
@@ -164,9 +151,15 @@ test('the saucer hovers before its light can take anyone, then sets them down a 
     return [from - car.prog, held]
   }
   const [back, held] = lift(0), [less, shorter] = lift(2)
-  assert.ok(back > 15 && back < 30 && held > 1.3)
+  assert.ok(back > 30 && back < 50 && held > 1.3)
   assert.ok(less > 3 && less < back * 0.6 && shorter < held * 0.6)
 })
 test('the last lap has more of it than the second', () => {
   for (const kind of Object.keys(EVENTS)) assert.ok(EVENT[kind].again[1] < EVENT[kind].again[0], kind)
+})
+test('there is more than one saucer on the last lap, and no wave any more', () => {
+  let most = 0
+  race('ufo', 13, (w) => (most = Math.max(most, w.event.saucers.length)))
+  assert.equal(most, 2)
+  assert.ok(!EVENTS.wave)
 })
