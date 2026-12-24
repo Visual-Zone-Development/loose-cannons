@@ -15,7 +15,7 @@ import { hillsHere } from './hills.js'
 import { GUNS } from './guns.js'
 import { BADGES, drawBadge, drawRing } from './gunmarks.js'
 import { PAY, RULES } from './coins.js'
-import { PARTS, SLOTS, healthOf, partsIn } from './parts.js'
+import { PARTS, SLOTS, has, healthOf, interest, partsIn } from './parts.js'
 import { SHOP, buy, canBuy, dealParts, finish, openShop, rivalShops, turnOf } from './shop.js'
 import { goodTrack } from './maker.js'
 import { CUPS, GOOD, MAPS } from './tracks.js'
@@ -624,9 +624,9 @@ function raceTurn(dt) {
     const order = standings(world)
     order.forEach((c, i) => (cup.points[c.id] += POINTS[i]))
     result.gained = POINTS[order.indexOf(me)]
+    result.coins = save.data.guns ? me.purse + PAY.base + (has(me, 'piggy') ? interest(cup.coins[0]) : 0) : null
     // Turning up pays a little; the rest is what each car did.
-    for (const c of world.cars) cup.coins[c.id] += c.purse + PAY.base
-    result.coins = save.data.guns ? me.purse + PAY.base : null
+    for (const c of world.cars) cup.coins[c.id] += c.purse + PAY.base + (has(c, 'piggy') ? interest(cup.coins[c.id]) : 0)
     // Level on points, the better last race wins it.
     result.table = [...order].sort((a, b) => cup.points[b.id] - cup.points[a.id]).map((c) => [c.id, cup.points[c.id]])
     result.place = order.indexOf(me) + 1
@@ -725,7 +725,7 @@ function playerEvent(e) {
   // The rest shows wherever it happens; its sound fades with distance.
   view.event(e)
   const who = typeof a === 'object' ? a : null
-  if (['loaded', 'shield', 'armed', 'dry', 'crate', 'guard', 'ready', 'empty'].includes(kind) && who !== me) return
+  if (['loaded', 'shield', 'armed', 'primed', 'caught', 'dry', 'crate', 'guard', 'ready', 'empty'].includes(kind) && who !== me) return
   const [x, y] = who ? [who.s.x, who.s.y] : kind === 'bump' ? [b, c] : [a, b]
   const far = who === me ? 0 : away(x, y)
   sounds.event(e, far)
@@ -761,6 +761,7 @@ function playerEvent(e) {
     say(e[4] ? 'Sent back' : 'Blocked', 1.1)
     buzz(e[4] ? 0.4 : 0.15, 0.5, e[4] ? 140 : 80)
   }
+  if (kind === 'nitro' && who === me) buzz(0.5, 0.7, 320)
   if (kind === 'crate') say(EXTRAS[me.extra.kind])
   if (who === me && BADGES[kind]) got = { badge: BADGES[kind], t: world.t }
   if (kind === 'out' && world.race && b === me && who !== me) say(`${CAR_NAMES[who.id]} wrecked`, 1.6)
@@ -1045,6 +1046,19 @@ function drawDrift(s) {
       ctx.roundRect(px, py, size, size, 7)
       ctx.fill()
       drawPart(ctx, id, px + size / 2, py + size / 2, size * 0.76, PLATE)
+      if (id !== 'tank' || !me.nitro) return
+      // The button for it, for as long as there is some.
+      const tip = input.mode === 'gamepad' ? controlNames(save.data.style).extra : 'E'
+      ctx.font = ui.font('body', 700, 18)
+      const wide = ctx.measureText(`Nitro ${tip}`).width + 20
+      ctx.fillStyle = SLOTS.engine.colour
+      ctx.beginPath()
+      ctx.roundRect(px + size - wide, py - 34 * k, wide, 28 * k, 7)
+      ctx.fill()
+      ctx.fillStyle = PLATE
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(`Nitro ${tip}`, px + size - wide / 2, py - 20 * k + 1)
     })
     line(1, (at) => {
       ctx.textAlign = 'left'

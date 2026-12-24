@@ -54,12 +54,12 @@ test('everything that happens in a race can be heard', async () => {
 test('every gun has a shot of its own', async () => {
   const audio = deaf(), sounds = createCarSounds(audio)
   await sounds.ready
-  for (const kind of ['blaster', 'scatter', 'rocket', 'bouncer', 'clip', 'long', 'tail', 'power', 'lob', 'mine', 'trap']) {
+  for (const kind of ['blaster', 'scatter', 'rocket', 'bouncer', 'clip', 'long', 'mortar', 'mines', 'boomerang', 'burst', 'charge', 'power', 'lob', 'mine', 'trap']) {
     const before = audio.started.length
     sounds.event(['shot', {}, kind])
     assert.ok(audio.started.length > before, kind)
   }
-  for (const kind of ['blaster', 'scatter', 'rocket', 'bouncer']) assert.ok(GUNS[kind], kind)
+  for (const kind of ['blaster', 'scatter', 'rocket', 'mortar', 'mines', 'boomerang', 'burst', 'charge']) assert.ok(GUNS[kind], kind)
 })
 
 test('what is out of earshot makes no sound, and the same sound never doubles up', async () => {

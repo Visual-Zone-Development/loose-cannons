@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.22.1*
+*Status: a test, not the game · Version: 0.23.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -88,8 +88,14 @@ The owner's idea (2026-12-24): earn a currency by doing things in a cup's races,
   nobody can clear them; a wreck spills some for anyone else. `test/shop.test.mjs` holds that last place earns at least 70% of what first does.
 - **One shared shop** (`shop.js`) before each race of a cup: 15 parts, one of each, up to **three picks each**, one at a time, last place first (by lot before
   the first race). A new part in a full slot puts the old one back on the shelf. Coins left over are kept. You see the next map and its storm first.
-- **Five slots**: gun, ammo, tyres, engine, body, with 32 parts (`parts.js`). Any ammo goes with any gun. Every part has a catch, and none may make a car more
+- **Five slots**: gun, ammo, tyres, engine, body, with 46 parts (`parts.js`), picked by the owner from a list on 2026-12-24, which
+  also took out Bouncer and Tail gun. Any ammo goes with any gun. Every part has a catch, and none may make a car more
   than a tenth quicker round a track (a test). **A car with no parts drives exactly as before**: `tuned` hands back the very same handling.
+- **Guns that are more than a shot:** the mortar's bomb comes down where you point or on a car along the aim (a ring shows where); mines drop three across behind you,
+  with room to go round; a boomerang may hit going and coming, and is ready again when caught; a burst is three shots from one pull; the charge cannon
+  fires when let go, and its line shows everyone.
+- **The nitro tank** is the one part with a button: the shove button of Practice (R1 or E). It fills again each lap, and the button shows by its symbol while it is full.
+- **Watch the balance:** measure damage from health lost, not per hit. The Overheater was five seconds a race faster than anything else at first.
 - **Ice slows** (the owner, 2026-12-24): top speed to 62% for 0.6 s a blaster hit, 1.8 s at most, then 1.5 s in which it can't freeze again, so nobody is held
   there.
 - **What makes cups differ**: the stock (Sunny: tyres and engines; Sunset: guns and ammo; Surprise: a mix) and a rule (Sunny: drifting pays double; Sunset: hits and
@@ -310,6 +316,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.23.0: Sixteen new parts, picked by the owner from a list; Bouncer and Tail gun taken out.
 - 0.22.1: Ice ammo slows the car it hits, clearly, then leaves it alone for a moment.
 - 0.22.0: Coins in races, a shared shop between the races of a cup, 32 parts in five slots; crates are gone.
 - 0.21.0: Ammo and reload as a ring round the car, and a badge over it for what a crate gave.

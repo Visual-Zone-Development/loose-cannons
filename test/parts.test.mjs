@@ -6,7 +6,7 @@ import { side } from '../course.js'
 import { newWorld, stepWorld } from '../combat.js'
 import { AMMO, GUNS, giveGun, harm } from '../guns.js'
 import { PART_ICONS } from '../icons.js'
-import { PARTS, SLOTS, TUNE, healthOf, inStorm, partsIn, tuned } from '../parts.js'
+import { PARTS, SLOTS, TUNE, healthOf, inStorm, interest, partsIn, tuned } from '../parts.js'
 import { SKILL, racer } from '../race.js'
 import { goodTrack } from '../maker.js'
 import { STOCK } from '../shop.js'
@@ -32,7 +32,7 @@ const put = (car, k, off = 0, speed = 0) => {
   const [x, y, h] = side(k, off)
   Object.assign(car.s, { x, y, h, vx: Math.cos(h) * speed, vy: Math.sin(h) * speed, k, yaw: 0, on: null })
 }
-const shotAt = (w, by, car, kind = 'blaster') => w.shots.push({ kind, ammo: by.parts.ammo, by, x: car.s.x, y: car.s.y, vx: 0, vy: 0, t: 0.5, life: 0.5 })
+const shotAt = (w, by, car, kind = 'blaster') => w.shots.push({ kind, ammo: by.parts.ammo, by, x: car.s.x, y: car.s.y, vx: 0, vy: 0, a: 0, t: 0.5, life: 0.5 })
 
 test('every slot has plenty to choose from, and every part a price, words and a symbol', () => {
   for (const slot in SLOTS) assert.ok(partsIn(slot).length >= 6, slot)
@@ -161,18 +161,182 @@ test('any ammo goes with any gun', () => {
     const { w, me, foe } = world({ ammo, ...(gun === 'blaster' ? {} : { gun }) })
     put(foe, 200)
     put(me, 180)
-    shotAt(w, me, foe, gun)
+    const lies = { kind: gun, ammo, by: me, x: foe.s.x, y: foe.s.y, fx: 0, fy: 0, age: 5, k: 200, off: 0, n: 1, a: 0 }
+    if (gun === 'mortar') w.bombs.push(lies)
+    else if (gun === 'mines') w.mines.push(lies)
+    else shotAt(w, me, foe, gun)
     go(w, 0.1)
     assert.ok(foe.health < 100, `${gun} with ${ammo}`)
   }
 })
-test('the tail gun fires both ways, and is still one shot of the clip', () => {
-  const { w, me } = world({ gun: 'tail' })
+const aim = (car, a, more = {}) => ({ ...noIn(), ax: Math.cos(a), ay: Math.sin(a), ...more })
+test('bouncers and tail guns are gone, and there are forty-six parts', () => {
+  assert.equal(Object.keys(PARTS).length, 46)
+  assert.ok(!PARTS.bouncer && !PARTS.tail && !GUNS.bouncer && !GUNS.tail)
+})
+test('a mortar lands where it is pointed, a moment later, over whatever is between', () => {
+  const w = newWorld({ guns: true, rivals: 2, parts: [{ gun: 'mortar' }] }), [me, near_, far] = w.cars
+  w.race.count = 0
+  for (const c of w.cars) c.safe = 0
   put(me, 200)
-  go(w, DT, { ...noIn(), ax: 1, ay: 0, fire: true })
-  assert.equal(w.shots.length, 2)
-  assert.ok(w.shots[0].vx > 0 && w.shots[1].vx < 0)
-  assert.equal(me.gun.n, GUNS.tail.shots - 1)
+  const a = me.s.h, at = (c, d) => Object.assign(c.s, { x: me.s.x + Math.cos(a) * d, y: me.s.y + Math.sin(a) * d, vx: 0, vy: 0 })
+  const hold = () => {
+    at(near_, 120)
+    at(far, 500)
+  }
+  hold()
+  assert.equal(kinds(go(w, DT, aim(me, a, { fire: true, far: 480 }), hold), 'shot').length, 1)
+  go(w, 0.5, noIn(), hold)
+  assert.equal(far.health, 100, 'still in the air')
+  go(w, 0.4, noIn(), hold)
+  assert.ok(far.health < 100 && near_.health === 100)
+})
+test('a mine waits behind the car that dropped it, for anyone else', () => {
+  const { w, me, foe } = world({ gun: 'mines' })
+  put(foe, 400)
+  put(me, 200)
+  go(w, DT, { ...noIn(), fire: true })
+  assert.equal(w.mines.length, 3)
+  const m = w.mines[1], spot = { x: m.x, y: m.y, vx: 0, vy: 0 }
+  assert.ok((m.x - me.s.x) * Math.cos(me.s.h) + (m.y - me.s.y) * Math.sin(me.s.h) < -40)
+  go(w, 1)
+  Object.assign(me.s, spot)
+  go(w, 0.1)
+  assert.equal(w.mines.length, 3, 'not for its owner')
+  put(me, 300)
+  Object.assign(foe.s, spot)
+  go(w, 0.1)
+  assert.ok(foe.health < 80 && w.mines.length < 3)
+})
+test('a boomerang can hit on the way out and on the way back, and is caught ready to throw', () => {
+  const { w, me, foe } = world({ gun: 'boomerang' })
+  put(me, 200)
+  const a = me.s.h, stay = { ...me.s }
+  const hold = () => {
+    Object.assign(me.s, { x: stay.x, y: stay.y, vx: 0, vy: 0 })
+    Object.assign(foe.s, { x: stay.x + Math.cos(a) * 200, y: stay.y + Math.sin(a) * 200, vx: 0, vy: 0, h: a })
+  }
+  hold()
+  let ev = go(w, DT, aim(me, a, { fire: true }), hold)
+  ev = [...ev, ...go(w, GUNS.boomerang.life, noIn(), hold)]
+  assert.equal(kinds(ev, 'hurt').filter((e) => e[1] === foe).length, 2)
+  assert.equal(kinds(ev, 'caught').length, 1)
+  assert.equal(me.gun.n, 1)
+})
+test('a burst is three shots from one pull', () => {
+  const { w, me } = world({ gun: 'burst' })
+  put(me, 200)
+  const ev = [...go(w, DT, aim(me, 0, { fire: true })), ...go(w, 0.4)]
+  assert.equal(kinds(ev, 'shot').length, 3)
+  assert.equal(me.gun.n, GUNS.burst.shots - 1)
+})
+test('a charge cannon fires when it is let go, harder the longer it was held, and a tap keeps the shot', () => {
+  const hit = (held) => {
+    const { w, me, foe } = world({ gun: 'charge' })
+    put(me, 200)
+    const a = me.s.h, stay = { ...me.s }, hold = () => {
+      Object.assign(me.s, { x: stay.x, y: stay.y, vx: 0, vy: 0 })
+      Object.assign(foe.s, { x: stay.x + Math.cos(a) * 200, y: stay.y + Math.sin(a) * 200, vx: 0, vy: 0, h: a })
+    }
+    hold()
+    const early = go(w, held, aim(me, a, { fire: true }), hold)
+    assert.equal(kinds(early, 'shot').length, 0)
+    go(w, 0.4, aim(me, a), hold)
+    return [100 - foe.health, me.gun.n]
+  }
+  const [half] = hit(0.45), [full, left] = hit(1.2), [none, kept] = hit(0.1)
+  assert.ok(full > 35 && half > 12 && half < full * 0.75)
+  assert.equal(left, GUNS.charge.shots - 1)
+  assert.deepEqual([none, kept], [0, GUNS.charge.shots])
+})
+test('piercing shots go through cars and shields; heavy slugs knock a car aside', () => {
+  const w = newWorld({ guns: true, rivals: 2, parts: [{ ammo: 'pierce' }] }), [me, a, b] = w.cars
+  w.race.count = 0
+  put(me, 200)
+  const h = me.s.h, stay = { ...me.s }, hold = () => [a, b].forEach((c, i) => Object.assign(c.s, { x: stay.x + Math.cos(h) * (150 + i * 110), y: stay.y + Math.sin(h) * (150 + i * 110), vx: 0, vy: 0, h }))
+  hold()
+  a.shield = 1
+  go(w, DT, aim(me, h, { fire: true }), hold)
+  go(w, 0.4, noIn(), hold)
+  assert.ok(a.health < 100 && b.health < 100)
+  assert.equal(a.shield, 1)
+  const other = world({ ammo: 'slug' })
+  put(other.foe, 200)
+  other.w.shots.push({ kind: 'blaster', ammo: 'slug', by: other.me, x: other.foe.s.x, y: other.foe.s.y, vx: 0, vy: 0, a: other.foe.s.h + Math.PI / 2, t: 0.5, life: 0.5 })
+  go(other.w, DT)
+  assert.ok(Math.hypot(other.foe.s.vx, other.foe.s.vy) > 60)
+})
+test('wall riders keep their speed along a barrier, slicks are quick in the dry and poor in a storm', () => {
+  const scrape = (tyres) => {
+    const { w, me } = world(tyres ? { tyres } : {})
+    put(me, 620, 0, 0)
+    const out = me.s.h + 0.75
+    Object.assign(me.s, { h: out, vx: Math.cos(out) * 650, vy: Math.sin(out) * 650 })
+    let ev = [], v = 0
+    for (let i = 0; i < 90 && !ev.length; i++) {
+      ev = kinds(go(w, DT, { ...noIn(), mx: Math.cos(out), my: Math.sin(out) }), 'wall')
+      v = Math.hypot(me.s.vx, me.s.vy)
+    }
+    assert.ok(ev.length)
+    return v
+  }
+  assert.ok(scrape('wall') > scrape() * 1.1)
+  assert.ok(tuned({ parts: { tyres: 'slicks' } }, KART).top > KART.top)
+  const wet = { ...KART, grip: 4 }
+  assert.ok(inStorm({ parts: { tyres: 'slicks' } }, KART, wet).grip < 3)
+})
+test('a nitro tank gives one boost a lap, at the press of a button; an overheater costs health but never the last of it', () => {
+  const { w, me } = world({ engine: 'tank' })
+  put(me, 200, 0, 300)
+  assert.ok(me.nitro)
+  assert.equal(kinds(go(w, 0.1, { ...noIn(), extra: true }), 'nitro').length, 1)
+  assert.ok(me.s.boost > 1.5 && !me.nitro)
+  go(w, 0.1)
+  assert.equal(kinds(go(w, 0.1, { ...noIn(), extra: true }), 'nitro').length, 0)
+  const hot = world({ engine: 'over' })
+  hot.me.s.ev.push(['boost', 3])
+  go(hot.w, DT)
+  assert.equal(hot.me.health, 100 - TUNE.over.harm * 3)
+  hot.me.health = 3
+  hot.me.s.ev.push(['boost', 3])
+  go(hot.w, DT)
+  assert.equal(hot.me.health, 1)
+})
+test('a ghost drive goes through cars while it boosts, and only then', () => {
+  const touch = (boost) => {
+    const { w, me, foe } = world({ engine: 'ghost' })
+    put(foe, 200)
+    put(me, 200)
+    Object.assign(me.s, { boost, boostN: 2 })
+    go(w, DT)
+    return Math.hypot(me.s.x - foe.s.x, me.s.y - foe.s.y)
+  }
+  assert.ok(touch(1) < 12)
+  assert.ok(touch(0) > 20)
+})
+test('a bomb trunk takes others with it, a shock field stops boosts beside it, flame jets burn who is alongside a slide', () => {
+  let { w, me, foe } = world({ body: 'trunk' })
+  put(me, 200)
+  put(foe, 200, 70)
+  harm(w, me, 999, foe)
+  assert.ok(foe.health < 80)
+  ;({ w, me, foe } = world({ body: 'field' }))
+  put(me, 200)
+  put(foe, 200, 60)
+  Object.assign(foe.s, { boost: 1, boostN: 2 })
+  go(w, DT * 2)
+  assert.equal(foe.s.boost, 0)
+  ;({ w, me, foe } = world({ body: 'jets' }))
+  put(me, 200, 0, 500)
+  put(foe, 200, 60, 500)
+  const slide = { ...noIn(), mx: Math.cos(me.s.h), my: Math.sin(me.s.h), drift: true }
+  go(w, 0.2, slide)
+  assert.ok(foe.burn > 0)
+})
+test('unspent coins grow by half with a piggy bank, up to a limit', () => {
+  assert.equal(interest(0), 0)
+  assert.equal(interest(30), 15)
+  assert.equal(interest(500), TUNE.piggy.most)
 })
 
 const meet = (mine, theirs, v = 300) => {
@@ -254,7 +418,7 @@ test('big wheels roll over hay; a second wind is back sooner and boosting; a lau
 })
 test('races with a full set of parts on every car all finish', () => {
   const ids = Object.keys(SLOTS).map((s) => partsIn(s))
-  for (const n of [0, 1, 2]) {
+  for (const n of [0, 1, 2, 3]) {
     setTrack(goodTrack(n * 14))
     const parts = [0, 1, 2, 3].map((c) => Object.fromEntries(Object.keys(SLOTS).map((s, j) => [s, ids[j][(c + n * 4 + j) % ids[j].length]])))
     const w = newWorld({ guns: true, rivals: 3, storm: true, seed: 31 + n, parts })

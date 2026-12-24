@@ -98,7 +98,7 @@ export function lineUp(w, round = 2, guns = false, storm = false) {
 export function placeCar(c) {
   const [back, off] = GRID[c.id], k = START + back, [x, y, h] = side(k, off)
   Object.assign(c.s, { on: null, x, y, h, px: x, py: y, ph: h, aim: h, k: (k + N) % N })
-  Object.assign(c, { safe: 0, shield: has(c, 'lap') ? 1 : 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, wet: false, parts: c.parts ?? {}, health: healthOf(c), gun: null, load: 0, still: 0, cold: 0, chill: 0, thaw: 0, burn: 0, jolt: 0, tick: 0, pricked: 0, caught: 0, spun: 0, trail: 0, purse: 0, owed: {}, earned: {}, ahead: {}, passed: {}, gap: 0, spin: 0, turn: 0, calm: 9, time: 0, best: 0, place: c.id ? c.id : 4 })
+  Object.assign(c, { safe: 0, shield: has(c, 'lap') ? 1 : 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, wet: false, parts: c.parts ?? {}, health: healthOf(c), gun: null, load: 0, still: 0, charge: 0, lock: false, queue: 0, queueT: 0, spot: null, nitro: has(c, 'tank'), extraHeld: false, wasFast: 0, cold: 0, chill: 0, thaw: 0, burn: 0, jolt: 0, tick: 0, pricked: 0, caught: 0, spun: 0, trail: 0, purse: 0, owed: {}, earned: {}, ahead: {}, passed: {}, gap: 0, spin: 0, turn: 0, calm: 9, time: 0, best: 0, place: c.id ? c.id : 4 })
 }
 
 /** First to last: those who have finished, then by how far they have come. */
@@ -172,6 +172,8 @@ export function racer(w, car, skill = car.skill ?? SKILL[car.id], how = 'drift')
     for (const q of w.race.strips) if (on(q) && ahead(q) > 0 && ahead(q) < 34) lane = q.off
     for (const q of [...w.hazards, ...stormHazards(w)]) if (q.kind !== 'fire' && on(q) && ahead(q) > 0 && ahead(q) < 38 && Math.abs(q.off - lane) < 56) lane = q.off > 0 ? q.off - 64 : q.off + 64
   }
+  // Round most of the mines it can see.
+  for (const q of w.mines) if (how === 'drift' && q.by !== car && (car.id + q.n) % 2 && !q.way === !way && !way && ahead(q) > 0 && ahead(q) < 34 && Math.abs(q.off - lane) < 60) lane = q.off > 0 ? q.off - 70 : q.off + 70
   // Along a row of coins, whichever is nearer.
   if (w.guns && how === 'drift') {
     const c = w.coins.filter((q) => !q.free && on(q) && ahead(q) > 0 && ahead(q) < 30 && there(q, car)).sort((a, b) => Math.abs(a.off - ai.lane) - Math.abs(b.off - ai.lane))[0]
@@ -222,6 +224,8 @@ export function racer(w, car, skill = car.skill ?? SKILL[car.id], how = 'drift')
       if (Math.abs(wrap(to - s.h)) > 0.5 && v > 430) pace = 0.6
     }
     if (car.id) gunplay(w, car, I)
+    // The tank on a straight, where it goes furthest.
+    I.extra = Boolean(car.nitro) && !(s.boost > 0) && !s.drift && v > 420 && Math.abs(most) < 0.0011 && !(car.air > 0)
   }
   I.mx = Math.cos(to) * pace
   I.my = Math.sin(to) * pace
@@ -233,6 +237,13 @@ export function beforeStep(w, car, I, C) {
   const R = w.race, s = car.s
   C = tuned(car, C)
   if (R.count > 0) return [noIn(), C]
+  car.wasFast = Math.hypot(s.vx, s.vy)
+  if (I.extra && !car.extraHeld && car.nitro && !(car.spin > 0) && !(car.air > 0)) {
+    car.nitro = false
+    Object.assign(s, { boost: TUNE.tank.boost, boostN: 3 })
+    w.ev.push(['nitro', car])
+  }
+  car.extraHeld = Boolean(I.extra)
   if (car.spin > 0) return [{ ...noIn(), brake: 0.3 }, C]
   const W = RACE.wake, c = Math.cos(s.h), n = Math.sin(s.h)
   const behind = !(car.air > 0) && w.cars.some(({ s: q }) => {
@@ -276,14 +287,26 @@ export function afterStep(w, car) {
       if (car.chain > 1) w.ev.push(['chain', car, car.chain])
       if (w.guns) {
         pay(w, car, PAY.drift[e[1]], 'drift')
+        // The strongest boosts run hot, though they never finish a car off.
+        if (has(car, 'over')) car.health = Math.max(1, car.health - TUNE.over.harm * e[1])
         if (has(car, 'oil') && e[1] >= TUNE.oil.stage) drop(w, car, 'oil', TUNE.oil.life)
       }
+    }
+    if (e[0] === 'wall' && has(car, 'wall')) {
+      // Along the barrier as fast as it came.
+      const v = Math.hypot(s.vx, s.vy) || 1, f = Math.max(1, car.wasFast / v)
+      s.vx *= f
+      s.vy *= f
     }
     if (e[0] === 'lap') {
       car.best = Math.min(car.best || 1e9, e[1])
       if (w.guns && has(car, 'lap') && !car.shield && s.laps < R.laps) {
         car.shield = 1
         w.ev.push(['armed', car])
+      }
+      if (has(car, 'tank') && !car.nitro && s.laps < R.laps) {
+        car.nitro = true
+        w.ev.push(['primed', car])
       }
     }
   }

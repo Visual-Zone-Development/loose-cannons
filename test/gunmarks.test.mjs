@@ -22,7 +22,7 @@ function paper() {
 }
 
 test('the ring has one piece for each shot of the gun, in that gun\'s colour', () => {
-  for (const kind of ['blaster', 'clip', 'tail', 'long', 'scatter', 'rocket', 'bouncer']) {
+  for (const kind of ['blaster', 'clip', 'long', 'scatter', 'rocket', 'mortar', 'mines', 'boomerang', 'burst', 'charge']) {
     const ring = ringOf(car(kind))
     assert.deepEqual([ring.size, ring.full, ring.colour], [GUNS[kind].shots, GUNS[kind].shots, COLOURS[kind]], kind)
   }

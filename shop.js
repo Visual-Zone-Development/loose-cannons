@@ -83,6 +83,9 @@ export function rivalShops(shop) {
     let v = (fond[slot] ?? 0.8) + shop.dice() * 1.5 + price / 90
     if (id === 'storm') v += shop.stormy ? 0.9 : -9
     if (id === 'drift' && shop.stormy) v -= 0.3
+    if (id === 'slicks' && shop.stormy) v -= 0.8
+    // They spend what they have, so it would do nothing for them.
+    if (id === 'piggy') v -= 9
     if (slot === 'ammo' && mine.gun) v += 0.4
     return v
   }

@@ -52,7 +52,7 @@ test('a half-used clip fills when left alone, and holding the trigger never beat
   assert.ok(kinds(go(w, cycle * 3 - 0.1, firing(0)), 'shot').length <= GUNS.blaster.shots * 3 + 1)
 })
 test('a gun that was bought is kept all race, and reloads by itself like the blaster', () => {
-  for (const kind of ['scatter', 'rocket', 'bouncer', 'clip', 'long', 'tail']) {
+  for (const kind of ['scatter', 'rocket', 'clip', 'long', 'mortar', 'mines']) {
     const { w, me } = world()
     me.parts = { gun: kind }
     const X = GUNS[kind], ev = go(w, X.shots * X.gap + X.reload + 0.3, firing(0)), mine = kinds(ev, 'shot')
@@ -81,7 +81,7 @@ test('a hit costs health and nothing else; it takes many to wreck a car, which t
   assert.equal(harm(w, foe, 50, me), false)
 })
 test('pointing at a car that drives along with you hits it, with every gun', () => {
-  for (const kind of ['blaster', 'scatter', 'rocket', 'bouncer']) {
+  for (const kind of ['blaster', 'scatter', 'rocket', 'burst', 'mortar', 'boomerang']) {
     const { w, me, foe } = world(1)
       let i = 0
     const hold = () => {
@@ -90,7 +90,7 @@ test('pointing at a car that drives along with you hits it, with every gun', () 
       Object.assign(foe.s, { x: x + 190, y: 2700, vx: 500, vy: 0, h: 0 })
       if (i === 1) giveGun(me, kind)
     }
-    go(w, 0.7, firing(Math.atan2(-60, 190)), hold)
+    go(w, 1.1, firing(Math.atan2(-60, 190)), hold)
     assert.ok(foe.health < GUNS.health, kind)
   }
 })

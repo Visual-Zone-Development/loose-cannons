@@ -6,13 +6,14 @@ import { drawPart } from './icons.js'
 
 const DARK = '#1a1230', TAU = Math.PI * 2, clamp = (v) => Math.max(0, Math.min(1, v))
 /** The ring's colour is the ammo's, or the gun's own without any. */
-export const COLOURS = { blaster: '#ffcf33', clip: '#ffcf33', tail: '#ffcf33', long: '#ff9ee0', scatter: '#ff8a3a', rocket: '#ff5a47', bouncer: '#9dff5a', ice: '#8fe4ff', fire: '#ff7a2a', blast: '#ffb347', shock: '#c9a2ff', leech: '#ff6f9c', gold: '#ffe58a' }
+export const COLOURS = { blaster: '#ffcf33', clip: '#ffcf33', burst: '#ffcf33', long: '#ff9ee0', scatter: '#ff8a3a', rocket: '#ff5a47', mortar: '#ff8f5a', mines: '#ffc49a', boomerang: '#9dff5a', charge: '#fff08a', ice: '#8fe4ff', fire: '#ff7a2a', blast: '#ffb347', shock: '#c9a2ff', leech: '#ff6f9c', gold: '#ffe58a', pierce: '#dff3ff', slug: '#d6b48a' }
 /** What a badge can say: { text, icon (a part's), colour }. */
 export const BADGES = {
   frozen: { text: 'Frozen', icon: 'ice', colour: COLOURS.ice },
   alight: { text: 'On fire', icon: 'fire', colour: COLOURS.fire },
   jolt: { text: 'Shocked', icon: 'shock', colour: COLOURS.shock },
   armed: { text: 'Shield', icon: 'lap', colour: '#7fe3ff' },
+  primed: { text: 'Nitro ready', icon: 'tank', colour: '#c98bff' },
   wreck: { text: 'Wreck', icon: 'gold', colour: COLOURS.blaster },
   leader: { text: 'Leader down', icon: 'gold', colour: COLOURS.blaster },
   hay: { text: 'Hay', icon: 'gold', colour: COLOURS.blaster }

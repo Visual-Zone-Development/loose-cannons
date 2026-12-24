@@ -125,14 +125,19 @@ export function createCarSounds(audio) {
       stage: (k) => (t(300 * k + 160, 0.16, 0.1, { to: 380 * k + 260, type: 'sawtooth', lp: 1700 }), n(2600 + k * 700, 0.13, 0.2 + 0.05 * k, { q: 2 })),
       boost: (k) => (n(500, 0.5 + 0.14 * k, 0.55, { to: 3200, q: 0.8, attack: 0.03 }), t(130, 0.28, 0.42, { to: 48, type: 'sine' }), s('air', 0.2 + 0.07 * k, { rate: 0.85 }), k > 1 && s('gun', 0.35, { rate: 0.55, at: 0.02 }), k > 2 && s('blast', 0.3, { rate: 0.8 })),
       strip: () => (n(900, 0.4, 0.42, { to: 4200, attack: 0.02 }), t(210, 0.3, 0.16, { to: 640, type: 'sawtooth', lp: 1500 })),
+      nitro: () => (n(400, 1.5, 0.6, { to: 3800, q: 0.7, attack: 0.05 }), s('blast', 0.45, { rate: 0.75, room: true }), t(110, 0.7, 0.5, { to: 36, type: 'sine' })),
       jump: () => (n(420, 0.6, 0.4, { to: 1500, attack: 0.09 }), s('swish', 0.3, { rate: 0.6 })),
       land: () => (s('hood', 0.5, { rate: 0.8 }), t(95, 0.2, 0.5, { to: 42, type: 'sine' }), s('spring3', 0.12, { rate: 0.8 }))
     },
     guns: {
       shot: (_, k) => ({
         blaster: () => (s('snap', 0.42, { rate: 1.12 }), t(190, 0.09, 0.3, { to: 70, type: 'sine' })),
+        burst: () => (s('snap', 0.34, { rate: 1.3 }), t(210, 0.07, 0.24, { to: 80, type: 'sine' })),
+        mortar: () => (s('gun', 0.7, { rate: 0.55 }), n(420, 0.4, 0.3, { to: 1300 })),
+        mines: () => (s('clang', 0.3, { rate: 1.3 }), s('tick', 0.3, { at: 0.12 })),
+        boomerang: () => (s('swish', 0.5, { rate: 0.8 }), t(300, 0.35, 0.12, { to: 620, type: 'triangle' })),
+        charge: () => (s('blast', 0.55, { rate: 1.25, room: true }), s('rifle', 0.4, { rate: 0.7 }), t(160, 0.35, 0.5, { to: 38, type: 'sine' })),
         clip: () => (s('snap', 0.42, { rate: 1.12 }), t(190, 0.09, 0.3, { to: 70, type: 'sine' })),
-        tail: () => (s('snap', 0.42, { rate: 0.95 }), t(170, 0.1, 0.3, { to: 60, type: 'sine' })),
         long: () => (s('rifle', 0.6, { rate: 0.95, room: true }), t(150, 0.16, 0.42, { to: 45, type: 'sine' })),
         scatter: () => (s('shotgun', 0.62, { rate: 0.92 }), t(140, 0.18, 0.4, { to: 45, type: 'sine' }), s('clip1', 0.24, { at: 0.3, rate: 0.9 })),
         rocket: () => (s('rifle', 0.32, { rate: 0.7 }), n(1700, 0.85, 0.42, { to: 500, q: 0.7, attack: 0.04 })),
@@ -143,6 +148,7 @@ export function createCarSounds(audio) {
         trap: () => s('swish', 0.35, { rate: 0.7 })
       })[k]?.(),
       boom: () => (s('blast', 0.75, { room: true }), s('debris', 0.32, { at: 0.05, rate: 0.8 }), t(90, 0.45, 0.55, { to: 32, type: 'sine' })),
+      caught: () => (s('clip2', 0.4, { rate: 1.2 }), s('swish', 0.25, { rate: 1.3 })),
       ping: () => s('metal1', 0.16, { rate: 1.6, by: 0.15 }),
       empty: () => s('dry', 0.6),
       loaded: () => (s('clip2', 0.55, { rate: 0.95 }), s('clip1', 0.4, { at: 0.1 }))
@@ -172,6 +178,7 @@ export function createCarSounds(audio) {
       // A run of coins climbs, so a full row sounds like one.
       coin: (_, much) => (coinRun(), t(1175 * up(run), 0.09, 0.1), t(1568 * up(run), 0.16, 0.1, { at: 0.05 }), much > 4 && s('bell2', 0.4, { by: 0, rate: 1.5 })),
       sold: () => (s('bell2', 0.42, { by: 0, rate: 1.2 }), s('clip2', 0.45, { at: 0.04 }), s('conf1', 0.26, { by: 0, at: 0.1 })),
+      primed: () => (s('air', 0.2, { rate: 1.3 }), t(523, 0.14, 0.13), t(784, 0.2, 0.13, { at: 0.09 })),
       armed: () => (s('toyopen', 0.45), t(420, 0.3, 0.16, { to: 840, type: 'sine' })),
       shield: () => (s('toyopen', 0.45), t(420, 0.3, 0.16, { to: 840, type: 'sine' })),
       finish: () => [0, 4, 7, 12].forEach((k, i) => (t(C5 * up(k), i > 2 ? 0.8 : 0.22, 0.16, { at: i * 0.13, type: 'sawtooth', lp: 2400 }), s('bell2', 0.2, { at: i * 0.13, by: 0, rate: up(k) }))),
