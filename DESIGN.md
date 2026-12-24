@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.22.0*
+*Status: a test, not the game · Version: 0.22.1*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -90,6 +90,8 @@ The owner's idea (2026-12-24): earn a currency by doing things in a cup's races,
   the first race). A new part in a full slot puts the old one back on the shelf. Coins left over are kept. You see the next map and its storm first.
 - **Five slots**: gun, ammo, tyres, engine, body, with 32 parts (`parts.js`). Any ammo goes with any gun. Every part has a catch, and none may make a car more
   than a tenth quicker round a track (a test). **A car with no parts drives exactly as before**: `tuned` hands back the very same handling.
+- **Ice slows** (the owner, 2026-12-24): top speed to 62% for 0.6 s a blaster hit, 1.8 s at most, then 1.5 s in which it can't freeze again, so nobody is held
+  there.
 - **What makes cups differ**: the stock (Sunny: tyres and engines; Sunset: guns and ammo; Surprise: a mix) and a rule (Sunny: drifting pays double; Sunset: hits and
   wrecks do; Surprise: one of five by chance).
 - **Economy**: 100 coins to start, roughly 90 to 130 a race, parts 30 to 80. A cup fills most of the five slots, not all of them with the best.
@@ -102,7 +104,7 @@ The rhythm of a lap, after Mario Kart (asked for 2026-12-23): long forks to brea
 happens at once.
 - **Roads** are 310 wide, the other roads of a fork 240 (the older tracks are 190).
 - **Forks:** every race track splits twice, for 42 to 70% of the lap in all, 5 to 9 seconds each. The other road is a curve of its own across open ground
-  (`ways.js`), not a lane beside the first. One has boost strips, enough to make up for its extra length; the other has two guns and two repairs and costs
+  (`ways.js`), not a lane beside the first. One has boost strips, enough to make up for its extra length; the other has coins and two repairs and costs
   a scripted driver about half a second. A board where they part shows which.
 - **Joins:** four short rows of coins right across the road, then hay on both sides.
 - **Where a car is:** a car on another road remembers it (`s.on`) until it is back, and that road says how far round the lap it is. The nearest piece
@@ -308,6 +310,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.22.1: Ice ammo slows the car it hits, clearly, then leaves it alone for a moment.
 - 0.22.0: Coins in races, a shared shop between the races of a cup, 32 parts in five slots; crates are gone.
 - 0.21.0: Ammo and reload as a ring round the car, and a badge over it for what a crate gave.
 - 0.20.0: Race day sounds from real recordings, the engine on from the start, and music.

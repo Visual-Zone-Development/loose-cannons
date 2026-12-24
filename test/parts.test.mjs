@@ -79,7 +79,36 @@ test('storm tyres shrug off part of a storm, drift tyres mind it more', () => {
   assert.equal(inStorm({ parts: {} }, KART, wet), wet)
 })
 
-test('ice takes their grip for a moment, shock their boost, and leech gives health back', () => {
+test('ice slows a car right down, for a moment, and then leaves it alone for a while', () => {
+  const { w, me, foe } = world({ ammo: 'ice' }), ahead = () => ({ ...noIn(), mx: 1 }), speed = (c) => Math.hypot(c.s.vx, c.s.vy)
+  // Two cars at full speed on open ground, one of them hit.
+  const run = (hit) => {
+    let least = 1e9
+    put(foe, 60, 0, 700)
+    for (const k of ['cold', 'chill', 'thaw']) foe[k] = 0
+    if (hit) for (let i = 0; i < 3; i++) shotAt(w, me, foe)
+    go(w, 1.4, ahead(), () => { least = Math.min(least, speed(foe)) })
+    return least
+  }
+  const free = run(false)
+  assert.ok(run(true) < free * 0.8, 'at least a fifth slower than it would have been')
+  go(w, AMMO.ice.most)
+  assert.equal(foe.cold, 0)
+  assert.ok(foe.thaw > 0)
+  shotAt(w, me, foe)
+  go(w, DT)
+  assert.equal(foe.cold, 0, 'not again straight away')
+  go(w, AMMO.ice.thaw)
+  let longest = 0
+  for (let i = 0; i < 40; i++) {
+    shotAt(w, me, foe)
+    foe.health = 100
+    go(w, 0.1)
+    longest = foe.cold > 0 ? longest + 0.1 : 0
+    assert.ok(longest <= AMMO.ice.most + 0.2, 'however many hits')
+  }
+})
+test('ice hits show, shock kills their boost, and leech gives health back', () => {
   let { w, me, foe } = world({ ammo: 'ice' })
   shotAt(w, me, foe)
   assert.equal(kinds(go(w, DT), 'frozen').length, 1)

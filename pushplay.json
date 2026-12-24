@@ -3,8 +3,9 @@
   "id": "top-down-racer",
   "name": "Top-Down Racer",
   "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Pick your road at every fork, fire your blaster, earn coins for new guns, tyres and engines between races, shoot open the shortcut and drop hay in front of your rivals. Six hilly maps in two cups, with cliffs and waterfalls, each with its own landmark and its own storm that blows in mid-race, and a Surprise cup with a different track every race. On four more tracks you can fight as well. Duel with charged shots everyone sees coming, set off traps beside the track, or lob bombs where they are about to be. This is a test build: try it all and tune the car until it feels right.",
-  "version": "0.22.0",
+  "version": "0.22.1",
   "whatsNew": {
+    "0.22.1": "Ice ammo now slows whoever it hits right down",
     "0.22.0": "Earn coins in cup races and spend them between races in a shared shop: 32 parts, from ice and fire ammo to spikes",
     "0.21.0": "Your shots show as a ring round your car, and a big badge says what each crate gave you",
     "0.20.0": "New sounds from real recordings, engines you can hear, and music that speeds up on the last lap",
@@ -23,7 +24,6 @@
     "0.8.0": "The drift race: a new winding track, three laps against three rivals, and handling made for drifting. Hold a drift through a bend, let go for a boost, chain boosts from bend to bend, and take the jump. No shooting in this one",
     "0.7.0": "Faster straights, a slipstream behind other cars, and rivals who stay in the fight. Power shots and lobs go where you point, right up to the moment they leave. Shields are now picked up off the road, one at a time, so a hit counts",
     "0.6.0": "Three new ways to fight, to compare in Car setup: Duel, one charged shot that everyone sees coming; Traps, shoot tyre stacks, oil barrels and a gate to a shortcut; and Lob, a bomb thrown at a spot. Shove cars beside you, and drift for a boost to earn each shot",
-    "0.5.1": "Smaller shield rings, so a pack of cars is easier to read",
     "0.5.0": "A whole new look: the race is now in 3D, with a sunny circuit, a dirt forest, a seaside and a dusk track, crowds and grandstands, and a map of the track in the corner"
   },
   "entry": {

@@ -98,7 +98,7 @@ export function lineUp(w, round = 2, guns = false, storm = false) {
 export function placeCar(c) {
   const [back, off] = GRID[c.id], k = START + back, [x, y, h] = side(k, off)
   Object.assign(c.s, { on: null, x, y, h, px: x, py: y, ph: h, aim: h, k: (k + N) % N })
-  Object.assign(c, { safe: 0, shield: has(c, 'lap') ? 1 : 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, wet: false, parts: c.parts ?? {}, health: healthOf(c), gun: null, load: 0, still: 0, cold: 0, burn: 0, jolt: 0, tick: 0, pricked: 0, caught: 0, spun: 0, trail: 0, purse: 0, owed: {}, earned: {}, ahead: {}, passed: {}, gap: 0, spin: 0, turn: 0, calm: 9, time: 0, best: 0, place: c.id ? c.id : 4 })
+  Object.assign(c, { safe: 0, shield: has(c, 'lap') ? 1 : 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, wet: false, parts: c.parts ?? {}, health: healthOf(c), gun: null, load: 0, still: 0, cold: 0, chill: 0, thaw: 0, burn: 0, jolt: 0, tick: 0, pricked: 0, caught: 0, spun: 0, trail: 0, purse: 0, owed: {}, earned: {}, ahead: {}, passed: {}, gap: 0, spin: 0, turn: 0, calm: 9, time: 0, best: 0, place: c.id ? c.id : 4 })
 }
 
 /** First to last: those who have finished, then by how far they have come. */
@@ -249,7 +249,7 @@ export function beforeStep(w, car, I, C) {
   // Oil takes most of the grip for a moment, whatever you do with the stick.
   if (!(car.air > 0) && Math.abs(s.vx) + Math.abs(s.vy) > 30) C = climbing(s, C)
   if (w.storm) C = inStorm(car, C, stormy(w, car, C))
-  if (car.cold > 0) C = { ...C, grip: C.grip * AMMO.ice.grip, driftGrip: C.driftGrip * AMMO.ice.grip, top: C.top * AMMO.ice.top }
+  if (car.cold > 0) C = { ...C, grip: C.grip * AMMO.ice.grip, driftGrip: C.driftGrip * AMMO.ice.grip, top: C.top * AMMO.ice.top, accel: C.accel * AMMO.ice.accel }
   if (car.jolt > 0) C = { ...C, top: C.top * AMMO.shock.top }
   if (car.slick > 0) C = { ...C, grip: C.grip * 0.22, driftGrip: C.driftGrip * 0.35, turn: C.turn * 0.7 }
   if (car.air > 0) {

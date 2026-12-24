@@ -29,7 +29,8 @@ export const GUNS = {
 }
 /** What ammo does, on top of the hit, for one blaster shot's worth (dose 1). harm: the share of the gun's own damage it keeps. */
 export const AMMO = {
-  ice: { harm: 0.75, time: 0.5, most: 1.6, grip: 0.4, top: 0.86 },
+  // thaw: how long after it has worn off before the same car can be frozen again.
+  ice: { harm: 0.75, time: 0.6, most: 1.8, grip: 0.75, top: 0.62, accel: 0.6, thaw: 1.5 },
   fire: { harm: 0.75, time: 1.1, most: 4, tick: 0.5, burn: 2.5 },
   blast: { harm: 0.85, r: 72, splash: 0.6, shove: 60, reload: 1.3 },
   shock: { harm: 0.75, time: 0.35, most: 1, top: 0.9 },
@@ -66,7 +67,7 @@ export function harm(w, car, n, by, knock = false) {
     return true
   }
   const spin = GUNS.wreck * (has(car, 'wind') ? TUNE.wind.wreck : 1)
-  Object.assign(car, { health: 0, spin, spun: spin, gun: null, cold: 0, burn: 0, jolt: 0 })
+  Object.assign(car, { health: 0, spin, spun: spin, gun: null, cold: 0, chill: 0, burn: 0, jolt: 0 })
   Object.assign(car.s, { boost: 0, charge: 0, drift: false })
   w.ev.push(['out', car, by])
   if (by && by !== car) {
@@ -91,8 +92,12 @@ function dose(w, car, b, dealt) {
   const A = AMMO[b.ammo], n = GUNS[b.kind].dose
   if (!A || car.spin > 0) return
   if (b.ammo === 'ice') {
+    // Slowed for a moment, never held there: once thawed, a car is safe from it for a while.
+    if (car.thaw > 0 && !(car.cold > 0)) return
     if (!(car.cold > 0)) w.ev.push(['frozen', car])
-    car.cold = Math.min(A.most, car.cold + A.time * n)
+    const more = Math.min(A.time * n, A.most - car.chill)
+    car.cold += more
+    car.chill += more
   }
   if (b.ammo === 'fire') ignite(w, car, A.time * n, b.by)
   if (b.ammo === 'shock') {
@@ -110,7 +115,8 @@ function strike(w, car, b, n) {
 }
 /** Cold, fire and shock wearing off, and what mends. */
 function status(w, car) {
-  car.cold = Math.max(0, car.cold - DT)
+  car.thaw = Math.max(0, car.thaw - DT)
+  if (car.cold > 0 && (car.cold -= DT) <= 0) Object.assign(car, { cold: 0, chill: 0, thaw: AMMO.ice.thaw })
   car.jolt = Math.max(0, car.jolt - DT)
   if (car.burn > 0) {
     if (car.wet) car.burn = 0

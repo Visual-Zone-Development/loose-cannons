@@ -19,7 +19,7 @@ export const PARTS = {
   clip: part('gun', 'Long clip', 35, 'Ten blaster shots, not six', 'Slower reload'),
   long: part('gun', 'Longshot', 60, 'Far, fast and hard', 'Only two shots'),
   tail: part('gun', 'Tail gun', 50, 'Every shot fires backwards too', 'Each shot does less'),
-  ice: part('ammo', 'Ice', 55, 'Hits freeze their grip', 'Hits hurt less'),
+  ice: part('ammo', 'Ice', 55, 'Hits slow them right down', 'Hits hurt less'),
   fire: part('ammo', 'Fire', 55, 'Hits set cars alight', 'Puddles put it out'),
   blast: part('ammo', 'Explosive', 65, 'Every hit goes off like a small bomb', 'Slower reload'),
   shock: part('ammo', 'Shock', 50, 'Hits kill their boost', 'Hits hurt less'),
