@@ -6,7 +6,7 @@ import { side } from '../course.js'
 import { newWorld, stepWorld } from '../combat.js'
 import { AMMO, GUNS, giveGun, harm, loadTime } from '../guns.js'
 import { PART_ICONS } from '../icons.js'
-import { AMMO_IDS, CAR_IDS, GROUPS, GUN_IDS, LEVEL_IDS, TUNE, WARES, ease, has, healthOf, inStorm, mostOf, tuned } from '../parts.js'
+import { AMMO_IDS, CAR_IDS, GUN_IDS, MOST, TUNE, WARES, ease, has, healthOf, inStorm, tuned } from '../parts.js'
 import { SKILL, racer } from '../race.js'
 import { goodTrack } from '../maker.js'
 
@@ -33,25 +33,21 @@ const put = (car, k, off = 0, speed = 0) => {
 }
 const shotAt = (w, by, car, kind = 'blaster') => w.shots.push({ kind, ammo: by.parts.ammo, by, x: car.s.x, y: car.s.y, vx: 0, vy: 0, a: 0, t: 0.5, life: 0.5 })
 
-test('everything there is to pick has short words and a symbol, and every full car upgrade a bonus', () => {
+test('everything there is has short words and a symbol, and every full car part a bonus', () => {
   assert.equal(GUN_IDS.length, 8)
   assert.equal(CAR_IDS.length, 8)
-  assert.ok(!GUNS.mortar && !WARES.mortar)
   for (const [id, q] of Object.entries(WARES)) {
-    assert.ok(GROUPS[q.group], id)
-    assert.ok(q.good.length <= 36 && q.name.length <= 15, id)
+    assert.ok([q.good].flat().every((line) => line.length <= 36) && q.name.length <= 15, id)
     assert.ok(PART_ICONS[id], `${id}: symbol`)
     if (q.group === 'gun') assert.ok(GUNS[id], id)
-    if (q.ammo) assert.ok(AMMO[id], id)
-    if (q.group === 'car') assert.ok(PART_ICONS[q.bonus] && has({ parts: { [id]: 2 } }, q.bonus) && !has({ parts: { [id]: 1 } }, q.bonus), id)
+    if (q.group === 'ammo') assert.ok(AMMO[id], id)
+    if (q.group === 'car') assert.ok(q.good.length === MOST && PART_ICONS[q.bonus] && has({ parts: { [id]: 2 } }, q.bonus) && !has({ parts: { [id]: 1 } }, q.bonus), id)
   }
-  // Three picks in a cup are enough to fill anything.
-  for (const id of LEVEL_IDS) assert.equal(mostOf(id), 2)
 })
 test('with nothing bought the handling is the very same object, and guns and armour never touch it', () => {
   assert.equal(tuned({ parts: {} }, KART), KART)
   assert.equal(tuned({}, KART), KART)
-  assert.equal(tuned({ parts: { gun: 'rocket', ammo: 'ice', damage: 2, reload: 2, armour: 2 } }, KART), KART)
+  assert.equal(tuned({ parts: { gun: 'rocket', ammo: 'ice', power: 3, armour: 2 } }, KART), KART)
   const before = JSON.stringify(KART), full = tuned({ parts: { speed: 2, boost: 2, grip: 2 } }, KART)
   assert.equal(JSON.stringify(KART), before, 'the tuning itself is left alone')
   assert.ok(full.top > KART.top && full.grip > KART.grip && full.feel.stages[0] < KART.feel.stages[0])
@@ -70,7 +66,7 @@ test('every car upgrade is worth having, and none makes a car more than a tenth 
   }
   const plain = lap({})
   for (const id of ['speed', 'boost', 'grip']) {
-    const f = lap({ [id]: mostOf(id) }) / plain
+    const f = lap({ [id]: MOST }) / plain
     assert.ok(f > 0.9 && f < 0.995, `${id}: ${f.toFixed(3)}`)
   }
   setTrack('switchback')
@@ -287,21 +283,21 @@ test('full armour has spikes, which hurt a car that drives into you, once a touc
   assert.equal(meet({}, { armour: 1 }).me.health, 100)
   assert.equal(meet({}, { armour: 2 }).me.health, 100 - TUNE.spikes.harm)
 })
-test('armour adds health, damage adds harm and reload takes time off, level by level', () => {
+test('armour adds health, and a grown weapon adds harm and takes loading time off, level by level', () => {
   assert.deepEqual([0, 1, 2].map((armour) => healthOf({ parts: { armour } })), [100, 140, 180])
-  const hit = (damage) => {
-    const { w, me, foe } = world({ damage })
+  const hit = (power) => {
+    const { w, me, foe } = world({ power })
     shotAt(w, me, foe)
     go(w, DT)
     return 100 - foe.health
   }
-  assert.ok(Math.abs(hit(2) / hit(0) - 1.44) < 1e-6)
+  assert.ok(Math.abs(hit(3) / hit(1) - 1.44) < 1e-6)
   const wait = (level) => {
-    const { me } = world({ reload: level })
+    const { me } = world({ power: level })
     giveGun(me, 'blaster')
     return loadTime(me)
   }
-  assert.ok(wait(2) < wait(0) * 0.65 && wait(1) < wait(0))
+  assert.ok(wait(3) < wait(1) * 0.65 && wait(2) < wait(1))
 })
 test('full boost leaves flames behind, never for the car that left them', () => {
   const { w, me, foe } = world({ boost: 2 })
@@ -345,7 +341,7 @@ test('a full set of ballast throws whoever it touches, and full insulation mends
 test('races with everything on every car all finish, with every gun', () => {
   for (const n of [0, 1, 2, 3]) {
     setTrack(goodTrack(n * 14))
-    const levels = Object.fromEntries(LEVEL_IDS.map((id) => [id, mostOf(id)])), parts = [0, 1, 2, 3].map((c) => ({ ...levels, gun: GUN_IDS[(c + n * 4) % 8], ammo: AMMO_IDS[(c * 3 + n) % 7] }))
+    const levels = Object.fromEntries(CAR_IDS.map((id) => [id, MOST])), parts = [0, 1, 2, 3].map((c) => ({ ...levels, power: 3, gun: GUN_IDS[(c + n * 4) % 8], ammo: AMMO_IDS[(c * 3 + n) % 7] }))
     const w = newWorld({ guns: true, rivals: 3, storm: true, seed: 31 + n, parts })
     while (w.cars.some((c) => !c.time) && w.t < 170) stepWorld(w, null, 'go', KART), (w.ev.length = 0)
     assert.ok(w.cars.every((c) => c.time > 0), JSON.stringify(parts))

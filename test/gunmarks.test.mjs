@@ -2,7 +2,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BADGE, BADGES, COLOURS, badgeAt, drawBadge, drawRing, drawWind, barAt, healthMark, ringOf } from '../gunmarks.js'
+import { BADGE, BADGES, COLOURS, badgeAt, drawBadge, drawRing, drawWind, barAt, growthAt, healthMark, ringOf } from '../gunmarks.js'
 import { AMMO, GUNS, giveGun } from '../guns.js'
 
 globalThis.Path2D ??= class {}
@@ -88,6 +88,9 @@ test('your health shows above the ring, clear of it, all of the time, and a burn
   const at = { x: 400, y: 300, k: 60 }, b = barAt(at)
   // The ring is 1.12 k round, seen at a slant, and its line is 0.29 k thick.
   assert.ok(b.y + b.h < at.y - (1.12 + 0.145) * 0.8 * at.k)
+  // The weapon's bar lies over it, and doesn't touch it.
+  const g = growthAt(at)
+  assert.ok(g.y + g.h < b.y && g.h > 4)
   const car = { health: 100, spin: 0, burn: 0, parts: {} }
   assert.equal(healthMark(car).left, 1)
   assert.equal(healthMark({ ...car, health: 70, parts: { armour: 1 } }).left, 0.5)

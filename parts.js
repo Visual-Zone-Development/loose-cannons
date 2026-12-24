@@ -1,15 +1,9 @@
-// What a car can have in a cup: the gun chosen before it, and what was picked in the shop since: ammo, two ways to make the
-// gun better and four to make the car better. car.parts holds it all, as { gun, ammo, damage, reload, speed, boost, grip, armour },
-// levels as numbers. What guns and ammo do is in guns.js. With nothing picked a car drives exactly as sim.js was tuned.
+// What a car can have in a cup: the weapon chosen before it, which grows as it hits people, and a part for the car before each race.
+// car.parts holds it all, as { gun, power (1 to 3), xp, ammo, speed, boost, grip, armour, susp, weight, lights, seal }, the car's parts as
+// levels. What guns and ammo do is in guns.js, what the parts look like in carparts.js. With nothing picked a car drives exactly as sim.js was tuned.
 import { lerp } from './sim.js'
 
 const ware = (group, name, good, more = {}) => ({ group, name, good, ...more })
-/** The groups, each with its colour. Guns are chosen before a cup; the shop has the other two. */
-export const GROUPS = {
-  gun: { name: 'Your weapon', colour: '#ff6a55' },
-  up: { name: 'Weapon upgrades', colour: '#ffb347' },
-  car: { name: 'Car upgrades', colour: '#5fd0ff' }
-}
 export const WARES = {
   blaster: ware('gun', 'Blaster', 'Six quick shots, good at any range'),
   scatter: ware('gun', 'Scatter', 'Wide blasts up close'),
@@ -19,39 +13,43 @@ export const WARES = {
   boomerang: ware('gun', 'Boomerang', 'Comes back, and can hit twice'),
   burst: ware('gun', 'Burst', 'Three quick shots in one'),
   charge: ware('gun', 'Charge cannon', 'Hold for one huge shot'),
-  ice: ware('up', 'Ice ammo', 'Hits slow them right down', { ammo: true }),
-  fire: ware('up', 'Fire ammo', 'Hits set cars alight', { ammo: true }),
-  blast: ware('up', 'Explosive ammo', 'Every hit goes off', { ammo: true }),
-  shock: ware('up', 'Shock ammo', 'Hits kill their boost', { ammo: true }),
-  leech: ware('up', 'Leech ammo', 'Hits mend your car', { ammo: true }),
-  pierce: ware('up', 'Piercing ammo', 'Through cars and shields', { ammo: true }),
-  slug: ware('up', 'Heavy ammo', 'Hits knock cars aside', { ammo: true }),
-  damage: ware('up', 'Damage', 'Every hit hurts more', { levels: 2 }),
-  reload: ware('up', 'Reload', 'Ready to fire sooner', { levels: 2 }),
-  speed: ware('car', 'Speed', 'A higher top speed', { levels: 2, bonus: 'nitro', adds: 'Nitro' }),
-  boost: ware('car', 'Boost', 'Drifts charge faster', { levels: 2, bonus: 'trail', adds: 'Fire trail' }),
-  grip: ware('car', 'Grip', 'Better turns, even in storms', { levels: 2, bonus: 'wall', adds: 'Wall riding' }),
-  armour: ware('car', 'Armour', 'Takes more hits', { levels: 2, bonus: 'spikes', adds: 'Spikes' }),
-  // These four soften what a race throws at a car: storms, the Chaos cup's events, and other cars' ammo.
-  susp: ware('car', 'Suspension', 'Rough ground slows you less', { levels: 2, bonus: 'leap', adds: 'Bigger landings' }),
-  weight: ware('car', 'Ballast', 'Harder to push or lift', { levels: 2, bonus: 'ram', adds: 'Ramming' }),
-  lights: ware('car', 'Big lights', 'See further, warned sooner', { levels: 2, bonus: 'spot', adds: 'Dangers on the map' }),
-  seal: ware('car', 'Insulation', 'Fire, ice and shock wear off', { levels: 2, bonus: 'mend', adds: 'Slow repairs' })
+  ice: ware('ammo', 'Ice ammo', 'Hits slow them right down'),
+  fire: ware('ammo', 'Fire ammo', 'Hits set cars alight'),
+  blast: ware('ammo', 'Explosive ammo', 'Every hit goes off'),
+  shock: ware('ammo', 'Shock ammo', 'Hits kill their boost'),
+  leech: ware('ammo', 'Leech ammo', 'Hits mend your car'),
+  pierce: ware('ammo', 'Piercing ammo', 'Through cars and shields'),
+  slug: ware('ammo', 'Heavy ammo', 'Hits knock cars aside'),
+  // The car's parts, with what each of the two levels does. The last four soften what a race throws at a car.
+  speed: ware('car', 'Bigger engine', ['A higher top speed', 'Adds nitro, once a lap'], { bonus: 'nitro' }),
+  boost: ware('car', 'Rocket pack', ['Drifts charge faster', 'Leaves a trail of fire'], { bonus: 'trail' }),
+  grip: ware('car', 'Fat tyres', ['Better turns, even in storms', 'Walls barely slow you'], { bonus: 'wall' }),
+  armour: ware('car', 'Armour plates', ['Takes more hits', 'Adds spikes'], { bonus: 'spikes' }),
+  susp: ware('car', 'Lift kit', ['Rolls over holes, puddles and snow', 'A bigger boost when you land'], { bonus: 'leap' }),
+  weight: ware('car', 'Bull bar', ['Harder to push, lift or stop', 'A plough that rams cars aside'], { bonus: 'ram' }),
+  lights: ware('car', 'Roof lights', ['See further, warned sooner', 'Dangers show on the map'], { bonus: 'spot' }),
+  seal: ware('car', 'Heat shield', ['Fire, ice and shock wear off fast', 'Slowly mends your car'], { bonus: 'mend' })
 }
+/** The ammo each weapon has once it is fully grown. */
+export const OWN = { blaster: 'fire', scatter: 'slug', rocket: 'blast', long: 'pierce', mines: 'ice', boomerang: 'leech', burst: 'ice', charge: 'shock' }
 const listed = (f) => Object.keys(WARES).filter((id) => f(WARES[id]))
-export const GUN_IDS = listed((q) => q.group === 'gun'), AMMO_IDS = listed((q) => q.ammo), LEVEL_IDS = listed((q) => q.levels), CAR_IDS = listed((q) => q.group === 'car')
+export const GUN_IDS = listed((q) => q.group === 'gun'), AMMO_IDS = listed((q) => q.group === 'ammo'), CAR_IDS = listed((q) => q.group === 'car')
 export const levelOf = (parts, id) => parts?.[id] ?? 0
-export const mostOf = (id) => WARES[id].levels
+/** Levels of a car part, and of a weapon. */
+export const MOST = 2, GROWN = 3
+/** How grown a car's weapon is, 1 to 3. */
+export const powerOf = (car) => car.parts?.power ?? 1
 /** The bonus for filling a car upgrade: nitro, trail, wall or spikes. */
 const FROM = Object.fromEntries(CAR_IDS.map((id) => [WARES[id].bonus, id]))
-export const has = (car, bonus) => levelOf(car.parts, FROM[bonus]) >= mostOf(FROM[bonus])
+export const has = (car, bonus) => levelOf(car.parts, FROM[bonus]) >= MOST
 
 /** How much of something an upgrade takes away from this car, 0 to 1: for susp, weight, lights and seal. */
 export const ease = (car, id) => levelOf(car.parts, id) * TUNE.ease[id]
 
 /** The numbers behind them: for each level, as a share, unless it says otherwise. Times in seconds. */
 export const TUNE = {
-  damage: 0.22, reload: 0.2,
+  // For each level a weapon has grown: more harm, less loading. need: damage done to others for the second level, and then for the third.
+  power: { harm: 0.22, load: 0.2, need: [150, 260] },
   speed: { top: 0.016, accel: 0.1 },
   boost: { stages: 0.07, time: 0.1 },
   grip: { grip: 0.12, turn: 0.024, storm: 0.16 },

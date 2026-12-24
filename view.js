@@ -8,13 +8,14 @@ import { U, applyWeather, createFall, layHills, sprayOf } from './land.js'
 import { hillsHere } from './hills.js'
 import { WEATHER } from './storm.js'
 import { createEventView } from './eventview.js'
+import { createDress, createGarage } from './carparts.js'
 import { AMMO, GUNS } from './guns.js'
 import { COLOURS } from './gunmarks.js'
 import { has, healthOf, levelOf } from './parts.js'
 import { WAY, waySide } from './ways.js'
 import { RACE } from './race.js'
 import { TOOLS } from './tools.js'
-import { PAINT, THREE, ballGeometry, boltGeometry, box, createBale, createBomb, createBumper, createBoomerang, createCar, createCrate, createFire, createFlames, createFittings, createIce, createGate, createHealth, createMine, createOil, createPad, createRocket, createSign, createStrip, createTrap, createTyre, ringMaterial, shieldRings, solid, toGeometry } from './models.js'
+import { PAINT, THREE, ballGeometry, boltGeometry, box, createBale, createBomb, createBumper, createBoomerang, createCar, createCrate, createFire, createFlames, createIce, createGate, createHealth, createMine, createOil, createPad, createRocket, createSign, createStrip, createTrap, createTyre, ringMaterial, shieldRings, solid, toGeometry } from './models.js'
 
 const TAU = Math.PI * 2
 const SPARK = ['#ffffff', '#4db8ff', '#ffb01f', '#e05cff']
@@ -110,6 +111,8 @@ function trapCard(kind) {
   return new THREE.SpriteMaterial({ map: t, toneMapped: false, depthTest: false, transparent: true })
 }
 
+/** What land.js does to everything that must not happen in the garage. */
+const INDOORS = ['uTall', 'uFog', 'uBanks', 'uBeams', 'uSnow', 'uWet', 'uDust']
 /** One camera on the track, drawing into canvas. quality: 'low', 'medium', 'high' or 'bare'. */
 export function createView(canvas, { quality = 'high' } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low' && quality !== 'bare', powerPreference: 'high-performance' })
@@ -129,13 +132,12 @@ export function createView(canvas, { quality = 'high' } = {}) {
   const cars = PAINT.map((_, i) => {
     const c = createCar(i), ring = new THREE.Mesh(undefined, ringMaterial), bumper = createBumper()
     c.group.visible = ring.visible = bumper.visible = false
-    const { g, all: fittings } = createFittings(), ice = createIce()
-    c.top.add(g)
+    const ice = createIce(), dress = createDress(c.group, c.top, c.gun)
     c.group.add(ice)
     ice.visible = false
     ice.renderOrder = 4
     moving.add(c.group, ring, bumper)
-    return { ...c, ring, bumper, fittings, ice }
+    return { ...c, gun: dress.gun, ring, bumper, dress, ice }
   })
   const rings = shieldRings(FIGHT.shields), oneRing = shieldRings(1)
   const dashes = toGeometry(solid(Array.from({ length: 9 }, (_, i) => [box(13, 1.5, 4, 58 + i * 26, SHOT_Y, 0), '#ffffff']), true))
@@ -325,6 +327,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
       burst(14, a.s.x, a.s.y, 210, 0.5, 9, ['#cbb6a6', '#8a7488', '#ffb45c'], 8)
     }
     if (e === 'rough') burst(6, a.s.x, a.s.y, 150, 0.35, 7, ['#a48fa2', '#6d6072'], 6)
+    if (e === 'power') burst(16, a.s.x, a.s.y, 210, 0.55, 8, ['#ffcf33', '#ffffff', '#ff7a1f'], 34)
     if (e === 'crunch') {
       if (a.id === 0) trauma = Math.min(1, trauma + 0.35)
       burst(9, a.s.x, a.s.y, 230, 0.45, 6, ['#ffcf33', '#ffffff', '#8a8098'], 16)
@@ -376,6 +379,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     tier = null
   }
   const old = []
+  let garage = null
   /** Clean track, camera on the car. Also moves to the current track if it has changed. */
   function reset(s) {
     for (const _ of prepare());
@@ -427,8 +431,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
   }
 
   function drawCar(k, car, x, y, h, world) {
-    const { group, top, gun, front, ring, bumper, fittings, ice } = cars[k], s = car.s, turn = car.turn ?? 0
-    for (const id in fittings) fittings[id].visible = id === 'spikes' ? has(car, 'spikes') : levelOf(car.parts, 'armour') >= 2
+    const { group, top, gun, front, ring, bumper, dress, ice } = cars[k], s = car.s, turn = car.turn ?? 0
+    dress.wear(car)
     ice.visible = car.cold > 0
     gun.scale.set(car.parts?.gun === 'long' ? 1.45 : 1, car.parts?.gun ? 1.25 : 1, car.parts?.gun ? 1.35 : 1)
     group.position.set(x, 1.9 + (car.height ?? 0), y)
@@ -796,6 +800,31 @@ export function createView(canvas, { quality = 'high' } = {}) {
     event,
     reset,
     prepare,
+    /**
+     * The garage between races, over the whole canvas: see carparts.js. show: { parts, drop } to change what is on the car. True as a part lands.
+     */
+    garage(w, h, dt, { quality: name = 'high', calm = false, show = null } = {}) {
+      garage ??= createGarage()
+      const q = QUALITY[name] ?? QUALITY.high
+      if (space[0] !== w || space[1] !== h || tier) {
+        // The race sets its own size and shadows again when it is next drawn.
+        renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 1) * q.pixels)
+        renderer.setSize(w, h, false)
+        space = [w, h]
+        tier = null
+      }
+      garage.sun.castShadow = q.shadow > 0
+      if (show) garage.show(show.parts, show.drop)
+      const landed = garage.step(dt, w / h, calm)
+      // Indoors: flat ground and no weather, whatever the track has.
+      const was = Object.fromEntries(INDOORS.map((k) => [k, U[k].value]))
+      for (const k of INDOORS) U[k].value = 0
+      renderer.setViewport(0, 0, w, h)
+      renderer.setScissor(0, 0, w, h)
+      renderer.render(garage.scene, garage.camera)
+      for (const k of INDOORS) U[k].value = was[k]
+      return landed
+    },
     shake: (much) => (trauma = Math.min(1, trauma + much)),
     /** Where car i was last drawn, on the screen: { x, y, k }, k being how long 50 units of track are there. */
     carAt(i) {

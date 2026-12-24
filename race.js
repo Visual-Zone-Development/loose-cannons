@@ -41,8 +41,8 @@ export const SKILL = [
  */
 export const LEVELS = {
   easy: { name: 'Easy', line: 'Rivals wait for you, and crashes cost little.', top: 0, chase: 0.1, ease: 0.12, slip: 1, miss: 1, rest: 1, hunt: 0, hurt: 1, wreck: 1.1, wall: 0, calm: 1.3 },
-  hard: { name: 'Hard', line: 'Rivals race to win. Walls hurt, and a wreck costs you places.', top: 0.042, chase: 0.12, ease: 0.008, slip: 0.5, miss: 0.7, rest: 0.75, hunt: 0.35, hurt: 1.15, wreck: 1.8, wall: 0.06, calm: 1 },
-  brutal: { name: 'Brutal', line: 'Faster rivals who go for the leader. Every mistake counts.', top: 0.072, chase: 0.13, ease: 0, slip: 0.2, miss: 0.5, rest: 0.55, hunt: 0.6, hurt: 1.4, wreck: 2.3, wall: 0.1, calm: 0.8 }
+  hard: { name: 'Hard', line: 'Rivals race to win. Walls hurt, and a wreck costs you places.', top: 0.05, chase: 0.12, ease: 0.008, slip: 0.5, miss: 0.7, rest: 0.75, hunt: 0.45, hurt: 1.15, wreck: 1.8, wall: 0.06, calm: 1 },
+  brutal: { name: 'Brutal', line: 'Faster rivals who go for the leader. Every mistake counts.', top: 0.078, chase: 0.13, ease: 0, slip: 0.2, miss: 0.5, rest: 0.55, hunt: 0.6, hurt: 1.4, wreck: 2.3, wall: 0.1, calm: 0.8 }
 }
 /** How a rival's day is going: added to what its car can do, by turns and by chance. */
 const FORM = 0.012
@@ -107,7 +107,7 @@ export function lineUp(w, round = 2, guns = false, storm = false, event = null, 
 export function placeCar(c) {
   const [back, off] = GRID[c.id], k = START + back, [x, y, h] = side(k, off)
   Object.assign(c.s, { on: null, x, y, h, px: x, py: y, ph: h, aim: h, k: (k + N) % N })
-  Object.assign(c, { safe: 0, shield: 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, wet: false, parts: c.parts ?? {}, health: healthOf(c), gun: null, load: 0, still: 0, charge: 0, lock: false, queue: 0, queueT: 0, spot: null, nitro: has(c, 'nitro'), held: 0, leap: false, fell: 0, stun: 0, deep: false, rough: false, rammed: 0, extraHeld: false, wasFast: 0, cold: 0, chill: 0, thaw: 0, burn: 0, jolt: 0, tick: 0, pricked: 0, trail: 0, gap: 0, spin: 0, turn: 0, calm: 9, time: 0, best: 0, place: c.id ? c.id : 4 })
+  Object.assign(c, { safe: 0, shield: 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, wet: false, parts: c.parts ?? {}, health: healthOf(c), xp: c.parts?.xp ?? 0, gun: null, load: 0, still: 0, charge: 0, lock: false, queue: 0, queueT: 0, spot: null, nitro: has(c, 'nitro'), held: 0, leap: false, fell: 0, stun: 0, deep: false, rough: false, rammed: 0, extraHeld: false, wasFast: 0, cold: 0, chill: 0, thaw: 0, burn: 0, jolt: 0, tick: 0, pricked: 0, trail: 0, gap: 0, spin: 0, turn: 0, calm: 9, time: 0, best: 0, place: c.id ? c.id : 4 })
 }
 
 /** First to last: those who have finished, then by how far they have come. */

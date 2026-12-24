@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { createMenu } from '../menu.js'
 import { createRaceDay } from '../menus.js'
-import { openShop, stock } from '../shop.js'
+import { openShop } from '../shop.js'
 import { GUN_IDS, WARES } from '../parts.js'
 import { MAPS } from '../tracks.js'
 
@@ -57,28 +57,20 @@ test('a cup is raced with one press, and its maps, and Back, are each a few dire
   assert.deepEqual([...seen].sort(), ['back', 'c0', 'c1', 'c2', 'cup'], name)
   assert.equal(press(menu, 'b'), 'back')
 }))
-test('the shop fits every shape and text size, and everything in it can be reached', () => each((look, fit, name) => {
-  {
-    const items = stock(openShop({ parts: { gun: 'blaster' } })).map((id) => ({ id, label: WARES[id].name, ware: id, group: WARES[id].group }))
-    for (const it of items) {
-      const all_ = items.filter((q) => q.group === it.group)
-      Object.assign(it, { row: all_.indexOf(it), of: all_.length })
-    }
-    const menu = createMenu([...items, { id: 'done', label: 'To the race' }], { style: 'console' })
-    menu.place({ look: look.shop(() => ({})) })
-    sound(menu, fit, `shop, ${name}`)
-    // Everything a few directions can get to, from wherever they lead.
-    const seen = new Set([menu.selected.id]), queue = [menu.selected.id]
-    while (queue.length) {
-      const from = queue.shift()
-      for (const way of ['up', 'down', 'left', 'right']) {
-        menu.select(from)
-        press(menu, way)
-        if (!seen.has(menu.selected.id)) seen.add(menu.selected.id), queue.push(menu.selected.id)
-      }
-    }
-    assert.equal(seen.size, items.length + 1, `${name}: ${items.length + 1 - seen.size} out of reach`)
-  }
+test('the garage fits every shape and text size: three parts, and then one button, clear of the car', () => each((look, fit, name) => {
+  const parts = createMenu(openShop({ parts: { gun: 'blaster' } }).offers.map((id) => ({ id, label: WARES[id].name, part: id })), { style: 'console' })
+  parts.place({ look: look.garage(() => ({})) })
+  sound(parts, fit, `garage, ${name}`)
+  assert.ok(all(parts).every((r) => r.y > fit.h * 0.6), name)
+  const [a, b, c] = parts.items.map((it) => it.id)
+  assert.equal(parts.selected.id, a)
+  press(parts, 'right')
+  assert.equal(parts.selected.id, b)
+  press(parts, 'right')
+  assert.equal(parts.selected.id, c)
+  const done = createMenu([{ id: 'done', label: 'To the race' }], { style: 'console' })
+  done.place({ look: look.garage(() => ({})) })
+  sound(done, fit, `garage, done, ${name}`)
 }))
 test('the weapons fit every shape and text size, and each can be reached', () => each((look, fit, name) => {
   const menu = createMenu([...GUN_IDS.map((id) => ({ id, label: id, gun: id })), { id: 'back', label: 'Back' }], { style: 'console' })

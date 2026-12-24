@@ -1,11 +1,11 @@
 // Guns in a race. Every car has a gun with a small clip that reloads by itself, and can take a good many hits. It is a
-// blaster unless another was bought in the shop, and any ammo goes with any gun (parts.js, shop.js). The rest of
+// blaster unless another was chosen for the cup, grows by hitting people, and any ammo goes with any gun (parts.js). The rest of
 // the fun stands beside the road: a gate that opens a shortcut after a few hits, and hay to drop across the road.
 // Like race.js it never changes how the car drives.
 import { CUT_HALF, along, side } from './course.js'
 import { waySide } from './ways.js'
 import { blind, hidden } from './storm.js'
-import { TUNE, ease, has, healthOf, levelOf } from './parts.js'
+import { GROWN, OWN, TUNE, ease, has, healthOf, powerOf } from './parts.js'
 import { DT, HALF, LIMIT, N, TAU, TUNING, clamp, lerp, near, wrap } from './sim.js'
 
 /** Every number worth tuning. Distances in world units (a car is 54 long), times in seconds, harm out of 100 health. */
@@ -18,8 +18,9 @@ export const GUNS = {
   scatter: { name: 'Scatter', shots: 3, gap: 0.6, speed: 1000, life: 0.3, harm: 5, size: 5, dose: 0.45, spray: [6, 0.2], reload: 2.3, idle: 1.6 },
   rocket: { name: 'Rockets', shots: 2, gap: 0.8, speed: 760, life: 1.1, harm: 30, size: 14, dose: 3, blast: 95, near: 14, shove: 220, reload: 4.4, idle: 3.4 },
   // reach: how far off it is any use, where that isn't its speed for its life.
-  mines: { name: 'Mine dropper', shots: 3, gap: 0.7, speed: 1, life: 1, reach: 0, harm: 28, size: 0, dose: 2, blast: 84, near: 16, shove: 200, arm: 0.7, lasts: 14, trigger: 44, apart: 52, most: 36, reload: 3.6, idle: 3 },
-  boomerang: { name: 'Boomerang', shots: 1, gap: 0.2, speed: 980, life: 1.7, reach: 480, harm: 15, size: 15, dose: 1.8, turns: 0.68, reload: 1.8, idle: 1 },
+  // grows: how fast hits make it grow, where that would take too long or too little.
+  mines: { name: 'Mine dropper', grows: 1.8, shots: 3, gap: 0.7, speed: 1, life: 1, reach: 0, harm: 28, size: 0, dose: 2, blast: 84, near: 16, shove: 200, arm: 0.7, lasts: 14, trigger: 44, apart: 52, most: 36, reload: 3.6, idle: 3 },
+  boomerang: { name: 'Boomerang', grows: 0.8, shots: 1, gap: 0.2, speed: 980, life: 1.7, reach: 480, harm: 15, size: 15, dose: 1.8, turns: 0.68, reload: 1.8, idle: 1 },
   burst: { name: 'Burst', shots: 4, gap: 0.75, speed: 1250, life: 0.52, harm: 6, size: 9, dose: 0.8, quick: [3, 0.07], reload: 2.2, idle: 1.6 },
   charge: { name: 'Charge cannon', shots: 2, gap: 0.3, speed: 1350, life: 0.62, harm: 40, size: 20, dose: 3, time: 0.9, least: 0.25, reload: 2.6, idle: 2 },
   assist: 0.05, thing: 0.13, // a near miss is bent this far on to a car; and on to something beside the road
@@ -50,7 +51,21 @@ export const giveGun = (car, kind) => {
 /** The gun a car came with, or bought. */
 export const gunOf = (car) => car.parts?.gun ?? 'blaster'
 /** Seconds this car's gun takes to load. */
-export const loadTime = (car) => GUNS[car.gun.kind].reload * (AMMO[car.parts?.ammo]?.reload ?? 1) * (1 - TUNE.reload * levelOf(car.parts, 'reload'))
+export const loadTime = (car) => GUNS[car.gun.kind].reload * (AMMO[car.parts?.ammo]?.reload ?? 1) * (1 - TUNE.power.load * (powerOf(car) - 1))
+
+/** Damage done to others makes a weapon grow, there and then: harder, quicker to load, and with ammo of its own at the last. */
+function grow(w, car, n) {
+  const power = powerOf(car), need = TUNE.power.need[power - 1]
+  if (!need) return
+  car.xp = (car.xp ?? 0) + n
+  if (car.xp < need) return
+  car.xp -= need
+  // A new object, so that nothing goes on reading the old one.
+  car.parts = { ...car.parts, power: power + 1, ...(power + 1 >= GROWN ? { ammo: car.parts?.ammo ?? OWN[gunOf(car)] } : {}) }
+  w.ev.push(['power', car, power + 1])
+}
+/** How far a weapon is to its next level, 0 to 1; 1 when fully grown. */
+export const growth = (car) => Math.min(1, (car.xp ?? 0) / (TUNE.power.need[powerOf(car) - 1] ?? 1e-9) || (powerOf(car) >= GROWN ? 1 : 0))
 
 /** Take health off car. by: who did it, for the hit count and the messages. knock: driven into, which a shield doesn't stop. */
 export function harm(w, car, n, by, knock = false) {
@@ -60,12 +75,11 @@ export function harm(w, car, n, by, knock = false) {
     w.ev.push(['saved', car, by])
     return false
   }
+  if (by && by !== car) grow(w, by, Math.min(n, car.health) * (GUNS[gunOf(by)].grows ?? 1))
   if (car.id === 0) n *= w.level?.hurt ?? 1
   car.health -= n
   car.calm = 0
-  if (by && by !== car) {
-    by.hits++
-  }
+  if (by && by !== car) by.hits++
   if (car.health > 0) {
     w.ev.push(['hurt', car, by])
     return true
@@ -113,7 +127,7 @@ function dose(w, car, b, dealt) {
 }
 /** One shot finding a car: the damage, then the ammo. */
 function strike(w, car, b, n) {
-  const dealt = n * (AMMO[b.ammo]?.harm ?? 1) * (1 + TUNE.damage * levelOf(b.by.parts, 'damage'))
+  const dealt = n * (AMMO[b.ammo]?.harm ?? 1) * (1 + TUNE.power.harm * (powerOf(b.by) - 1))
   if (harm(w, car, dealt, b.by, b.ammo === 'pierce')) dose(w, car, b, dealt)
 }
 /** Cold, fire and shock wearing off, and what mends. */
@@ -228,7 +242,7 @@ function reload(w, car, fire) {
   if (car.load > 0) {
     if ((car.load -= DT) > 0) return
     car.load = 0
-  } else if (!(car.gun.n < X.shots) || fire || (car.still += DT) <= X.idle * (1 - TUNE.reload * levelOf(car.parts, 'reload'))) return
+  } else if (!(car.gun.n < X.shots) || fire || (car.still += DT) <= X.idle * (1 - TUNE.power.load * (powerOf(car) - 1))) return
   car.still = 0
   car.gun.n = X.shots
   w.ev.push(['loaded', car])

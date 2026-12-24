@@ -2,9 +2,9 @@
 // menu.js menu, which does all the input; what is here says where its items sit and draws them.
 
 import { drawPart } from './icons.js'
-import { GROUPS, WARES } from './parts.js'
+import { WARES } from './parts.js'
 
-export const INK = '#17132b', RED = '#f03d2e', GOLD = '#ffcf33', AMBER = '#e8a23a'
+export const INK = '#17132b', RED = '#f03d2e', GOLD = '#ffcf33', BLUE = '#5fd0ff', AMBER = '#e8a23a'
 /** How far a panel leans: this much to the right for each unit up. */
 const LEAN = 0.2126
 
@@ -261,19 +261,6 @@ export function createRaceDay({ ui, fit }) {
     }
   }
 
-  /** A symbol on its colour at the left of a box, with room for it: gives the colour's width. */
-  function badge(ctx, r, part, colour) {
-    const w = Math.min(88, r.w * 0.24)
-    ctx.fillStyle = colour
-    ctx.beginPath()
-    ctx.moveTo(r.x, r.y)
-    ctx.lineTo(r.x + w, r.y)
-    ctx.lineTo(r.x + w - 10, r.y + r.h)
-    ctx.lineTo(r.x, r.y + r.h)
-    ctx.fill()
-    drawPart(ctx, part, r.x + w / 2 - 3, r.y + r.h / 2, Math.min(w - 28, r.h - 26), INK)
-    return w
-  }
   /** A box to choose, gold round it when it is in hand. */
   function box(ctx, r, on, hover, picked = false) {
     if (on) {
@@ -329,7 +316,7 @@ export function createRaceDay({ ui, fit }) {
 
   /**
    * The weapon for a cup: two rows of four, and what the one in hand is good at along the foot.
-   * Items are { id, gun } and `back`. about(id): [[name, 0 to 1], …].
+   * Items are { id, gun } and `back`. about(id): { facts: [[name, 0 to 1], …], last: what it gets when it is fully grown }.
    */
   function guns(about) {
     const area = () => {
@@ -350,13 +337,13 @@ export function createRaceDay({ ui, fit }) {
         ctx.fillStyle = RED
         ctx.fillRect(0, 0, fit.w, top() + 130)
         write(ctx, 'PICK YOUR WEAPON', left() + 60, top() + 52, { face: 'Race Black', size: 54, fixed: true, max: right() - left() - 340 })
-        write(ctx, 'You keep it for the whole cup, and make it better in the shop.', left() + 50, top() + 102, { face: 'Race Text', size: 23, max: right() - left() - 330 })
+        write(ctx, 'You keep it for the whole cup. Hitting people makes it grow.', left() + 50, top() + 102, { face: 'Race Text', size: 23, max: right() - left() - 330 })
         menu.items.forEach((it, i) => {
           const r = rect(i), on = it === menu.selected
           if (!it.gun) return button(ctx, r, it.label, on, hovered === i, { size: 28 })
           const { name, good } = WARES[it.gun], tall = r.h * 0.52
           box(ctx, r, on, hovered === i)
-          ctx.fillStyle = on ? GOLD : GROUPS.gun.colour
+          ctx.fillStyle = on ? GOLD : '#ff6a55'
           ctx.fillRect(r.x, r.y, r.w, r.h - tall - 4)
           drawPart(ctx, it.gun, r.x + r.w / 2, r.y + (r.h - tall) / 2 - 2, Math.min(96, r.h - tall - 26), INK)
           write(ctx, name, r.x + 18, r.y + r.h - tall * 0.72, { face: 'Race Black', size: 27, max: r.w - 34 })
@@ -364,110 +351,76 @@ export function createRaceDay({ ui, fit }) {
         })
         const it = menu.selected
         if (!it.gun) return
-        const facts = about(it.gun), w = (right() - left() - 80 - 40 * (facts.length - 1)) / facts.length, y = bottom() - 96
+        const { facts, last } = about(it.gun), w = (right() - left() - 80 - 40 * facts.length) / (facts.length + 1), y = bottom() - 96
         facts.forEach(([label, f], i) => {
           const x = left() + 40 + i * (w + 40)
           write(ctx, label, x + 6, y, { size: 23, max: w })
           slab(ctx, x, y + 24, w - 8, 22, '#0f0c1f')
           slab(ctx, x, y + 24, Math.max(16, (w - 8) * f), 22, GOLD)
         })
+        const x = left() + 40 + facts.length * (w + 40)
+        write(ctx, 'Fully grown', x + 6, y, { size: 23, max: w })
+        write(ctx, last, x, y + 36, { size: 23, colour: GOLD, max: w })
       }
     }
   }
 
   /**
-   * The shop: your weapon at the left, then what makes it better and what makes the car better, one of which is yours to pick.
-   * Items are { id, ware, group, row, of } (of: how many its column has) and the button `done`. about(): { cup, line, next,
-   * storm, picture, left, gun, ammo, races, table, tell(id) }, tell giving { level, most, full, taken, helps, line }.
+   * The garage: your car, which view.js draws behind this, three parts to pick from under it, and nothing else to choose.
+   * Items are { id, part } and, once a part is on, the button `done`. about(): { race, standing, say, next, storm, gun, power, growth, ammo,
+   * tell(id) }, tell giving { level, line, helps }.
    */
-  function shop(about) {
-    const names = Object.keys(GROUPS), gap = 34, head = () => top() + 112
-    const area = () => {
-      const x = left() + 40, w = (right() - left() - 80 - gap * 2) / 3, y = head() + 40 + ui.px(27), foot = bottom() - 96
-      return { x, w, y, foot, h: foot - y - 14 }
+  function garage(about) {
+    const cards = () => {
+      const h = 96 + ui.px(24) * 1.9, gap = 22, w = (right() - left() - 80 - gap * 2) / 3
+      return { x: left() + 40, y: bottom() - 34 - h, w, h, gap }
     }
     return {
-      nav: 'grid',
+      nav: 'row',
       rect(i, { items }) {
-        const it = items[i], a = area()
-        if (it.ware) {
-          const step = a.h / it.of
-          return { x: a.x + names.indexOf(it.group) * (a.w + gap), y: a.y + it.row * step, w: a.w, h: step - 12 }
-        }
-        const w = Math.min(360, 210 + ui.px(24) * 4)
-        return { x: right() - 40 - w, y: a.foot + 8, w, h: 68 }
+        const it = items[i], a = cards()
+        if (it.part) return { x: a.x + i * (a.w + a.gap), y: a.y, w: a.w, h: a.h }
+        const w = Math.min(400, 230 + ui.px(24) * 4)
+        return { x: right() - 40 - w, y: bottom() - 122, w, h: 84 }
       },
       draw(ctx, { menu, hovered, rect }) {
-        const m = about(), a = area()
-        ctx.fillStyle = INK
-        ctx.fillRect(0, 0, fit.w, fit.h)
-        // The next race, at the right of the heading.
-        ctx.save()
-        const nx = right() - 420, h = head()
-        ctx.beginPath()
-        ctx.moveTo(nx + 24, 0)
-        ctx.lineTo(fit.w, 0)
-        ctx.lineTo(fit.w, h)
-        ctx.lineTo(nx, h)
-        ctx.clip()
-        if (m.picture) fill(ctx, m.picture, nx, 0, fit.w - nx, h)
-        const g = ctx.createLinearGradient(nx, 0, fit.w, 0)
-        g.addColorStop(0, `${INK}f0`)
-        g.addColorStop(1, `${INK}70`)
+        const m = about(), g = ctx.createRadialGradient(fit.w / 2, fit.h * 0.42, fit.h * 0.3, fit.w / 2, fit.h * 0.46, fit.w * 0.62)
+        // The edges go dark, so the car stands in the light.
+        g.addColorStop(0, `${INK}00`)
+        g.addColorStop(1, INK)
         ctx.fillStyle = g
-        ctx.fillRect(nx, 0, fit.w, h)
-        ctx.restore()
-        write(ctx, `Next: ${m.next}`, nx + 46, top() + 42, { face: 'Race Black', size: 27, max: right() - nx - 60 })
-        write(ctx, m.storm, nx + 40, top() + 80, { size: 22, colour: '#ffc069', max: right() - nx - 56 })
-        slab(ctx, -200, 0, left() + 200 + 566, h, RED)
-        write(ctx, 'SHOP', left() + 36, top() + 58, { face: 'Race Black', size: 60, fixed: true, max: 206 })
-        write(ctx, m.cup, left() + 262, top() + 36, { size: 23, max: 296 })
-        write(ctx, m.line, left() + 254, top() + 78, { face: 'Race Text', size: 21, max: 292 })
-        // How many are left to pick, large.
-        const px = left() + 596, pw = nx - px - 6, done = m.left <= 0
-        slab(ctx, px, top() + 22, pw - 68 * LEAN, 68, done ? '#352c60' : GOLD)
-        write(ctx, done ? 'Picked' : m.left === 1 ? 'Pick one' : `Pick ${m.left}`, px + pw / 2, top() + 58, { face: 'Race Black', size: 36, fixed: true, colour: done ? '#fff' : INK, align: 'center', max: pw - 50 })
-        names.forEach((k, c) => write(ctx, GROUPS[k].name, a.x + c * (a.w + gap), a.y - 14 - ui.px(27) / 2, { face: 'Race Black', size: 27, colour: GROUPS[k].colour, max: a.w }))
-        // The weapon the cup is raced with, and how the cup stands. Nothing to press.
-        const all_ = a.h - 12, tall = all_ * 0.44, side_ = Math.min(130, a.w * 0.34), tx = a.x + side_ + 16, tw_ = a.w - side_ - 28
-        ctx.fillStyle = '#211b40'
-        ctx.fillRect(a.x, a.y, a.w, tall)
-        ctx.fillStyle = GROUPS.gun.colour
-        ctx.fillRect(a.x, a.y, side_, tall)
-        drawPart(ctx, m.gun, a.x + side_ / 2, a.y + tall / 2, side_ - 34, INK)
-        write(ctx, WARES[m.gun].name, tx, a.y + tall * 0.18, { face: 'Race Black', size: 27, max: tw_ })
-        lines(ctx, WARES[m.gun].good, tx, a.y + tall * 0.33, tw_, { size: 20, colour: '#ddd6f0', tall: tall * 0.32 })
-        ctx.fillStyle = m.ammo ? GROUPS.up.colour : '#352c60'
-        ctx.fillRect(tx, a.y + tall * 0.71, tw_, tall * 0.21)
-        if (m.ammo) drawPart(ctx, m.ammo, tx + 22, a.y + tall * 0.815, tall * 0.15, INK)
-        write(ctx, m.ammo ? WARES[m.ammo].name : 'Plain ammo', tx + (m.ammo ? 42 : 12), a.y + tall * 0.82, { size: 21, colour: m.ammo ? INK : '#cfc6ea', max: tw_ - (m.ammo ? 52 : 24) })
-        const from = a.y + tall + 14 + ui.px(27)
-        write(ctx, 'Standings', a.x, a.y + tall + 12 + ui.px(27) / 2, { face: 'Race Black', size: 27, max: a.w })
-        table(ctx, m.table, a.x, from + 8, a.w, a.y + all_ - from - 3)
-        races(ctx, m.races, left() + 40, a.foot + 8, rect(menu.items.length - 1).x - left() - 70, 68)
+        ctx.fillRect(0, 0, fit.w, fit.h)
+        slab(ctx, left() - 200, 0, 200 + 330, top() + 118, RED)
+        write(ctx, 'GARAGE', left() + 36, top() + 42, { face: 'Race Black', size: 50, fixed: true, max: 290 })
+        write(ctx, m.race, left() + 32, top() + 88, { size: 23, max: 292 })
+        write(ctx, m.say, fit.w / 2, top() + 62, { face: 'Race Black', size: 34, align: 'center', max: fit.w - 2 * (left() + 390) })
+        slab(ctx, right() - 340, 0, 600, top() + 118, `${INK}d8`)
+        write(ctx, `Next: ${m.next}`, right() - 36, top() + 42, { size: 25, align: 'right', max: 280 })
+        write(ctx, m.storm, right() - 36, top() + 84, { size: 23, colour: '#ffc069', align: 'right', max: 280 })
+        // The weapon, and how near it is to its next level.
+        const wy = top() + 142, ww = 292, wh = 62 + ui.px(24)
+        ctx.fillStyle = `${INK}d8`
+        ctx.fillRect(left(), wy, ww + 36, wh)
+        drawPart(ctx, m.gun, left() + 62, wy + wh / 2, 44, GOLD)
+        write(ctx, `${WARES[m.gun].name} ${'I'.repeat(m.power)}`, left() + 98, wy + wh * 0.33, { size: 24, max: ww - 76 })
+        for (let i = 0; i < 3; i++) {
+          const w = (ww - 90) / 3, x = left() + 98 + i * (w + 6)
+          slab(ctx, x, wy + wh * 0.62, w - 4, 13, '#4a3f86')
+          const f = i < m.power - 1 ? 1 : i === m.power - 1 ? m.growth : 0
+          if (f > 0) slab(ctx, x, wy + wh * 0.62, Math.max(5, (w - 4) * f), 13, GOLD)
+        }
+        if (m.standing) write(ctx, m.standing, left() + 36, wy + wh + 14 + ui.px(24) / 2, { size: 23, colour: '#d6cef0', max: 300 })
         menu.items.forEach((it, i) => {
           const r = rect(i), on = it === menu.selected
-          if (!it.ware) return button(ctx, r, it.label, on, hovered === i, { size: 30, dark: '#352c60' })
-          const { name, group } = WARES[it.ware], { level, most, full, taken, helps, line } = m.tell(it.ware), { colour } = GROUPS[group]
-          box(ctx, r, on, hovered === i, taken)
-          ctx.globalAlpha = full && !taken ? 0.5 : 1
-          const side_ = badge(ctx, r, it.ware, colour), x = r.x + side_ + 12, w = r.w - side_ - 24, low = Math.min(16, r.h * 0.15), rows = r.h - (most ? low + 14 : 0), tag = taken ? 'Picked' : full ? 'Full' : helps ? 'Helps next' : ''
-          let tw = 0
-          if (tag) {
-            const size = Math.min(taken || full ? 22 : 16, rows * 0.3), tall_ = size * 1.55, ty = r.y + rows * 0.3
-            ctx.font = `${size}px "Race Black", system-ui, sans-serif`
-            tw = ctx.measureText(tag).width + 22
-            ctx.fillStyle = taken ? GOLD : full ? '#6a5cb4' : '#ffc069'
-            ctx.fillRect(x + w - tw, ty - tall_ / 2, tw, tall_)
-            write(ctx, tag, x + w - 11, ty + 1, { face: 'Race Black', size, fixed: true, colour: full && !taken ? '#fff' : INK, align: 'right' })
-          }
-          write(ctx, name, x, r.y + rows * 0.3 + 1, { size: 26, max: w - tw - 10 })
-          write(ctx, line, x, r.y + rows * 0.74, { face: 'Race Text', size: 20, colour: '#ddd6f0', max: w })
-          for (let q = 0; q < most; q++) {
-            const pw_ = (w - (most - 1) * 6 - 4) / most, bx = x + q * (pw_ + 6)
-            slab(ctx, bx, r.y + r.h - low - 9, pw_, low, q < level ? colour : taken && q === level ? GOLD : '#0f0c1f')
-          }
-          ctx.globalAlpha = 1
+          if (!it.part) return button(ctx, r, it.label, on, hovered === i, { size: 34, dark: '#352c60' })
+          const { level, line, helps } = m.tell(it.part), side_ = Math.min(104, r.w * 0.27), x = r.x + side_ + 18, w = r.w - side_ - 34
+          box(ctx, r, on, hovered === i)
+          ctx.fillStyle = BLUE
+          ctx.fillRect(r.x, r.y, side_, r.h)
+          drawPart(ctx, it.part, r.x + side_ / 2, r.y + r.h / 2, side_ - 40, INK)
+          write(ctx, `${WARES[it.part].name}${level ? ' II' : ''}`, x, r.y + r.h * 0.24, { face: 'Race Black', size: 27, max: w })
+          const y = lines(ctx, line, x, r.y + r.h * 0.4, w, { size: 22, colour: '#ddd6f0', tall: r.h * (helps ? 0.36 : 0.52) })
+          if (helps) write(ctx, 'Helps in the next race', x, Math.min(r.y + r.h - 18, y + ui.px(20) / 2 + 4), { size: 20, colour: '#ffc069', max: w })
         })
       }
     }
@@ -475,7 +428,7 @@ export function createRaceDay({ ui, fit }) {
 
   const streaks = Array.from({ length: 90 }, (_, i) => [(i * 0.618) % 1, (i * 0.377) % 1, 0.7 + ((i * 0.23) % 0.6)])
   return {
-    slab, write, lines, fill, bands, rows, cards, map, guns, shop, races,
+    slab, write, lines, fill, bands, rows, cards, map, guns, garage, races,
     /** The title: the picture, rain falling over it, the name. calm: the rain hangs still. */
     title(ctx, t, calm) {
       fill(ctx, 'title', 0, 0, fit.w, fit.h, 0.5, INK)

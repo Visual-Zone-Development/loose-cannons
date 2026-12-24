@@ -170,6 +170,8 @@ export function createCarSounds(audio) {
       perk: () => s('conf1', 0.36, { by: 0 }),
       credit: () => (t(1175, 0.09, 0.1), t(1568, 0.16, 0.1, { at: 0.05 }), s('bell2', 0.4, { by: 0, rate: 1.5 })),
       sold: () => (s('bell2', 0.42, { by: 0, rate: 1.2 }), s('clip2', 0.45, { at: 0.04 }), s('conf1', 0.26, { by: 0, at: 0.1 })),
+      power: () => (s('clip2', 0.6, { rate: 0.8 }), [0, 4, 7].forEach((k, i) => t(C5 * up(k) * 0.5, 0.2, 0.16, { at: 0.05 + i * 0.07, type: 'square', lp: 2200 }))),
+      fitted: () => (s('clang', 0.6, { rate: 0.8 }), s('slam', 0.5, { rate: 1.1 }), t(90, 0.25, 0.5, { to: 40, type: 'sine' })),
       primed: () => (s('air', 0.2, { rate: 1.3 }), t(523, 0.14, 0.13), t(784, 0.2, 0.13, { at: 0.09 })),
       shield: () => (s('toyopen', 0.45), t(420, 0.3, 0.16, { to: 840, type: 'sine' })),
       finish: () => [0, 4, 7, 12].forEach((k, i) => (t(C5 * up(k), i > 2 ? 0.8 : 0.22, 0.16, { at: i * 0.13, type: 'sawtooth', lp: 2400 }), s('bell2', 0.2, { at: i * 0.13, by: 0, rate: up(k) }))),

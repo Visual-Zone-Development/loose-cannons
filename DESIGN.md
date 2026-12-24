@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.28.0*
+*Status: a test, not the game · Version: 0.29.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -64,7 +64,7 @@ drive, so neither is listed, and the title screen says a controller or keyboard 
 On unless Car setup → Right stick says Nothing. Rules, numbers (`GUNS`) and the rivals' use of them are in `guns.js`; the driving is untouched.
 - **Every car always has a blaster** (the owner, 2026-12-23: being without a gun was annoying): six shots, then 1.8 s to reload by itself. A half-used
   clip fills after 1.4 s without firing. The clip is what keeps it from being a spray of shots, which spoiled an early version.
-- **Other guns, ammo and upgrades** are bought in the shop (next section). There are no crates (the owner, 2026-12-24). Shots keep the car's own speed
+- **Other guns** are chosen before a cup, and special ammo comes with a fully grown one (next section). There are no crates (the owner, 2026-12-24). Shots keep the car's own speed
   (point at a car and you hit it).
 - **The gun shows at the car, not in a corner** (the owner, 2026-12-23: ring and badge chosen from three of each, played over real footage). A ring round
   your car has one piece for each shot, in the gun's own colour, and fills in white as it reloads (`gunmarks.js`). With ammo in, the ring has the ammo's colour. A badge jumps out
@@ -81,35 +81,31 @@ On unless Car setup → Right stick says Nothing. Rules, numbers (`GUNS`) and th
 - **Rivals** shoot at whoever they pick at random, not at someone just hit, and go for the gate, hay that would land in front of
   someone else, and signs. They take an open shortcut about two times in three, and sometimes miss the turning.
 
-## The weapon and the shop
-What makes every cup play out differently. Coins, prices and the shared shop came and went in 0.22 to 0.25: the owner always had enough to buy
-everything, so coins meant nothing (2026-12-24).
-- **One weapon a cup**, chosen before it from eight (`guns` screen), then made better race by race. Learning to hit with one gun is the skill the owner
-  likes. Quick race takes the last one chosen. Each rival has another.
-- **A shop of your own, one pick a visit** (`shop.js`), before each race: three picks a cup. Picks not used, as after Quick race, wait for the next visit.
-  Eight things on one screen, never more than about ten (46 parts were overwhelming):
-  - **Weapon upgrades:** Damage and Reload, two levels each, and two kinds of ammo, others each visit.
-  - **Car upgrades:** four of eight each visit: what is begun, always one that helps in the next race (marked), the rest by chance. Two levels each, and
-    the second adds something, so a cup is enough to fill one thing and start another.
-  - Speed (nitro once a lap, R1 or E), Boost (a trail of fire), Grip (hardly any speed lost along barriers), Armour (spikes).
-  - Suspension (rough ground, puddles, deep snow; bigger landings), Ballast (gusts, meteors, saucers, being knocked; ramming), Big lights (fog, dust, dark,
-    earlier shadows; dangers on the map), Insulation (fire, ice, shock, lightning; slow repairs).
-- **Never an item for one thing only** (the owner, 2026-12-24): upgrades soften, they don't cancel, and each helps with several storms and events (`HELPS`,
-  `ease`, with tests).
-- **What sets cups apart:** everyone starts with one level of something (`GIFTS`): Boost in Sunny, Armour in Sunset, Suspension in Chaos, by chance in Surprise.
-- **What is coming and how you stand** (asked for 2026-12-24): the cup's three races with their storms, and the standings, are on the shop, the map before a race
-  and the result.
-- **What it all does** is in `parts.js` (`WARES`, `TUNE`). No car upgrade may make a car more than a tenth quicker round a track (a test).
-  **A car with nothing picked drives exactly as before**: `tuned` hands back the very same handling.
+## The weapon and the garage
+What makes every cup play out differently. Three shops came before this one (shared with 46 parts, coins and prices, one pick of eight cards); the owner found each
+overwhelming, and mostly picked weapon upgrades (2026-12-24). This one is the owner's pick of four playable mock-ups.
+- **One weapon a cup**, chosen before it from eight (`guns` screen). Learning to hit with one gun is the skill the owner likes. Quick race takes the last one chosen.
+- **The weapon grows by hitting people**, there and then, mid-race (`grow` in `guns.js`, `TUNE.power`): 150 damage done to others for the second level, 260 more for the
+  third. Each level hits harder and loads quicker; the last brings ammo of the weapon's own (`OWN`). It carries over to the next race. A thin gold bar over your health shows how
+  near it is, and the model on the roof grows with it. Rivals' weapons grow too.
+- **The garage** (`shop.js` for what is on offer, `carparts.js` for the car): before each race, your car on a turntable and **three parts, never more**. One helps in the next race
+  (it says so), one finishes what you have begun, the rest is by chance, and what was just offered comes up last. The part you point at shows on the car at once; the one you pick drops on
+  with a thud. Back takes it off again. Picks not used, as after Quick race, wait for the next visit.
+- **Eight parts of two levels** (`WARES`): Bigger engine (then nitro once a lap, R1 or E), Rocket pack (a trail of fire), Fat tyres (walls barely slow you), Armour plates (spikes), Lift kit
+  (bigger landings), Bull bar (a plough that rams), Roof lights (dangers on the map), Heat shield (slow repairs). What they do is in `TUNE` and `ease`.
+- **Every car wears its parts in the race**, so you can see what a rival has.
+- **Never an item for one thing only** (the owner, 2026-12-24): parts soften, they don't cancel, and each helps with several storms and events (`HELPS`, with tests).
+- **What is coming and how you stand** (asked for 2026-12-24): the garage says what is next and your place; the map before a race and the result have the cup's three races and the standings.
+- No part may make a car more than a tenth quicker round a track (a test). **A car with nothing on drives exactly as before**: `tuned` hands back the very same handling.
 - **Guns that are more than a shot:** mines drop three across behind you, with room to go round; a boomerang may hit going and coming, and is ready again
   when caught; a burst is three shots from one pull; the charge cannon fires when let go, and its line shows everyone.
-- **Gone:** the mortar (hard to use, then with lock-on no skill at all), Long clip, Gold ammo, Bouncer, Tail gun.
+- **Gone:** the mortar (hard to use, then with lock-on no skill at all), Long clip, Gold ammo, Bouncer, Tail gun; choosing ammo, except for races on their own.
 - **Watch the balance:** measure damage from health lost, once a step, not per hit.
 - **Ice slows** (the owner, 2026-12-24): top speed to 62% for 0.6 s a blaster hit, 1.8 s at most, then 1.5 s in which it can't freeze again, so nobody is held
   there.
 - **Fire has to be seen** (the owner, 2026-12-24): burning road is a bright patch with a dark edge as wide as what it burns; a burning car has flames, an orange
   health bar behind a flame, a badge, and fire at the edges of its own screen. A puddle puts it out.
-- **Races on their own** have no shop: Garage → Car for single races, free, and each rival gets as much as you do. Best times are kept apart by what is on the car.
+- **Races on their own** have no garage visit: Garage → Car for single races, free, and each rival gets as much as you do. Best times are kept apart by what is on the car.
 
 ## Room, then chaos
 The rhythm of a lap, after Mario Kart (asked for 2026-12-23): long forks to breathe and pick a road in, and places where the roads join and it all
@@ -348,6 +344,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.29.0: The garage: your car, three parts, pick one and see it bolted on. The weapon grows as you hit people instead of being upgraded in a shop.
 - 0.28.0: Difficulty (Easy, Hard, Brutal; Hard to begin with), walls that hurt, longer wrecks, tougher events, and no more giant waves.
 - 0.27.0: The Chaos cup: earthquakes, meteors, giant waves and a flying saucer. Suspension, Ballast, Big lights and Insulation in the shop, which shows four car upgrades at a time.
 - 0.26.0: Pick one weapon for the cup and one upgrade a shop; coins and the mortar are gone. The cup's races and standings on every screen between races. Your health above the ring, nothing in the bottom right corner, and fire you can see.

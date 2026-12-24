@@ -1,9 +1,9 @@
 // The gun, shown at the car instead of in a corner: a ring round it with one piece for each shot, and a badge
 // that jumps out over it when something big happens: a wreck that pays, the car frozen or on fire. Both are drawn on the 2D canvas over the race.
 
-import { GUNS, loadTime } from './guns.js'
+import { GUNS, growth, loadTime } from './guns.js'
 import { drawPart } from './icons.js'
-import { healthOf } from './parts.js'
+import { GROWN, healthOf, powerOf } from './parts.js'
 
 const DARK = '#1a1230', TAU = Math.PI * 2, clamp = (v) => Math.max(0, Math.min(1, v))
 /** The ring's colour is the ammo's, or the gun's own without any. */
@@ -65,6 +65,23 @@ export function healthMark(car) {
   if (car.spin > 0) return null
   const burning = car.burn > 0, weak = car.health <= GUNS.smoking
   return { left: clamp(car.health / healthOf(car)), colour: burning ? COLOURS.fire : weak ? '#ff4a3c' : '#6fdc5a', burning }
+}
+/** The thin gold bar over your health: how near the weapon is to its next level. Gone once it is fully grown. Its place: { x, y, w, h }. */
+export function growthAt(at) {
+  const { x, y, w, h } = barAt(at)
+  return { x, y: y - h * 0.86, w, h: h * 0.42 }
+}
+export function drawGrowth(g, car, at) {
+  if (car.spin > 0 || powerOf(car) >= GROWN) return
+  const { x, y, w, h } = growthAt(at), edge = Math.max(2, h * 0.35), f = growth(car)
+  g.fillStyle = DARK
+  g.beginPath()
+  g.roundRect(x - edge, y - edge, w + edge * 2, h + edge * 2, h * 0.6)
+  g.fill()
+  g.fillStyle = '#5a4f78'
+  g.fillRect(x, y, w, h)
+  g.fillStyle = COLOURS.blaster
+  if (f > 0) g.fillRect(x, y, Math.max(h, w * f), h)
 }
 /** Your health, always above the ring, never under it. On fire it turns orange behind a flame and flickers. */
 export function drawHealth(g, car, at, t = 0, calm = false) {
@@ -139,7 +156,7 @@ export function drawBadge(g, { text, icon, colour: ink }, t, at, { font, scale =
   g.save()
   g.font = font(25)
   const w = g.measureText(text).width + 68, half = (w / 2) * u
-  const x = Math.max(box.x + half, Math.min(box.x + box.w - half, at.x)), y = Math.max(box.y + 26 * u, at.y - at.k * 1.85 - 26 * u)
+  const x = Math.max(box.x + half, Math.min(box.x + box.w - half, at.x)), y = Math.max(box.y + 26 * u, at.y - at.k * 2.05 - 26 * u)
   g.translate(x + (at.x - x) * dropped, y + (at.y - y) * dropped)
   g.scale(u * size * (1 - dropped * 0.8), u * size * (1 - dropped * 0.8))
   g.fillStyle = DARK

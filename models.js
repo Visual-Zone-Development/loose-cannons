@@ -57,7 +57,7 @@ const mesh = (parts, { shadow = true, material = painted, plain = true } = {}) =
   return m
 }
 /** Its colours exactly as given, whatever the light: for things that must read at a glance. */
-const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })
+export const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })
 // Models tilt with the land as one piece, so a flat pad doesn't poke through its own markings: see land.js.
 painted.userData.kind = glow.userData.kind = 'rigid'
 
@@ -134,18 +134,6 @@ export function createCar(n) {
   return { group, top, gun, front }
 }
 
-/** What bolts on to a car: each part that shows, by its id. They sit on `top`, which leans with the body. */
-export function createFittings() {
-  const spike = (x, z, turn) => [new THREE.ConeGeometry(3, 13, 5).rotateZ(-Math.PI / 2).rotateY(turn).translate(x, 11, z), '#d8dce8']
-  const plate = (c) => [[box(30, 9, 2.4, -2, 14, 17), c], [box(30, 9, 2.4, -2, 14, -17), c], [box(12, 2, 24, 20, 18.6, 0), c]]
-  const all = {
-    spikes: mesh([...[-18, -4, 10].flatMap((x) => [spike(x, 20, -Math.PI / 2), spike(x, -20, Math.PI / 2)]), ...[-9, 0, 9].map((z) => spike(35, z, 0)), ...[-9, 0, 9].map((z) => spike(-34, z, Math.PI))]),
-    armour: mesh([...plate('#8d97ad'), [box(3, 11, 30, -31, 12, 0), '#8d97ad']])
-  }
-  const g = new THREE.Group()
-  for (const k in all) g.add(all[k])
-  return { g, all }
-}
 export const createBoomerang = () => mesh([[box(30, 5, 9, 9, 0, -9).rotateY(0.75), '#9dff5a'], [box(30, 5, 9, 9, 0, 9).rotateY(-0.75), '#e9ffd8']], { material: glow })
 /** The ice round a frozen car, and a patch of fire on the road. */
 export const createIce = () => new THREE.Mesh(lumpy(33, 1, 0.12).scale(1.05, 0.62, 0.72).translate(0, 14, 0), new THREE.MeshBasicMaterial({ color: '#a8ecff', transparent: true, opacity: 0.42, depthWrite: false }))
