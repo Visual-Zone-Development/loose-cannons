@@ -6,7 +6,9 @@ import { newWorld, stepWorld } from '../combat.js'
 import { harm } from '../guns.js'
 import '../maker.js'
 import { AMMO_IDS, CAR_IDS, GUN_IDS, LEVEL_IDS, WARES, has, levelOf } from '../parts.js'
-import { GIFTS, choose, dealParts, full, left, openShop, rivalShops, startCars, stock, taken } from '../shop.js'
+import { EVENTS } from '../events.js'
+import { STORMS } from '../storm.js'
+import { GIFTS, HELPS, choose, dealParts, full, left, openShop, rivalShops, startCars, stock, taken } from '../shop.js'
 
 const dice = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
 const open = (more = {}) => openShop({ parts: { gun: 'rocket' }, dice: dice(5), ...more })
@@ -39,12 +41,29 @@ test('one pick a visit: another one takes its place, and pressing it again puts 
   assert.deepEqual(before, { gun: 'rocket', reload: 1 })
 })
 test('with two picks in hand both count, and only one can be ammo', () => {
-  const shop = open({ picks: 2 }), [a, b] = shop.ammo
+  const shop = open({ picks: 2, parts: { gun: 'rocket', grip: 1 } }), [a, b] = shop.ammo
   for (const id of [a, 'grip']) choose(shop, id)
-  assert.deepEqual(shop.parts, { gun: 'rocket', ammo: a, grip: 1 })
+  assert.deepEqual(shop.parts, { gun: 'rocket', ammo: a, grip: 2 })
   choose(shop, b)
-  assert.deepEqual(shop.parts, { gun: 'rocket', ammo: b, grip: 1 })
+  assert.deepEqual(shop.parts, { gun: 'rocket', ammo: b, grip: 2 })
   assert.equal(left(shop), 0)
+})
+test('no upgrade is for one storm or event alone, and each of those has at least one that helps', () => {
+  assert.deepEqual(Object.keys(HELPS).sort(), [...Object.keys(STORMS), ...Object.keys(EVENTS)].sort())
+  for (const id of ['susp', 'weight', 'lights', 'grip', 'armour']) assert.ok(Object.values(HELPS).filter((q) => q.includes(id)).length > 1, id)
+  // Insulation is for lightning, and for fire, ice and shock ammo in any race.
+  assert.ok(Object.values(HELPS).every((q) => q.length && q.every((id) => CAR_IDS.includes(id))))
+})
+test('of the car upgrades four show: what you have begun, and always one that helps in the next race', () => {
+  const seen = new Set()
+  for (const next of Object.keys(HELPS)) for (let i = 1; i < 25; i++) {
+    const shop = open({ parts: { gun: 'rocket', speed: 1, boost: 2 }, next, dice: dice(i * 53) })
+    assert.equal(shop.cars.length, 4)
+    assert.ok(shop.cars.includes('speed') && !shop.cars.includes('boost'))
+    assert.ok(shop.cars.some((id) => HELPS[next].includes(id)), next)
+    shop.cars.forEach((id) => seen.add(id))
+  }
+  assert.equal(seen.size, CAR_IDS.length - 1)
 })
 test('there is no more of a full upgrade to pick, and nothing the shop does not show', () => {
   const shop = open({ parts: { gun: 'rocket', grip: 2 } })
@@ -54,7 +73,7 @@ test('there is no more of a full upgrade to pick, and nothing the shop does not 
 })
 test('a cup starts everyone with a weapon of their own and the same one level, another in each cup', () => {
   assert.notEqual(GIFTS.sunny, GIFTS.sunset)
-  for (const gift of Object.values(GIFTS)) {
+  for (const gift of Object.values(GIFTS).flat()) {
     const cars = startCars('mines', gift, dice(9))
     assert.equal(cars[0].gun, 'mines')
     assert.equal(new Set(cars.map((q) => q.gun)).size, 4)

@@ -31,7 +31,12 @@ export const WARES = {
   speed: ware('car', 'Speed', 'A higher top speed', { levels: 2, bonus: 'nitro', adds: 'Nitro' }),
   boost: ware('car', 'Boost', 'Drifts charge faster', { levels: 2, bonus: 'trail', adds: 'Fire trail' }),
   grip: ware('car', 'Grip', 'Better turns, even in storms', { levels: 2, bonus: 'wall', adds: 'Wall riding' }),
-  armour: ware('car', 'Armour', 'Takes more hits', { levels: 2, bonus: 'spikes', adds: 'Spikes' })
+  armour: ware('car', 'Armour', 'Takes more hits', { levels: 2, bonus: 'spikes', adds: 'Spikes' }),
+  // These four soften what a race throws at a car: storms, the Chaos cup's events, and other cars' ammo.
+  susp: ware('car', 'Suspension', 'Rough ground slows you less', { levels: 2, bonus: 'leap', adds: 'Bigger landings' }),
+  weight: ware('car', 'Ballast', 'Harder to push or lift', { levels: 2, bonus: 'ram', adds: 'Ramming' }),
+  lights: ware('car', 'Big lights', 'See further, warned sooner', { levels: 2, bonus: 'spot', adds: 'Dangers on the map' }),
+  seal: ware('car', 'Insulation', 'Fire, ice and shock wear off', { levels: 2, bonus: 'mend', adds: 'Slow repairs' })
 }
 const listed = (f) => Object.keys(WARES).filter((id) => f(WARES[id]))
 export const GUN_IDS = listed((q) => q.group === 'gun'), AMMO_IDS = listed((q) => q.ammo), LEVEL_IDS = listed((q) => q.levels), CAR_IDS = listed((q) => q.group === 'car')
@@ -41,6 +46,9 @@ export const mostOf = (id) => WARES[id].levels
 const FROM = Object.fromEntries(CAR_IDS.map((id) => [WARES[id].bonus, id]))
 export const has = (car, bonus) => levelOf(car.parts, FROM[bonus]) >= mostOf(FROM[bonus])
 
+/** How much of something an upgrade takes away from this car, 0 to 1: for susp, weight, lights and seal. */
+export const ease = (car, id) => levelOf(car.parts, id) * TUNE.ease[id]
+
 /** The numbers behind them: for each level, as a share, unless it says otherwise. Times in seconds. */
 export const TUNE = {
   damage: 0.22, reload: 0.2,
@@ -48,6 +56,10 @@ export const TUNE = {
   boost: { stages: 0.07, time: 0.1 },
   grip: { grip: 0.12, turn: 0.024, storm: 0.16 },
   armour: 40, // health
+  ease: { susp: 0.35, weight: 0.33, lights: 0.25, seal: 0.35 },
+  leap: 1.3, // the boost for a landing
+  ram: { push: 230, again: 0.6 },
+  mend: { after: 3, each: 2.5 },
   nitro: { boost: 2.2 },
   trail: { every: 0.11, life: 2.2, most: 70, size: 30, burn: 0.9 },
   spikes: { harm: 9, again: 0.6 }

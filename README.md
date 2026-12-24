@@ -9,6 +9,6 @@ is for and what is still undecided is in [DESIGN.md](DESIGN.md).
   and shortcuts stand. `scene.js`, `models.js`, `landmarks.js` (the set maps' landmarks and roadside things), `land.js` (draws hills and weather), `view.js`: the 3D
   drawing.
   `controls.js`: controller, keyboard and mouse. `game.js`: the screens. `menus.js`: how the menus look, with their pictures in `pictures/` (`test/take-pictures.cjs` takes them again).
-  `parts.js`: the weapons and upgrades and what they do to a car. `shop.js`: the shop between a cup's races. `gunmarks.js`: the ring of shots round the car and the badges over it. `sound.js`: every sound, from recordings in `sounds/` and notes made in code. `music.js`: which tune plays when, from `music/`.
+  `parts.js`: the weapons and upgrades and what they do to a car. `events.js`: the Chaos cup's disasters, drawn by `eventview.js`. `shop.js`: the shop between a cup's races. `gunmarks.js`: the ring of shots round the car and the badges over it. `sound.js`: every sound, from recordings in `sounds/` and notes made in code. `music.js`: which tune plays when, from `music/`.
 - `node --test` checks that the handling hasn't changed by accident, and the fighting rules.
 - Every push to `main` is built and published for PushPlay by the PushPlay workflow.

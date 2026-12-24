@@ -96,5 +96,5 @@ test('left and right run through the cups in order', () => each((look) => {
   }
 }))
 test('every set map has its two pictures, and the title and garage theirs', () => {
-  for (const file of [...MAPS.flatMap((q) => [`${q.id}-mark`, `${q.id}-air`]), 'title', 'garage']) assert.ok(existsSync(new URL(`../pictures/${file}.webp`, import.meta.url)), file)
+  for (const file of [...MAPS.flatMap((q) => [`${q.id}-mark`, `${q.id}-air`]), 'title', 'garage', 'chaos']) assert.ok(existsSync(new URL(`../pictures/${file}.webp`, import.meta.url)), file)
 })

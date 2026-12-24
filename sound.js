@@ -181,6 +181,15 @@ export function createCarSounds(audio) {
       thunder: () => s('thunder', 0.7, { rate: 0.95, by: 0.12 }),
       splash: () => s('splash1', 0.42, { rate: 1.05, by: 0.1 }),
       struck: () => (n(5200, 0.25, 0.4, { to: 900 }), s('blast2', 0.4, { rate: 1.4 })),
+      quake: () => (t(46, 1.7, 0.6, { to: 30, type: 'sine', attack: 0.15 }), n(120, 1.8, 0.7, { to: 70, q: 0.8, attack: 0.2 }), s('debris', 0.4, { at: 0.7, rate: 0.6, room: true })),
+      fell: () => (s('slam', 0.6, { rate: 0.7 }), s('debris', 0.4, { rate: 0.9 }), t(80, 0.3, 0.5, { to: 34, type: 'sine' })),
+      impact: () => (s('blast', 0.6, { rate: 0.8, room: true }), s('debris', 0.4, { at: 0.06 }), t(70, 0.5, 0.5, { to: 28, type: 'sine' })),
+      rough: () => (s('hood', 0.4, { rate: 0.7 }), n(300, 0.25, 0.3, { to: 160 })),
+      wave: () => n(240, 3, 0.55, { to: 900, q: 0.6, attack: 1.4 }),
+      wash: () => (n(900, 1.1, 0.6, { to: 300, q: 0.6 }), s('swish', 0.4, { rate: 0.5 })),
+      saucer: () => (t(520, 0.9, 0.14, { to: 880, type: 'sine' }), t(526, 0.9, 0.12, { to: 860, type: 'triangle' })),
+      lifted: () => (t(260, 1.3, 0.2, { to: 1300, type: 'sine' }), t(266, 1.3, 0.12, { to: 1320, type: 'triangle' })),
+      dropped: () => (t(900, 0.35, 0.14, { to: 200, type: 'sine' }), s('hood', 0.5, { at: 0.2, rate: 0.8 })),
       gust: () => n(420, 1.4, 0.4, { to: 900, q: 1.6, attack: 0.4 })
     },
     // What comes down on the road, and Practice's tools.

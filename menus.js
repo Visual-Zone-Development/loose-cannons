@@ -230,7 +230,7 @@ export function createRaceDay({ ui, fit }) {
         else {
           ctx.fillStyle = m.ground
           ctx.fillRect(0, 0, fit.w, fit.h)
-          if (m.road) route(ctx, m, left() + 50, top() + 50, x - left() - 130, fit.h - top() - fit.safe.bottom - 100, { colour: '#6d6285', edge: '#f4e6d4', wide: 30 })
+          if (m.road) route(ctx, m, left() + 50, top() + (m.races ? 272 : 50), x - left() - 130, fit.h - top() - fit.safe.bottom - (m.races ? 412 : 100), { colour: '#6d6285', edge: '#f4e6d4', wide: m.races ? 20 : 30 })
         }
         const g = ctx.createLinearGradient(x - 170, 0, x + 60, 0)
         g.addColorStop(0, `${INK}00`)
@@ -378,7 +378,7 @@ export function createRaceDay({ ui, fit }) {
   /**
    * The shop: your weapon at the left, then what makes it better and what makes the car better, one of which is yours to pick.
    * Items are { id, ware, group, row, of } (of: how many its column has) and the button `done`. about(): { cup, line, next,
-   * storm, picture, left, gun, ammo, races, table, tell(id) }, tell giving { level, most, full, taken, line }.
+   * storm, picture, left, gun, ammo, races, table, tell(id) }, tell giving { level, most, full, taken, helps, line }.
    */
   function shop(about) {
     const names = Object.keys(GROUPS), gap = 34, head = () => top() + 112
@@ -448,18 +448,18 @@ export function createRaceDay({ ui, fit }) {
         menu.items.forEach((it, i) => {
           const r = rect(i), on = it === menu.selected
           if (!it.ware) return button(ctx, r, it.label, on, hovered === i, { size: 30, dark: '#352c60' })
-          const { name, group } = WARES[it.ware], { level, most, full, taken, line } = m.tell(it.ware), { colour } = GROUPS[group]
+          const { name, group } = WARES[it.ware], { level, most, full, taken, helps, line } = m.tell(it.ware), { colour } = GROUPS[group]
           box(ctx, r, on, hovered === i, taken)
           ctx.globalAlpha = full && !taken ? 0.5 : 1
-          const side_ = badge(ctx, r, it.ware, colour), x = r.x + side_ + 12, w = r.w - side_ - 24, low = Math.min(16, r.h * 0.15), rows = r.h - (most ? low + 14 : 0), tag = taken ? 'Picked' : full ? 'Full' : ''
+          const side_ = badge(ctx, r, it.ware, colour), x = r.x + side_ + 12, w = r.w - side_ - 24, low = Math.min(16, r.h * 0.15), rows = r.h - (most ? low + 14 : 0), tag = taken ? 'Picked' : full ? 'Full' : helps ? 'Helps next' : ''
           let tw = 0
           if (tag) {
-            const size = Math.min(22, rows * 0.3), tall_ = size * 1.55, ty = r.y + rows * 0.3
+            const size = Math.min(taken || full ? 22 : 16, rows * 0.3), tall_ = size * 1.55, ty = r.y + rows * 0.3
             ctx.font = `${size}px "Race Black", system-ui, sans-serif`
             tw = ctx.measureText(tag).width + 22
-            ctx.fillStyle = taken ? GOLD : '#6a5cb4'
+            ctx.fillStyle = taken ? GOLD : full ? '#6a5cb4' : '#ffc069'
             ctx.fillRect(x + w - tw, ty - tall_ / 2, tw, tall_)
-            write(ctx, tag, x + w - 11, ty + 1, { face: 'Race Black', size, fixed: true, colour: taken ? INK : '#fff', align: 'right' })
+            write(ctx, tag, x + w - 11, ty + 1, { face: 'Race Black', size, fixed: true, colour: full && !taken ? '#fff' : INK, align: 'right' })
           }
           write(ctx, name, x, r.y + rows * 0.3 + 1, { size: 26, max: w - tw - 10 })
           write(ctx, line, x, r.y + rows * 0.74, { face: 'Race Text', size: 20, colour: '#ddd6f0', max: w })

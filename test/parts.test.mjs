@@ -6,7 +6,7 @@ import { side } from '../course.js'
 import { newWorld, stepWorld } from '../combat.js'
 import { AMMO, GUNS, giveGun, harm, loadTime } from '../guns.js'
 import { PART_ICONS } from '../icons.js'
-import { AMMO_IDS, CAR_IDS, GROUPS, GUN_IDS, LEVEL_IDS, TUNE, WARES, has, healthOf, inStorm, mostOf, tuned } from '../parts.js'
+import { AMMO_IDS, CAR_IDS, GROUPS, GUN_IDS, LEVEL_IDS, TUNE, WARES, ease, has, healthOf, inStorm, mostOf, tuned } from '../parts.js'
 import { SKILL, racer } from '../race.js'
 import { goodTrack } from '../maker.js'
 
@@ -35,7 +35,7 @@ const shotAt = (w, by, car, kind = 'blaster') => w.shots.push({ kind, ammo: by.p
 
 test('everything there is to pick has short words and a symbol, and every full car upgrade a bonus', () => {
   assert.equal(GUN_IDS.length, 8)
-  assert.equal(CAR_IDS.length, 4)
+  assert.equal(CAR_IDS.length, 8)
   assert.ok(!GUNS.mortar && !WARES.mortar)
   for (const [id, q] of Object.entries(WARES)) {
     assert.ok(GROUPS[q.group], id)
@@ -313,6 +313,34 @@ test('full boost leaves flames behind, never for the car that left them', () => 
   Object.assign(foe.s, { x: z.x, y: z.y, vx: 60, vy: 0, on: null })
   go(w, DT)
   assert.ok(foe.burn > 0 && !(me.burn > 0))
+})
+test('ballast, insulation and lights each take part of the sting out, and never all of it', () => {
+  for (const id of ['susp', 'weight', 'lights', 'seal']) assert.ok([1, 2].every((n) => ease({ parts: { [id]: n } }, id) > 0.2 * n && ease({ parts: { [id]: n } }, id) < 0.75), id)
+  const thrown = (weight) => {
+    const { w, me, foe } = world({ ammo: 'slug' }, { weight })
+    put(foe, 200)
+    w.shots.push({ kind: 'blaster', ammo: 'slug', by: me, x: foe.s.x, y: foe.s.y, vx: 0, vy: 0, a: foe.s.h + Math.PI / 2, t: 0.5, life: 0.5 })
+    go(w, DT)
+    return Math.hypot(foe.s.vx, foe.s.vy)
+  }
+  assert.ok(thrown(2) < thrown(0) * 0.5 && thrown(2) > 0)
+  const burns = (seal) => {
+    const { w, me, foe } = world({ ammo: 'fire' }, { seal })
+    shotAt(w, me, foe)
+    let t = 0
+    for (; t < 5 && (t < 0.05 || foe.burn > 0); t += DT) go(w, DT)
+    return t
+  }
+  assert.ok(burns(2) < burns(0) * 0.5 && burns(2) > 0)
+})
+test('a full set of ballast throws whoever it touches, and full insulation mends a car left alone', () => {
+  assert.ok(meet({ weight: 2 }, {}).thrown > meet({}, {}).thrown + 80)
+  const { w, me } = world({ seal: 2 })
+  Object.assign(me, { health: 50, calm: 0 })
+  go(w, 2)
+  assert.equal(me.health, 50)
+  go(w, 4)
+  assert.ok(me.health > 54 && me.health < 65)
 })
 test('races with everything on every car all finish, with every gun', () => {
   for (const n of [0, 1, 2, 3]) {

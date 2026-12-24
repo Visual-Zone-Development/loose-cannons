@@ -7,6 +7,7 @@ import { PITCH, layScene } from './scene.js'
 import { U, applyWeather, createFall, layHills, sprayOf } from './land.js'
 import { hillsHere } from './hills.js'
 import { WEATHER } from './storm.js'
+import { createEventView } from './eventview.js'
 import { AMMO, GUNS } from './guns.js'
 import { COLOURS } from './gunmarks.js'
 import { has, healthOf, levelOf } from './parts.js'
@@ -242,6 +243,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
   let ajar = 0
   const blastBall = ballGeometry(1)
   const blasts = pool(moving, () => new THREE.Mesh(blastBall, new THREE.MeshBasicMaterial({ color: '#ffcf55', transparent: true, depthWrite: false })), away)
+  const events = createEventView(moving, pool, away)
   const fall = createFall()
   moving.add(fall.mesh)
   // Where lightning is about to strike: a ring closing on a spot that fills; then the bolt itself.
@@ -314,6 +316,17 @@ export function createView(canvas, { quality = 'high' } = {}) {
       burst(14, a, b, 260, 0.45, 7, ['#fff6c0', '#ffffff', '#9fc0ff'], 12)
       burst(8, a, b, 120, 0.9, 10, ['#5a5068', '#8a8098'], 8)
     }
+    if (e === 'impact') {
+      burst(18, a, b, 280, 0.6, 12, ['#ff8a3a', '#ffcf4a', '#6d6072', '#a48fa2'], 12)
+      trauma = Math.max(trauma, clamp(0.6 - Math.hypot(a - cam.x, b - cam.y) / 900, 0, 0.6))
+    }
+    if (e === 'fell') {
+      if (a.id === 0) trauma = Math.min(1, trauma + 0.7)
+      burst(14, a.s.x, a.s.y, 210, 0.5, 9, ['#cbb6a6', '#8a7488', '#ffb45c'], 8)
+    }
+    if (e === 'rough') burst(6, a.s.x, a.s.y, 150, 0.35, 7, ['#a48fa2', '#6d6072'], 6)
+    if (e === 'wash') burst(16, a.s.x, a.s.y, 260, 0.55, 10, ['#ffffff', '#bfeaff', '#63c6e6'], 16)
+    if (e === 'lifted' || e === 'dropped') burst(12, a.s.x, a.s.y, 170, 0.5, 7, ['#c9ff9a', '#ffffff'], 12)
     if (e === 'struck' && a.id === 0) trauma = Math.min(1, trauma + 0.6)
     if (e === 'dent') burst(14, a, b, 230, 0.4, 7, ['#fff4ee', '#e23a28', PINK], 26)
     if (e === 'strip') burst(8, a.s.x, a.s.y, 200, 0.35, 6, ['#ff7a1f', '#ffffff'], 10)
@@ -733,6 +746,9 @@ export function createView(canvas, { quality = 'high' } = {}) {
     aimLine.position.set(x, 0, y)
     aimLine.rotation.y = -s.aim
     if (world) drawWorld(world, dt)
+    events(world, dt, { puff, lights: levelOf(me?.parts, 'lights') })
+    // The ground shaking, without the shake for anyone who asked for calm.
+    if (world?.event?.shake > 0) trauma = Math.max(trauma, 0.45)
     clock += dt
     flash = Math.max(0, flash - dt * 4)
     if (struck && (struck.t -= dt) <= 0) struck = null
@@ -742,7 +758,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     U.uMid.value.set(cam.x, cam.y)
     list.forEach((c, i) => U.uCars.value[i].set(...pose(c.s).slice(0, 2), Math.cos(c.s.h), Math.sin(c.s.h)))
     // Less of a flash for anyone who asked for calm.
-    applyWeather(place, world?.storm, { limit: LIMIT, flash: flash * flash * (calm ? 0.15 : 0.6), me: [x, y] })
+    applyWeather(place, world?.storm, { limit: LIMIT, flash: flash * flash * (calm ? 0.15 : 0.6), me: [x, y], far: 1 + 0.3 * levelOf(me?.parts, 'lights') })
     fall.draw(world?.storm, cam, lift, dt, tier.puffs)
     drawPuffs(dt)
 

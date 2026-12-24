@@ -2,21 +2,30 @@
 // here draws or reads a controller; game.js runs it.
 import { AMMO_IDS, CAR_IDS, GUN_IDS, LEVEL_IDS, WARES, levelOf, mostOf } from './parts.js'
 
-export const SHOP = { ammo: 2 }
-/** What sets a cup apart: everyone starts it with one level of this. A cup without one gets one by chance. */
-export const GIFTS = { sunny: 'boost', sunset: 'armour' }
+export const SHOP = { ammo: 2, cars: 4 }
+/** Which car upgrades take the edge off each storm (storm.js) and event (events.js). Every one of them helps with several. */
+export const HELPS = {
+  rain: ['grip', 'susp', 'seal'], sand: ['weight', 'lights'], mud: ['grip', 'susp'], fog: ['lights', 'grip'], snow: ['grip', 'susp'], night: ['lights', 'grip', 'susp'],
+  quake: ['susp', 'armour'], meteor: ['susp', 'lights', 'armour', 'weight'], wave: ['weight'], ufo: ['weight', 'lights']
+}
+/** What sets a cup apart: everyone starts it with one level of this. A cup without one gets one of `any` by chance. */
+export const GIFTS = { sunny: 'boost', sunset: 'armour', chaos: 'susp', any: ['speed', 'boost', 'grip', 'armour'] }
 /** What each rival leans towards: how much more it wants each group. */
 const LOVES = [{}, { up: 1.6, car: 0.7 }, { up: 0.6, car: 1.5 }, { up: 1, car: 1 }]
 
 const pick = (list, dice) => list[Math.floor(dice() * list.length)]
 
-/** parts: what the car has now. picks: how many things may be taken. seen: ammo offered at earlier visits, which comes up last. */
-export function openShop({ parts, picks = 1, seen = [], dice = Math.random }) {
+/** parts: what the car has now. picks: how many things may be taken. seen: ammo offered at earlier visits, which comes up last.
+ * next: the storm or event of the race to come, if anyone knows. Of the car upgrades it shows four: what is begun and not full, one or more that
+helps with what comes next, and the rest by chance. */
+export function openShop({ parts, picks = 1, seen = [], next = null, dice = Math.random }) {
+  const rank = (id) => (levelOf(parts, id) >= mostOf(id) ? 3 : levelOf(parts, id) ? 0 : 2) + dice(), help = HELPS[next] ?? [], useful = CAR_IDS.filter((id) => help.includes(id) && levelOf(parts, id) < mostOf(id)).map((id) => [dice(), id]).sort((a, b) => a[0] - b[0])[0]?.[1]
+  const cars = CAR_IDS.map((id) => [id === useful ? -1 : rank(id), id]).sort((a, b) => a[0] - b[0]).slice(0, SHOP.cars).map(([, id]) => id)
   const left = AMMO_IDS.filter((id) => id !== parts.ammo).map((id) => [seen.includes(id) ? 1 + dice() : dice(), id]).sort((a, b) => a[0] - b[0]).map(([, id]) => id), ammo = left.slice(0, SHOP.ammo)
-  return { from: parts, parts, picks, taken: [], ammo: AMMO_IDS.filter((id) => ammo.includes(id)) }
+  return { from: parts, parts, picks, taken: [], ammo: AMMO_IDS.filter((id) => ammo.includes(id)), cars: CAR_IDS.filter((id) => cars.includes(id)), helps: help }
 }
 /** What there is, in the order of the screen. */
-export const stock = (shop) => ['damage', 'reload', ...shop.ammo, ...CAR_IDS]
+export const stock = (shop) => ['damage', 'reload', ...shop.ammo, ...shop.cars]
 /** Nothing more of it to have. */
 export const full = (shop, id) => LEVEL_IDS.includes(id) && levelOf(shop.from, id) >= mostOf(id)
 export const taken = (shop, id) => shop.taken.includes(id)
@@ -41,7 +50,7 @@ export function rivalShops(shop, who, dice = Math.random) {
   while (left(shop) > 0) {
     const may = stock(shop).filter((id) => !full(shop, id) && !taken(shop, id) && !(WARES[id].ammo && (shop.parts.ammo || shop.taken.some((q) => WARES[q].ammo))))
     // Glad to finish what it has begun.
-    const worth = (id) => (fond[WARES[id].group] ?? 1) * (0.4 + dice()) + levelOf(shop.from, id) * 0.25
+    const worth = (id) => (fond[WARES[id].group] ?? 1) * (0.4 + dice()) + levelOf(shop.from, id) * 0.25 + (shop.helps.includes(id) ? 0.2 : 0)
     choose(shop, may.map((id) => [worth(id), id]).sort((a, b) => b[0] - a[0])[0][1])
   }
   return shop

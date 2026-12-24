@@ -18,7 +18,7 @@ export const U = {
   uSee: { value: new THREE.Vector2(420, 900) }, uMid: { value: new THREE.Vector2() }, uSky: { value: rgb('#9fb6dc') }, uTime: { value: 0 },
   uBeams: { value: 0 }, uCars: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },
   uLand: { value: blank }, uBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uTall: { value: 0 }, uRock: { value: rgb('#7d7580') },
-  uHaze: { value: blank }, uHazeBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uBanks: { value: 0 }, uIn: { value: 0 }, uLamp: { value: new THREE.Vector3() }, uLampOn: { value: 0 },
+  uHaze: { value: blank }, uHazeBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uBanks: { value: 0 }, uIn: { value: 0 }, uEye: { value: 1 }, uLamp: { value: new THREE.Vector3() }, uLampOn: { value: 0 },
   uMask: { value: blank }, uGrid: { value: new THREE.Vector4(1, LANES, 200, 1) }
 }
 /** How each storm looks at full strength: the light, the ground, how far you see, and what falls. */
@@ -39,7 +39,7 @@ float landAt(vec2 p) { if (uTall < .5) return 0.; vec2 q = texture2D(uLand, (p -
 vec2 landTilt(vec2 p) { return uTall < .5 ? vec2(0.) : vec2(landAt(p + vec2(20., 0.)) - landAt(p - vec2(20., 0.)), landAt(p + vec2(0., 20.)) - landAt(p - vec2(0., 20.))) / 40.; }
 `
 const COMMON = `
-uniform float uAmount, uSnow, uWet, uFog, uBeams, uDust, uTime; uniform vec3 uFogC, uSky, uDustC, uRock; uniform vec2 uSee, uMid; uniform vec4 uCars[4], uGrid; uniform sampler2D uMask, uHaze; uniform vec4 uHazeBox; uniform float uBanks, uIn, uLampOn; uniform vec3 uLamp;
+uniform float uAmount, uSnow, uWet, uFog, uBeams, uDust, uTime; uniform vec3 uFogC, uSky, uDustC, uRock; uniform vec2 uSee, uMid; uniform vec4 uCars[4], uGrid; uniform sampler2D uMask, uHaze; uniform vec4 uHazeBox; uniform float uBanks, uIn, uLampOn, uEye; uniform vec3 uLamp;
 varying vec3 vAt; varying float vUp; varying vec2 vLand;
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float soft21(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y); }
@@ -82,7 +82,8 @@ const air = (kind) => `
   if (uBeams > 0.) {
     float beam = 0.;
     for (int i = 0; i < 4; i++) {
-      vec2 q = vAt.xz - uCars[i].xy; float a = dot(q, uCars[i].zw), s = abs(dot(q, vec2(-uCars[i].w, uCars[i].z))), w = 14. + a * .42;
+      float eye = i == 0 ? uEye : 1.;
+      vec2 q = vAt.xz - uCars[i].xy; float a = dot(q, uCars[i].zw), s = abs(dot(q, vec2(-uCars[i].w, uCars[i].z))), w = (14. + a * .42) * eye; a /= eye;
       beam += smoothstep(10., 60., a) * (1. - smoothstep(300., 600., a)) * (1. - smoothstep(w * .55, w, s)) * (1. - a / 720.) + .4 * (1. - smoothstep(20., 100., length(q)));
     }
     outgoingLight += diffuseColor.rgb * vec3(1., .93, .76) * min(beam, 1.6) * uBeams * 1.6;
@@ -95,7 +96,7 @@ const air = (kind) => `
     // Banks with clear road between them, white from outside; inside one you see a little way round you. The lighthouse shines through.
     float d = length((vAt.xz - uMid) * vec2(1., 1.2)) + (blots(vAt.xz * .008 + uTime * .1) - .5) * 130.;
     float h = smoothstep(.12, .62, texture2D(uHaze, (vAt.xz - uHazeBox.xy) / uHazeBox.zw).r * uBanks + (blots(vAt.xz * .006 + uTime * .05) - .5) * .3);
-    float veil = smoothstep(170., 430., d), thick = max(h * mix(1., veil, uIn), uIn * veil), beam = 0.;
+    float veil = smoothstep(170. * uEye, 430. * uEye, d), thick = max(h * mix(1., veil, uIn), uIn * veil), beam = 0.;
     if (uLampOn > 0.) {
       vec2 q = vAt.xz - uLamp.xy; float l = length(q), c = dot(q / max(l, 1.), vec2(cos(uLamp.z), sin(uLamp.z)));
       beam = uLampOn * smoothstep(${Math.cos(WEATHER.lamp.wide * 1.25).toFixed(4)}, ${Math.cos(WEATHER.lamp.wide * 0.8).toFixed(4)}, c) * (1. - smoothstep(${(WEATHER.lamp.reach * 0.8).toFixed(1)}, ${WEATHER.lamp.reach.toFixed(1)}, l));
@@ -176,7 +177,7 @@ export function layHills(hills) {
 let masks = null
 let hazes = null
 /** Set the scene's light and the ground to the storm as it is now; without one, back to a dry day. flash: 0 to 1, lightning. */
-export function applyWeather(place, storm, { limit, flash = 0, me = null }) {
+export function applyWeather(place, storm, { limit, flash = 0, me = null, far = 1 }) {
   const t = storm?.amt ?? 0, L = t ? LOOKS[storm.kind] : {}, C = place.C, mix = (a, b) => place.tint.set(a).lerp(place.other.set(b ?? a), t)
   place.hemi.color.copy(mix(C.sky, L.sky))
   place.hemi.groundColor.copy(mix(C.bounce, L.bounce))
@@ -189,6 +190,8 @@ export function applyWeather(place, storm, { limit, flash = 0, me = null }) {
   place.ruts.opacity = 0.45 * (1 - (L.snow ?? 0) * t * 0.85)
   for (const [u, k] of [['uSnow', 'snow'], ['uWet', 'wet'], ['uDust', 'dust'], ['uFog', 'fog'], ['uBeams', 'beams']]) U[u].value = (L[k] ?? 0) * t
   U.uBanks.value = storm?.haze ? t : 0
+  // Big lights: further through fog, dust and dark.
+  U.uEye.value = far
   if (!t) return
   if (storm.haze) {
     const q = storm.haze, { lamp } = storm
@@ -211,7 +214,7 @@ export function applyWeather(place, storm, { limit, flash = 0, me = null }) {
   U.uFogC.value.copy(rgb(L.fogC))
   if (L.mirror) U.uSky.value.copy(rgb(L.mirror))
   // The fog closes in as it builds.
-  U.uSee.value.set(L.see[0] * (2 - t), L.see[1] * (2 - t))
+  U.uSee.value.set(L.see[0] * (2 - t) * far, L.see[1] * (2 - t) * far)
   const m = storm.mask
   if (masks?.of !== m) {
     masks?.map.dispose()

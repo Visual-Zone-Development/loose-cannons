@@ -36,11 +36,11 @@ function deaf() {
 const settle = () => new Promise((r) => setTimeout(r, 0))
 
 /** Everything the game can say happened, from the code that says it. */
-const HAPPENS = new Set(['sim', 'combat', 'tools', 'guns', 'race', 'storm'].flatMap((f) => [...readFileSync(at(`${f}.js`), 'utf8').matchAll(/ev\.push\(\['([a-z]+)'/g)].map((m) => m[1])))
+const HAPPENS = new Set(['sim', 'combat', 'tools', 'guns', 'race', 'storm', 'events'].flatMap((f) => [...readFileSync(at(`${f}.js`), 'utf8').matchAll(/ev\.push\(\['([a-z]+)'/g)].map((m) => m[1])))
 
 test('everything that happens in a race can be heard', async () => {
-  // Said another way on screen or by another sound: a chain is a boost, a bolt is thunder, a storm is thunder far off.
-  for (const quiet of ['chain', 'bolt', 'storm']) HAPPENS.delete(quiet)
+  // Said another way on screen or by another sound: a chain is a boost, an event is announced like a twist, a bolt is thunder, a storm is thunder far off.
+  for (const quiet of ['chain', 'bolt', 'storm', 'event']) HAPPENS.delete(quiet)
   const audio = deaf(), sounds = createCarSounds(audio)
   await sounds.ready
   assert.ok(HAPPENS.size > 25)

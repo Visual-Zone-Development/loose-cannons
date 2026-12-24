@@ -9,11 +9,29 @@ const where = process.argv[2] ?? 'http://localhost:5173', only = process.argv.sl
   await page.waitForFunction(() => window.__game)
   await page.waitForTimeout(800)
   const maps = await page.evaluate(async () => (await import('/tracks.js')).MAPS.map((q) => q.id))
-  for (const id of [...maps, 'title', 'garage'].filter((q) => !only.length || only.includes(q))) {
+  for (const id of [...maps, 'title', 'garage', 'chaos'].filter((q) => !only.length || only.includes(q))) {
     const shots = await page.evaluate(async (id) => {
       window.requestAnimationFrame = () => 0
       const sm = await import('/sim.js'), C = await import('/combat.js'), R = await import('/race.js'), { MAPS } = await import('/tracks.js'), V = window.__game.view, out = {}
-      const title = id === 'title', grid = id === 'garage', map = title ? 'lantern' : grid ? 'picnic' : id, mark = MAPS.find((q) => q.id === map).landmark
+      const title = id === 'title', grid = id === 'garage', map = title ? 'lantern' : grid ? 'picnic' : id, mark = MAPS.find((q) => q.id === map)?.landmark
+      if (id === 'chaos') {
+        // Everything at once, which no race ever has: a crack, a meteor and the saucer.
+        const { goodTrack } = await import('/maker.js'), { placed } = await import('/events.js')
+        sm.setTrack(goodTrack(13))
+        const w = C.newWorld({ rivals: 3, event: 'meteor', seed: 77773 }), st = w.event, k = 300, q = placed(null, k, 0)
+        w.race.count = 0
+        ;[[0, -30], [-9, 60], [9, 40], [-13, -80]].forEach(([d, off], i) => {
+          const p = placed(null, k + d, off)
+          Object.assign(w.cars[i].s, { x: p.x, y: p.y, px: p.x, py: p.y, h: p.h, ph: p.h, vx: Math.cos(p.h) * 400, vy: Math.sin(p.h) * 400, k: k + d })
+        })
+        st.cracks = [{ ...placed(null, k + 17, 0), s: 1, age: 3 }]
+        st.rocks = [{ ...placed(null, k + 9, -88), t: 0.13, turn: 1 }]
+        st.craters = [{ ...placed(null, k - 5, -100), age: 9, turn: 2 }]
+        st.saucer = { ...placed(null, k - 22, 30), t: 3, turn: 0 }
+        V.reset(w.cars[0].s)
+        for (let i = 0; i < 2; i++) V.draw(1280, 800, { x: 0, y: 0, w: 1280, h: 800 }, w.cars[0].s, i ? 0 : 0.001, 1, { world: w, quality: 'high', hold: { x: q.x, y: q.y, z: 1.2 } })
+        return { back: document.getElementById('stage').toDataURL('image/webp', 0.86) }
+      }
       sm.setTrack(map)
       const w = C.newWorld({ rivals: title ? 0 : 3, storm: true, seed: 77773 }), me = w.cars[0].s
       V.reset(me)

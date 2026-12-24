@@ -5,7 +5,7 @@
 import { CUT_HALF, along, side } from './course.js'
 import { waySide } from './ways.js'
 import { blind, hidden } from './storm.js'
-import { TUNE, has, healthOf, levelOf } from './parts.js'
+import { TUNE, ease, has, healthOf, levelOf } from './parts.js'
 import { DT, HALF, LIMIT, N, TAU, TUNING, clamp, lerp, near, wrap } from './sim.js'
 
 /** Every number worth tuning. Distances in world units (a car is 54 long), times in seconds, harm out of 100 health. */
@@ -104,7 +104,7 @@ function dose(w, car, b, dealt) {
     Object.assign(car.s, { boost: 0, charge: 0 })
   }
   if (b.ammo === 'slug') {
-    const push = Math.min(A.most, A.push * n)
+    const push = Math.min(A.most, A.push * n) * (1 - ease(car, 'weight'))
     car.s.vx += Math.cos(b.a) * push
     car.s.vy += Math.sin(b.a) * push
   }
@@ -117,13 +117,16 @@ function strike(w, car, b, n) {
 }
 /** Cold, fire and shock wearing off, and what mends. */
 function status(w, car) {
+  // Insulated, it all wears off sooner; filled, the car mends when nobody has hit it for a while.
+  const off = DT / (1 - ease(car, 'seal'))
+  if (has(car, 'mend') && car.calm > TUNE.mend.after && !(car.burn > 0) && !(car.spin > 0)) car.health = Math.min(healthOf(car), car.health + TUNE.mend.each * DT)
   car.thaw = Math.max(0, car.thaw - DT)
-  if (car.cold > 0 && (car.cold -= DT) <= 0) Object.assign(car, { cold: 0, chill: 0, thaw: AMMO.ice.thaw })
-  car.jolt = Math.max(0, car.jolt - DT)
+  if (car.cold > 0 && (car.cold -= off) <= 0) Object.assign(car, { cold: 0, chill: 0, thaw: AMMO.ice.thaw })
+  car.jolt = Math.max(0, car.jolt - off)
   if (car.burn > 0) {
     if (car.wet) car.burn = 0
     else {
-      car.burn -= DT
+      car.burn -= off
       if ((car.tick -= DT) <= 0) {
         car.tick += AMMO.fire.tick
         harm(w, car, AMMO.fire.burn, car.burnBy, true)
@@ -132,9 +135,15 @@ function status(w, car) {
   }
   car.pricked = Math.max(0, car.pricked - DT)
 }
-/** Two cars touching: spikes hurt whoever meets them. */
+/** Two cars touching: spikes hurt whoever meets them, and a heavy car throws them aside. */
 export function crash(w, a, b) {
   for (const [me, you] of [[a, b], [b, a]]) if (has(me, 'spikes') && !(you.pricked > 0) && harm(w, you, TUNE.spikes.harm, me, true)) you.pricked = TUNE.spikes.again
+  for (const [me, you] of [[a, b], [b, a]]) if (has(me, 'ram') && !(you.rammed > w.t)) {
+    const dx = you.s.x - me.s.x, dy = you.s.y - me.s.y, d = Math.hypot(dx, dy) || 1, push = TUNE.ram.push * (1 - ease(you, 'weight'))
+    you.s.vx += (dx / d) * push
+    you.s.vy += (dy / d) * push
+    you.rammed = w.t + TUNE.ram.again
+  }
 }
 
 /** The way a shot leaves: where the car aims, bent a little on to what it nearly points at. Shots keep the car's own speed. */

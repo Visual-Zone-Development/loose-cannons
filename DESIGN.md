@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.26.0*
+*Status: a test, not the game · Version: 0.27.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -89,9 +89,14 @@ everything, so coins meant nothing (2026-12-24).
 - **A shop of your own, one pick a visit** (`shop.js`), before each race: three picks a cup. Picks not used, as after Quick race, wait for the next visit.
   Eight things on one screen, never more than about ten (46 parts were overwhelming):
   - **Weapon upgrades:** Damage and Reload, two levels each, and two kinds of ammo, others each visit.
-  - **Car upgrades:** Speed, Boost, Grip, Armour, two levels each. The second adds something: nitro once a lap (R1 or E), a trail of fire behind
-    long boosts, hardly any speed lost along barriers, spikes. So a cup is enough to fill one thing and start another.
-- **What sets cups apart:** everyone starts with one level of something (`GIFTS`): Boost in Sunny, Armour in Sunset, by chance in Surprise.
+  - **Car upgrades:** four of eight each visit: what is begun, always one that helps in the next race (marked), the rest by chance. Two levels each, and
+    the second adds something, so a cup is enough to fill one thing and start another.
+  - Speed (nitro once a lap, R1 or E), Boost (a trail of fire), Grip (hardly any speed lost along barriers), Armour (spikes).
+  - Suspension (rough ground, puddles, deep snow; bigger landings), Ballast (gusts, waves, the saucer, being knocked; ramming), Big lights (fog, dust, dark,
+    earlier shadows; dangers on the map), Insulation (fire, ice, shock, lightning; slow repairs).
+- **Never an item for one thing only** (the owner, 2026-12-24): upgrades soften, they don't cancel, and each helps with several storms and events (`HELPS`,
+  `ease`, with tests).
+- **What sets cups apart:** everyone starts with one level of something (`GIFTS`): Boost in Sunny, Armour in Sunset, Suspension in Chaos, by chance in Surprise.
 - **What is coming and how you stand** (asked for 2026-12-24): the cup's three races with their storms, and the standings, are on the shop, the map before a race
   and the result.
 - **What it all does** is in `parts.js` (`WARES`, `TUNE`). No car upgrade may make a car more than a tenth quicker round a track (a test).
@@ -165,6 +170,18 @@ mock-ups: all six kinds, and "a real change" to the driving. Rules and every num
 - **Fair to see:** cars show through sand and a little through fog, the ramp stays clear of snow, and rivals steer round the same lightning and puddles. Reduced shake also softens the flash.
 - Surprise cup tracks have one about half the time, chosen by their setting. Switchback and the four fighting tracks have none.
 - Car setup → Storms turns them off. Best times with and without are kept apart.
+
+## The Chaos cup
+Three made-up tracks with a different disaster on each, of four. The owner asked for events that mix races up, "maybe earthquakes, meteor strikes, supernatural
+stuff" (2026-12-24), and picked these from twelve drawn over game pictures. Not yet built: volcano, tornado, stampede, ghost cars, low gravity, portals, sea monster,
+time bubbles. Rules and numbers are in `events.js` (`EVENT`), the look in `eventview.js`.
+- **The rules for any event:** lap one is untouched, to the step. It is announced before lap two, comes more often on the last lap, shows where it will be before it is there,
+  and never leaves a road without a way past. No storm at the same time. All tested.
+- **Earthquake:** the ground shakes for 1.4 s and grips badly while thin lines show where it will open. A crack takes a bit more than half the road; the slab beside
+  it is a ramp over it. Falling in costs most of the speed. The next quake closes the old cracks.
+- **Meteor shower:** a shadow for 1.5 s, then the rock. Craters slow a car for 26 s, and are left out where they would make the road too narrow.
+- **Giant waves:** from behind the last car, a little quicker than the cars are going. Just ahead of it a car is carried; in it a car is washed aside.
+- **Flying saucer:** hovers mostly ahead of the leader and swings its light across the road. A car caught hangs in it, then is set down up to 24 points of road further back.
 
 ## Menus
 The owner picked "Race day" from four looks, with "cards side by side" for the cups (2026-12-23): slanted panels, big italic Archivo, red, gold and dark
@@ -321,6 +338,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.27.0: The Chaos cup: earthquakes, meteors, giant waves and a flying saucer. Suspension, Ballast, Big lights and Insulation in the shop, which shows four car upgrades at a time.
 - 0.26.0: Pick one weapon for the cup and one upgrade a shop; coins and the mortar are gone. The cup's races and standings on every screen between races. Your health above the ring, nothing in the bottom right corner, and fire you can see.
 - 0.25.0: Gusts you can see coming and use, tracks worth following in the snow, fog in banks with a lighthouse beam, and rivals who can't see through it.
 - 0.24.0: The shop is your own, on one screen: a weapon, weapon upgrades and car upgrades in levels. The other parts are gone. The mortar locks on to cars.

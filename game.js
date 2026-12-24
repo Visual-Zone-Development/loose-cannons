@@ -20,7 +20,8 @@ import { goodTrack } from './maker.js'
 import { CUPS, GOOD, MAPS } from './tracks.js'
 import { POINTS, TWISTS, isRace, placeOf, standings } from './race.js'
 import { TOOLS, TOOL_NAMES } from './tools.js'
-import { STORMS, stormHere } from './storm.js'
+import { STORMS } from './storm.js'
+import { EVENTS, dangers } from './events.js'
 import { createRaceDay, loadLettering } from './menus.js'
 import { createView, noGraphicsChip } from './view.js'
 import { WEAPON_ICONS, drawPerk } from './icons.js'
@@ -104,7 +105,7 @@ function placeTrack() {
 /** A cup starts afresh; a single track has none. */
 function startCup() {
   const id = save.data.track
-  cup = CUPS[id] ? { ...CUPS[id], id, race: 0, points: [0, 0, 0, 0], parts: [{}, {}, {}, {}], used: [0, 0, 0, 0], gift: GIFTS[id] ?? CAR_IDS[Math.floor(Math.random() * CAR_IDS.length)], seen: [], armed: false, came: [], table: null } : null
+  cup = CUPS[id] ? { ...CUPS[id], id, race: 0, points: [0, 0, 0, 0], parts: [{}, {}, {}, {}], used: [0, 0, 0, 0], gift: GIFTS[id] ?? GIFTS.any[Math.floor(Math.random() * GIFTS.any.length)], seen: [], armed: false, came: [], table: null, events: CUPS[id].events ? Object.keys(EVENTS).map((q) => [Math.random(), q]).sort((a, b) => a[0] - b[0]).slice(0, CUPS[id].events).map(([, q]) => q) : [] } : null
 }
 /** The cars of a cup as it begins, once the weapon for it is chosen. */
 function arm(gun = save.data.gun) {
@@ -300,7 +301,7 @@ const PRACTICE = ['switchback', 'short', 'lakeside', 'forest', 'grand']
 const wins = (n) => (n === 1 ? 'Won once' : n === 2 ? 'Won twice' : `Won ${n} times`)
 const cupLine = (id) => (save.data.won[id] ? wins(save.data.won[id]) : save.data.placed[id] ? `Best: ${ordinal(save.data.placed[id])}` : 'Not raced yet')
 const cupCard = (id, picture) => ({ id, label: CUPS[id].name, card: { name: CUPS[id].name, picture, get line() { return cupLine(id) } } })
-const cupsMenu = createMenu([cupCard('sunny', 'picnic-mark'), cupCard('sunset', 'lantern-mark'), cupCard('surprise', 'timber-air'), { id: 'practice', label: 'Practice', card: { name: 'Practice', line: 'Five flat tracks', picture: 'palm-air' } }, { id: 'back', label: 'Back' }], { style: 'console' })
+const cupsMenu = createMenu([cupCard('sunny', 'picnic-mark'), cupCard('sunset', 'lantern-mark'), cupCard('surprise', 'timber-air'), cupCard('chaos', 'chaos'), { id: 'practice', label: 'Practice', card: { name: 'Practice', line: 'Five flat tracks', picture: 'palm-air' } }, { id: 'back', label: 'Back' }], { style: 'console' })
 /** A practice track's outline, from its corners. */
 const outlines = {}
 const outline = (id) => (outlines[id] ??= spline(TRACKS[id].P, 40))
@@ -330,7 +331,7 @@ function aboutRace() {
     ground: GROUNDS[id] ?? '#4b7a45',
     line: cup ? `Race ${cup.race + 1} of ${CUP_RACES} in the ${cup.name}.` : map ? 'A single race' : 'Practice',
     note: map ? map.note : cup ? 'A track nobody has seen before.' : noteOf(id),
-    storm: !save.data.storms ? (map ? 'Dry all the way' : '') : map ? `${STORMS[map.storm].name} from lap two` : cup ? 'Any weather' : '',
+    storm: cup?.events.length ? `${brings().name} from lap two` : !save.data.storms ? (map ? 'Dry all the way' : '') : map ? `${STORMS[map.storm].name} from lap two` : cup ? 'Any weather' : '',
     ...(cup ? { races: cupRaces(), table: cupTable() } : {}),
     ...road
   }
@@ -416,7 +417,7 @@ function restart() {
   if (cup && save.data.guns && !cup.armed) arm()
   // In a cup, what was picked; in a race on its own, what was chosen in the garage, and as many parts for each rival.
   const parts = cup ? cup.parts : dealParts(kitParts(), save.data.rivals)
-  world = newWorld({ parts, rivals: save.data.rivals, mode: save.data.mode, aim: save.data.aim, rush: save.data.rush, round: cup?.race ?? 2, guns: save.data.guns, storm: save.data.storms, seed: 1 + Math.floor(Math.random() * 1e9) })
+  world = newWorld({ parts, rivals: save.data.rivals, mode: save.data.mode, aim: save.data.aim, rush: save.data.rush, round: cup?.race ?? 2, guns: save.data.guns, storm: save.data.storms, event: cup?.events[cup.race] ?? null, seed: 1 + Math.floor(Math.random() * 1e9) })
   sim = world.cars[0].s
   view.reset(sim)
   acc = 0
@@ -466,7 +467,7 @@ function goShopping() {
     state.screen = 'guns'
     return
   }
-  shop = openShop({ parts: cup.parts[0], picks: picksOf(0), seen: cup.seen })
+  shop = openShop({ parts: cup.parts[0], picks: picksOf(0), seen: cup.seen, next: brings().kind })
   cup.seen.push(...shop.ammo)
   const items = stock(shop).map((id) => ({ id, label: WARES[id].name, ware: id, group: WARES[id].group }))
   for (const it of items) {
@@ -478,10 +479,17 @@ function goShopping() {
   shopMenu.select((items.find((it) => it.group === 'car' && !full(shop, it.id)) ?? items[0]).id)
   state.screen = 'shop'
 }
+/** What race i of the cup in hand brings: { kind, name }, kind being null while nobody knows, or in the dry. */
+function brings(i = cup.race) {
+  const event = cup.events[i], map = MAPS.find((q) => q.id === cup.maps?.[i])
+  if (event) return { kind: event, name: EVENTS[event].name }
+  if (!save.data.storms) return { kind: null, name: 'Dry all the way' }
+  return map ? { kind: map.storm, name: STORMS[map.storm].name } : { kind: null, name: 'Any weather' }
+}
 /** The three races of the cup in hand, `next` being the one to come: what each is, or how it went. */
 const cupRaces = (next = cup.race) => Array.from({ length: CUP_RACES }, (_, i) => {
   const id = cup.maps?.[i], map = MAPS.find((q) => q.id === id), done = i < next
-  return { name: map ? map.name : done ? 'Track raced' : 'Somewhere new', picture: map ? `${id}-mark` : null, now: i === next, done, line: done ? `You came ${ordinal(cup.came[i])}` : !save.data.storms ? 'Dry all the way' : map ? STORMS[map.storm].name : 'Any weather' }
+  return { name: map ? map.name : done ? 'Track raced' : i === cup.race && coming() ? trackName() : 'Somewhere new', picture: map ? `${id}-mark` : null, now: i === next, done, line: done ? `You came ${ordinal(cup.came[i])}` : brings(i).name }
 })
 /** Everyone in the cup, first to last. Nobody has a place before the first race. */
 const cupTable = () => (cup.table ?? [0, 1, 2, 3].slice(0, save.data.rivals + 1).map((id) => [id, 0])).map(([id, points], i) => ({ place: cup.table ? ordinal(i + 1) : '–', name: CAR_NAMES[id], colour: PAINT[id][0], points, you: id === 0 }))
@@ -493,7 +501,7 @@ function aboutShop() {
     line: `Everyone starts with some ${WARES[cup.gift].name}.`,
     next: id ? TRACKS[id].name : 'Somewhere new',
     picture: map ? `${id}-air` : null,
-    storm: !save.data.storms ? 'Dry all the way' : map ? `${STORMS[map.storm].name} from lap two` : 'Any weather',
+    storm: `${brings().name}${brings().kind ? ' from lap two' : ''}`,
     left: left(shop),
     races: cupRaces(),
     table: cupTable(),
@@ -501,7 +509,7 @@ function aboutShop() {
     ammo,
     tell(ware) {
       const { good, adds, levels = 0 } = WARES[ware], level = levelOf(shop.from, ware)
-      return { level, most: levels, full: full(shop, ware), taken: taken(shop, ware), line: adds && level === levels ? `${adds} added` : adds && level === levels - 1 ? `Next level adds ${adds.toLowerCase()}` : good }
+      return { level, most: levels, full: full(shop, ware), taken: taken(shop, ware), helps: shop.helps.includes(ware), line: adds && level === levels ? `${adds} added` : adds && level === levels - 1 ? `Next level adds ${adds.toLowerCase()}` : good }
     }
   }
 }
@@ -534,7 +542,7 @@ function shopping() {
     cup.parts[0] = shop.parts
     cup.used[0] += shop.taken.length
     for (let i = 1; i <= save.data.rivals; i++) {
-      cup.parts[i] = rivalShops(openShop({ parts: cup.parts[i], picks: picksOf(i) }), i).parts
+      cup.parts[i] = rivalShops(openShop({ parts: cup.parts[i], picks: picksOf(i), next: brings().kind }), i).parts
       cup.used[i] = cup.race + 1
     }
     sounds.event(['pick'])
@@ -709,8 +717,27 @@ function playerEvent(e) {
     sounds.event(['thunder'], 0.45)
     return say(a === 1 ? `${b} coming${e[4] ? `. ${e[4]}.` : ''}` : `${b} at full strength`, e[4] ? 4.5 : 3)
   }
-  if (kind === 'gust') {
+  if (kind === 'event') {
+    twistAt = world.t
+    sounds.event(['twist'])
+    return say(b, 4.5)
+  }
+  if (kind === 'quake') buzz(0.5, 0.6, 1300)
+  if (kind === 'wave') got = { badge: BADGES.wave, t: world.t }
+  if (kind === 'gust' || kind === 'quake' || kind === 'wave') {
     sounds.event(e)
+    return
+  }
+  if (['impact', 'fell', 'rough', 'wash', 'saucer', 'lifted', 'dropped'].includes(kind)) {
+    view.event(e)
+    const mine = a === me, far = mine ? 0 : typeof a === 'object' ? away(a.s.x, a.s.y) : away(a, b)
+    sounds.event(e, far)
+    if (kind === 'impact') buzz(clamp(0.5 - far, 0, 0.5), 0.3, 160)
+    if (!mine) return
+    buzz(kind === 'rough' ? 0.25 : 0.6, 0.4, 200)
+    if (kind === 'wash') got = { badge: BADGES.wash, t: world.t }
+    if (kind === 'lifted') say('Caught by the saucer', 1.4)
+    if (kind === 'fell') say('Into the crack', 1.2)
     return
   }
   if (kind === 'splash' || kind === 'bolt' || kind === 'struck') {
@@ -718,7 +745,7 @@ function playerEvent(e) {
     const far = kind === 'bolt' ? away(a, b) * 0.6 : a === me ? 0 : away(a.s.x, a.s.y)
     sounds.event([kind === 'bolt' ? 'thunder' : kind], far)
     if (kind === 'bolt') buzz(clamp(0.5 - far, 0, 0.5), 0.3, 200)
-    if (kind === 'struck' && a === me) say('Struck by lightning', 1.4)
+    if (kind === 'struck' && a === me) say(b === 'rock' ? 'Hit by a meteor' : 'Struck by lightning', 1.4)
     return
   }
   if (['light', 'go', 'chain', 'jump', 'land', 'finish', 'tyre', 'strip'].includes(kind)) {
@@ -855,7 +882,7 @@ function update(dt) {
     case 'cups': {
       const choice = turn(cupsMenu, dt)
       if (choice === 'back') state.screen = 'title'
-      else if (choice === 'surprise') {
+      else if (CUPS[choice]?.maps === null) {
         pickTrack(choice)
         goShopping()
       } else if (choice) openRaces(choice)
@@ -1054,6 +1081,17 @@ function drawMap(safe) {
   ctx.strokeStyle = '#ffffffe6'
   ctx.lineWidth = 6
   ctx.stroke(mapPath)
+  // Big lights, filled: everything to look out for.
+  if (has(world.cars[0], 'spot')) for (const q of dangers(world)) {
+    ctx.fillStyle = '#1e1730'
+    ctx.beginPath()
+    ctx.arc(q.x * mapScale, q.y * mapScale, 5.5, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#ff5a3c'
+    ctx.beginPath()
+    ctx.arc(q.x * mapScale, q.y * mapScale, 3.8, 0, Math.PI * 2)
+    ctx.fill()
+  }
   for (const { s, id } of [...world.cars].reverse())
     for (const [r, c] of [[id ? 6.5 : 8.5, '#ffffff'], [id ? 4.8 : 6.5, PAINT[id][0]]]) {
       ctx.fillStyle = c
