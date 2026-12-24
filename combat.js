@@ -3,7 +3,7 @@
 // It wraps the driving in sim.js without changing it: every car is still moved by step(). Nothing
 // here draws or reads a controller, and all chance comes from the world's own seed.
 import { CUT_HALF, along, course, side } from './course.js'
-import { GUNS, moveArms, moveGun, railCut } from './guns.js'
+import { crash, GUNS, moveArms, moveGun, railCut } from './guns.js'
 import { locateOn, railWay, wayAt } from './ways.js'
 import { moveStorm } from './storm.js'
 import { afterStep, beforeStep, isRace, lineUp, moveRace, placeCar, racer } from './race.js'
@@ -69,7 +69,7 @@ function newCar(id, k = START, off = 0) {
 const GRID = [null, [START + 9, -46], [START + 9, 46], [START + 18, 0]]
 
 /** On a race track there is no fighting, whatever the mode asked for: see race.js. rivals: how many computer cars, 0 to 3. reload: a key of RELOADS. rush: gain speed on straights. */
-export function newWorld({ mode = 'guns', rivals = 0, reload = 'reload', aim = 'off', rush = false, round = 2, guns = false, storm = false, seed = 7 } = {}) {
+export function newWorld({ mode = 'guns', rivals = 0, reload = 'reload', aim = 'off', rush = false, round = 2, guns = false, storm = false, seed = 7, parts = [], rule = null } = {}) {
   if (isRace()) mode = 'race'
   const { crates, shields, traps, cut, ways = [] } = course()
   const w = { t: 0, guns: mode === 'race' && guns, mode, reload, aim, rush, seed, ways, cut, gate: 0, traps: traps.map((q) => ({ ...q, down: 0, left: GUNS.open })), hazards: [], bombs: [], volley: 0, cars: [newCar(0)], shots: [], mines: [], blasts: [], crates: (mode === 'guns' || mode === 'race' ? crates : []).map(([k, off]) => ({ k, off, x: side(k, off)[0], y: side(k, off)[1], down: 0 })), pickups: (mode === 'guns' ? [] : shields).map(([k, off]) => ({ k, off, x: side(k, off)[0], y: side(k, off)[1], down: 0 })), ev: [] }
@@ -79,6 +79,9 @@ export function newWorld({ mode = 'guns', rivals = 0, reload = 'reload', aim = '
   setLocate(null)
   setRivals(w, rivals)
   if (mode === 'race') {
+    // What each car has on, by its number, and what this cup pays more for.
+    w.rule = rule
+    w.cars.forEach((c, i) => (c.parts = (guns && parts[i]) || {}))
     lineUp(w, round, guns, storm)
     setLocate(locateOn)
     setDetour((s, d) => {
@@ -380,6 +383,7 @@ function bump(w) {
       b.vx += nx * q
       b.vy += ny * q
       if (v > 90) w.ev.push(['bump', v, (a.x + b.x) / 2, (a.y + b.y) / 2, w.cars[i], w.cars[j]])
+      if (w.race && w.guns) crash(w, w.cars[i], w.cars[j], v, nx, ny)
     }
 }
 

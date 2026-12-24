@@ -8,10 +8,13 @@ import { U, applyWeather, createFall, layHills, sprayOf } from './land.js'
 import { hillsHere } from './hills.js'
 import { WEATHER } from './storm.js'
 import { GUNS } from './guns.js'
+import { there } from './coins.js'
+import { COLOURS } from './gunmarks.js'
+import { has, healthOf } from './parts.js'
 import { WAY, waySide } from './ways.js'
 import { RACE } from './race.js'
 import { TOOLS } from './tools.js'
-import { PAINT, THREE, ballGeometry, boltGeometry, box, createBale, createBomb, createBumper, createCar, createCrate, createGate, createHealth, createMine, createOil, createPad, createRocket, createSign, createStrip, createTrap, createTyre, ringMaterial, shieldRings, solid, toGeometry } from './models.js'
+import { PAINT, THREE, ballGeometry, boltGeometry, box, createBale, createBomb, createBumper, createCar, createCoin, createCrate, createFire, createFittings, createIce, createGate, createHealth, createMine, createOil, createPad, createRocket, createSign, createStrip, createTrap, createTyre, ringMaterial, shieldRings, solid, toGeometry } from './models.js'
 
 const TAU = Math.PI * 2
 const SPARK = ['#ffffff', '#4db8ff', '#ffb01f', '#e05cff']
@@ -126,8 +129,13 @@ export function createView(canvas, { quality = 'high' } = {}) {
   const cars = PAINT.map((_, i) => {
     const c = createCar(i), ring = new THREE.Mesh(undefined, ringMaterial), bumper = createBumper()
     c.group.visible = ring.visible = bumper.visible = false
+    const { g, all: fittings } = createFittings(), ice = createIce()
+    c.top.add(g)
+    c.group.add(ice)
+    ice.visible = false
+    ice.renderOrder = 4
     moving.add(c.group, ring, bumper)
-    return { ...c, ring, bumper }
+    return { ...c, ring, bumper, fittings, ice }
   })
   const rings = shieldRings(FIGHT.shields), oneRing = shieldRings(1)
   const dashes = toGeometry(solid(Array.from({ length: 9 }, (_, i) => [box(13, 1.5, 4, 58 + i * 26, SHOT_Y, 0), '#ffffff']), true))
@@ -136,8 +144,10 @@ export function createView(canvas, { quality = 'high' } = {}) {
   moving.add(aimLine)
   const bolt = boltGeometry(), pellet = boltGeometry().scale(0.7, 0.8, 0.8), ball = ballGeometry(9), plain = (color) => new THREE.MeshBasicMaterial({ color, toneMapped: false })
   const boltPaint = [plain('#ffe36b'), ...PAINT.slice(1).map(([c]) => plain(new THREE.Color(c).lerp(new THREE.Color('#ffffff'), 0.45)))], pelletPaint = plain('#ffa85a'), ballPaint = plain('#a8ff66')
+  // A shot with ammo in it is the colour of the ammo, whoever fired it.
+  const ammoPaint = Object.fromEntries(['ice', 'fire', 'blast', 'shock', 'leech', 'gold'].map((k) => [k, plain(COLOURS[k])]))
   const bolts = pool(moving, () => new THREE.Mesh(bolt, boltPaint[0]), away), pellets = pool(moving, () => new THREE.Mesh(pellet, pelletPaint), away), balls = pool(moving, () => new THREE.Mesh(ball, ballPaint), away)
-  const rockets = pool(moving, createRocket, away), mines = pool(moving, createMine, away), crates = pool(moving, createCrate, away)
+  const rockets = pool(moving, createRocket, away), mines = pool(moving, createMine, away), crates = pool(moving, createCrate, away), coins = pool(moving, createCoin, away), fires = pool(moving, createFire, away)
   const shieldsUp = pool(moving, () => {
     const g = new THREE.Group(), { board } = createSign('shield')
     board.scale.setScalar(0.8)
@@ -316,6 +326,10 @@ export function createView(canvas, { quality = 'high' } = {}) {
     if (e === 'saved') burst(16, a.s.x, a.s.y, 280, 0.35, 7, [SHIELD, '#ffffff'], 20)
     if (e === 'crate') burst(10, b, c, 200, 0.45, 7, ['#d79a4a', '#fff4e6'])
     if (e === 'boom') burst(24, a, b, 260, 0.65, 15, ['#ffb01f', '#ff5a2a', '#fff1d0', '#5a5068'])
+    if (e === 'pop') burst(12, a, b, 210, 0.4, 10, ['#ffb347', '#ff5a2a', '#fff1d0'])
+    if (e === 'frozen') burst(12, a.s.x, a.s.y, 170, 0.5, 6, ['#dff8ff', '#8fe4ff', '#ffffff'], 18)
+    if (e === 'jolt') burst(10, a.s.x, a.s.y, 260, 0.25, 4, ['#c9a2ff', '#ffffff'], 24)
+    if (e === 'alight') burst(10, a.s.x, a.s.y, 150, 0.45, 8, ['#ff7a1f', '#ffcf33'], 16)
     if (e === 'trap') burst(16, a, b, 220, 0.5, 8, d === 'oil' ? ['#1b1430', '#6d5bb0', PINK] : [PINK, '#ffffff', '#e23a28'], 26)
     if (e === 'ready') burst(7, a.s.x, a.s.y, 90, 0.35, 4, ['#ffcf33', '#ffffff'], 34)
     if (e === 'shove') for (let i = 0; i < 9; i++) {
@@ -394,7 +408,11 @@ export function createView(canvas, { quality = 'high' } = {}) {
   }
 
   function drawCar(k, car, x, y, h, world) {
-    const { group, top, gun, front, ring, bumper } = cars[k], s = car.s, turn = car.turn ?? 0
+    const { group, top, gun, front, ring, bumper, fittings, ice } = cars[k], s = car.s, turn = car.turn ?? 0
+    for (const id in fittings) fittings[id].visible = car.parts?.body === id
+    ice.visible = car.cold > 0
+    gun.scale.set(car.parts?.gun === 'long' ? 1.45 : 1, car.parts?.gun ? 1.25 : 1, car.parts?.gun ? 1.35 : 1)
+    for (const w of front) w.scale.setScalar(has(car, 'big') ? 1.35 : 1)
     group.position.set(x, 1.9 + (car.height ?? 0), y)
     group.visible = !away(group.position)
     gun.visible = world?.mode !== 'race' || Boolean(car.gun)
@@ -422,22 +440,28 @@ export function createView(canvas, { quality = 'high' } = {}) {
   }
 
   function drawWorld(world, dt) {
-    const shots = { blaster: [], scatter: [], rocket: [], bouncer: [], power: [] }
+    const shots = { blaster: [], scatter: [], rocket: [], bouncer: [], power: [] }, hue = (b, own) => ammoPaint[b.ammo] ?? own
     for (const b of world.shots) (shots[b.kind] ?? shots.blaster).push(b)
     const fly = (m, b) => {
       m.position.set(b.x, SHOT_Y, b.y)
       m.rotation.y = -Math.atan2(b.vy, b.vx)
     }
     bolts(shots.blaster.length, (m, i) => {
-      m.material = boltPaint[shots.blaster[i].by.id]
+      m.material = hue(shots.blaster[i], boltPaint[shots.blaster[i].by.id])
       fly(m, shots.blaster[i])
     })
-    pellets(shots.scatter.length, (m, i) => fly(m, shots.scatter[i]))
-    balls(shots.bouncer.length, (m, i) => fly(m, shots.bouncer[i]))
+    pellets(shots.scatter.length, (m, i) => {
+      m.material = hue(shots.scatter[i], pelletPaint)
+      fly(m, shots.scatter[i])
+    })
+    balls(shots.bouncer.length, (m, i) => {
+      m.material = hue(shots.bouncer[i], ballPaint)
+      fly(m, shots.bouncer[i])
+    })
     rockets(shots.rocket.length, (m, i) => {
       const b = shots.rocket[i]
       fly(m, b)
-      if (dt > 0 && Math.random() < dt * 50) puff(b.x - Math.cos(b.a) * 24, b.y - Math.sin(b.a) * 24, 0, 0, 0.45, 8, Math.random() < 0.4 ? '#ffb01f' : '#f1e6ea', SHOT_Y)
+      if (dt > 0 && Math.random() < dt * 50) puff(b.x - Math.cos(b.a) * 24, b.y - Math.sin(b.a) * 24, 0, 0, 0.45, 8, Math.random() < 0.4 ? COLOURS[b.ammo] ?? '#ffb01f' : '#f1e6ea', SHOT_Y)
     })
     mines(world.mines.length, (m, i) => {
       const q = world.mines[i], f = Math.min(1, q.age / FIGHT.mine.flight)
@@ -449,6 +473,26 @@ export function createView(canvas, { quality = 'high' } = {}) {
       m.position.set(full[i].x, 2 + Math.sin(world.t * 2.4 + i) * 2 + 2, full[i].y)
       m.rotation.y = 0.35 + Math.sin(world.t * 1.2 + i) * 0.15
     })
+    // Your own coins: a rival's are its own business.
+    const lie = (world.coins ?? []).filter((c) => c.free || there(c, world.cars[0]))
+    coins(lie.length, (m, i) => {
+      const c = lie[i], f = c.free ? Math.min(1, c.age / 0.5) : 1
+      m.position.set(lerp(c.fx ?? c.x, c.x, f), 17 + Math.sin(f * Math.PI) * (c.free ? 46 : 0) + Math.sin(world.t * 3 + i) * 2, lerp(c.fy ?? c.y, c.y, f))
+      m.rotation.set(-0.5, world.t * 2.6 + i * 0.5, 0)
+    })
+    const alight = world.hazards.filter((z) => z.kind === 'fire')
+    fires(alight.length, (m, i) => {
+      const z = alight[i], f = Math.min(1, z.age * 8, (z.life - z.age) * 2.5)
+      m.position.set(z.x, 2, z.y)
+      m.rotation.y = i * 2.1
+      m.scale.set(f, f * (0.85 + 0.25 * Math.sin(world.t * 17 + i * 2)), f)
+    })
+    if (dt > 0) for (const car of world.cars) {
+      const { x, y } = car.s, hop = () => (Math.random() - 0.5) * 34
+      if (car.burn > 0 && Math.random() < dt * 60 * tier.puffs) puff(x + hop(), y + hop(), car.s.vx * 0.2, car.s.vy * 0.2, 0.4, 8, Math.random() < 0.5 ? '#ff7a1f' : '#ffcf33', 20, 70)
+      if (car.cold > 0 && Math.random() < dt * 30 * tier.puffs) puff(x + hop(), y + hop(), 0, 0, 0.5, 5, Math.random() < 0.5 ? '#dff8ff' : '#8fe4ff', 16, 20)
+      if (car.jolt > 0 && Math.random() < dt * 45 * tier.puffs) puff(x + hop(), y + hop(), hop() * 6, hop() * 6, 0.18, 4, Math.random() < 0.5 ? '#c9a2ff' : '#ffffff', 26, 0)
+    }
     // What each way has to offer, on a board where the road splits.
     const forks = world.ways ?? []
     offers.speed(forks.filter((q) => q.kind === 'boost').length, (g, i) => atFork(g, forks.filter((q) => q.kind === 'boost')[i]))
@@ -555,13 +599,13 @@ export function createView(canvas, { quality = 'high' } = {}) {
     // Health shows over whoever has lost some, and a car near the end of its health smokes.
     health.forEach(({ g, left, low }, i) => {
       const car = world.cars[i]
-      g.visible = Boolean(world.guns && car && car.health < GUNS.health && !(car.spin > 0))
+      g.visible = Boolean(world.guns && car && car.health < healthOf(car) && !(car.spin > 0))
       if (!g.visible) return
       const { x, y, z } = cars[i].group.position, weak = car.health <= GUNS.smoking
       g.position.set(x, y + 40, z - 22)
       left.visible = !weak
       low.visible = weak
-      left.scale.x = low.scale.x = Math.max(0.03, car.health / GUNS.health)
+      left.scale.x = low.scale.x = Math.max(0.03, car.health / healthOf(car))
       if (weak && dt > 0 && Math.random() < dt * 26 * tier.puffs) puff(x, z, -car.s.vx * 0.05, -car.s.vy * 0.05, 0.7, 9, Math.random() < 0.6 ? '#4a4452' : '#77707f', 20, 60)
     })
     oils(pools.length, (m, i) => {

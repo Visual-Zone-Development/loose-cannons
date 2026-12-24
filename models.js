@@ -134,6 +134,30 @@ export function createCar(n) {
   return { group, top, gun, front }
 }
 
+/** What bolts on to a car: each part that shows, by its id. They sit on `top`, which leans with the body. */
+export function createFittings() {
+  const spike = (x, z, turn) => [new THREE.ConeGeometry(3, 13, 5).rotateZ(-Math.PI / 2).rotateY(turn).translate(x, 11, z), '#d8dce8']
+  const plate = (c) => [[box(30, 9, 2.4, -2, 14, 17), c], [box(30, 9, 2.4, -2, 14, -17), c], [box(12, 2, 24, 20, 18.6, 0), c]]
+  const all = {
+    spikes: mesh([...[-18, -4, 10].flatMap((x) => [spike(x, 20, -Math.PI / 2), spike(x, -20, Math.PI / 2)]), ...[-9, 0, 9].map((z) => spike(35, z, 0)), ...[-9, 0, 9].map((z) => spike(-34, z, Math.PI))]),
+    ram: mesh([[box(5, 13, 34, 33, 10, 0), '#e9e2dc'], [box(6, 5, 35, 34, 10, 0), '#f03d2e'], [box(9, 4, 4, 29, 9, 9), DARK], [box(9, 4, 4, 29, 9, -9), DARK]]),
+    armour: mesh([...plate('#8d97ad'), [box(3, 11, 30, -31, 12, 0), '#8d97ad']]),
+    mirror: mesh([...plate('#d9f3ff'), [box(3, 11, 30, 31, 12, 0), '#d9f3ff']]),
+    magnet: mesh([[box(5, 5, 16, -24, 34, 0), '#f03d2e'], [box(13, 5, 5, -18, 34, 7), '#f03d2e'], [box(13, 5, 5, -18, 34, -7), '#f03d2e'], [box(4, 5.4, 5.4, -10, 34, 7), '#f4f6ff'], [box(4, 5.4, 5.4, -10, 34, -7), '#f4f6ff']]),
+    oil: mesh([[cyl(6, 6, 24, 10).rotateX(Math.PI / 2).translate(-24, 24, 0), '#3a3158'], [cyl(6.4, 6.4, 3, 10).rotateX(Math.PI / 2).translate(-24, 24, 0), '#ffcf33']]),
+    repair: mesh([[box(13, 8, 15, -21, 24, 0), '#ffffff'], [box(3.4, 8.6, 10, -21, 24, 0), '#e8402f'], [box(9, 8.6, 3.4, -21, 24, 0), '#e8402f']]),
+    lap: mesh([[cyl(8, 8, 3, 6).translate(-22, 29, 0), '#7fe3ff']])
+  }
+  const g = new THREE.Group()
+  for (const k in all) g.add(all[k])
+  return { g, all }
+}
+/** A coin on its edge, its face to the camera as it turns. */
+export const createCoin = () => mesh([[cyl(11, 11, 4, 14).rotateX(Math.PI / 2), '#e0a01c'], [cyl(8, 8, 5, 14).rotateX(Math.PI / 2), '#ffd84a'], [box(2.6, 9, 6), '#e0a01c']], { material: glow })
+/** The ice round a frozen car, and a patch of fire on the road. */
+export const createIce = () => new THREE.Mesh(lumpy(33, 1, 0.12).scale(1.05, 0.62, 0.72).translate(0, 14, 0), new THREE.MeshBasicMaterial({ color: '#a8ecff', transparent: true, opacity: 0.42, depthWrite: false }))
+export const createFire = () => mesh([[new THREE.ConeGeometry(15, 32, 6).translate(0, 14, 0), '#ff6a1f'], [new THREE.ConeGeometry(8, 22, 6).translate(3, 10, 9), '#ffcf33'], [new THREE.ConeGeometry(9, 20, 6).translate(-7, 9, 6), '#ff9a2a']], { material: glow })
+
 /** Just outside the car's corners: close enough that cars side by side keep their rings apart. */
 const RING = 34
 /** The shield rings for 0 to `count` shields left, and the white one while nothing can hit the car. */

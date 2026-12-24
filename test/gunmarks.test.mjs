@@ -2,8 +2,10 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BADGE, COLOURS, badgeAt, drawBadge, drawRing, ringOf } from '../gunmarks.js'
-import { GUNS, KINDS, UPGRADES, giveGun } from '../guns.js'
+import { BADGE, BADGES, COLOURS, badgeAt, drawBadge, drawRing, ringOf } from '../gunmarks.js'
+import { AMMO, GUNS, giveGun } from '../guns.js'
+
+globalThis.Path2D ??= class {}
 
 const car = (kind = 'blaster', more = {}) => {
   const c = { load: 0, quick: 0, spin: 0, still: 0 }
@@ -20,14 +22,14 @@ function paper() {
 }
 
 test('the ring has one piece for each shot of the gun, in that gun\'s colour', () => {
-  for (const kind of ['blaster', 'scatter', 'rocket', 'bouncer']) {
+  for (const kind of ['blaster', 'clip', 'tail', 'long', 'scatter', 'rocket', 'bouncer']) {
     const ring = ringOf(car(kind))
     assert.deepEqual([ring.size, ring.full, ring.colour], [GUNS[kind].shots, GUNS[kind].shots, COLOURS[kind]], kind)
   }
   const c = car()
   c.gun.n = 2
   assert.equal(ringOf(c).full, 2)
-  assert.equal(ringOf(car('blaster', { quick: 5 })).colour, COLOURS.quick)
+  for (const ammo in AMMO) assert.equal(ringOf(car('blaster', { parts: { ammo } })).colour, COLOURS[ammo], ammo)
 })
 
 test('the ring fills back up while the blaster reloads', () => {
@@ -47,12 +49,11 @@ test('a wrecked car, or one that has finished, has no ring', () => {
   assert.equal(g.did.length, 0)
 })
 
-test('everything a crate can hold has a badge with its name and a colour no other has', () => {
-  assert.equal(new Set(KINDS.map((k) => COLOURS[k])).size, KINDS.length)
-  for (const kind of KINDS) {
+test('every badge says its words, with a symbol of its own', () => {
+  for (const [kind, badge] of Object.entries(BADGES)) {
     const g = paper()
-    drawBadge(g, kind, 0.5, { x: 600, y: 400, k: 45 }, { font: (px) => `${px}px x`, box: { x: 0, y: 0, w: 1280, h: 800 } })
-    assert.ok(g.did.some(([what, said]) => what === 'fillText' && said === UPGRADES[kind]), kind)
+    drawBadge(g, badge, 0.5, { x: 600, y: 400, k: 45 }, { font: (px) => `${px}px x`, box: { x: 0, y: 0, w: 1280, h: 800 } })
+    assert.ok(g.did.some(([what, said]) => what === 'fillText' && said === badge.text), kind)
   }
 })
 
@@ -67,8 +68,8 @@ test('the badge jumps out, stays long enough to read, then drops into the ring',
 test('the badge stays on the screen when the car is at its edge', () => {
   for (const [x, y] of [[5, 10], [1275, 10]]) {
     const g = paper()
-    drawBadge(g, 'quick', 1, { x, y, k: 45 }, { font: (px) => `${px}px x`, box: { x: 0, y: 0, w: 1280, h: 800 } })
-    const [, left, top] = g.did.find(([what]) => what === 'translate'), half = ((UPGRADES.quick.length * 14 + 68) / 2) * 1.35
+    drawBadge(g, BADGES.leader, 1, { x, y, k: 45 }, { font: (px) => `${px}px x`, box: { x: 0, y: 0, w: 1280, h: 800 } })
+    const [, left, top] = g.did.find(([what]) => what === 'translate'), half = ((BADGES.leader.text.length * 14 + 68) / 2) * 1.2
     assert.ok(left - half >= -0.01 && left + half <= 1280.01 && top >= 26, `${left}, ${top}`)
   }
 })

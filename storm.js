@@ -3,6 +3,7 @@
 // land.js show the same puddles and tracks, from the same `mask`, that the cars feel.
 import { harm } from './guns.js'
 import { side } from './course.js'
+import { has } from './parts.js'
 import { WAY, waySide, wayAt } from './ways.js'
 import { DT, LIMIT, N, START, TRACKS, at, clamp, dirAt, lerp, trackId } from './sim.js'
 import { MAPS } from './tracks.js'
@@ -122,7 +123,7 @@ export function moveStorm(w) {
   for (const car of w.cars) {
     const s = car.s
     if (car.height > 8) continue
-    if (car.wet) {
+    if (car.wet && !has(car, 'storm') && !has(car, 'big')) {
       const drag = Math.exp(-W.puddle.drag * st.amt * DT)
       s.vx *= drag
       s.vy *= drag

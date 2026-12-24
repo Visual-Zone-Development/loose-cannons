@@ -1,23 +1,25 @@
-// Guns in a race. Every car has a blaster with a small clip that reloads by itself, and can take a good many hits.
-// Crates hold upgrades: a bigger gun for a few shots, a turbo, a shield, quick reloading. The rest of
+// Guns in a race. Every car has a gun with a small clip that reloads by itself, and can take a good many hits. It is a
+// blaster unless another was bought in the shop, and any ammo goes with any gun (parts.js, shop.js). The rest of
 // the fun stands beside the road: a gate that opens a shortcut after a few hits, and hay to drop across the road.
 // Like race.js it never changes how the car drives.
 import { CUT_HALF, along, side } from './course.js'
 import { waySide } from './ways.js'
+import { PAY, leading, pay, spill } from './coins.js'
+import { TUNE, has, healthOf } from './parts.js'
 import { DT, HALF, LIMIT, N, TAU, TUNING, clamp, lerp, near, wrap } from './sim.js'
 
 /** Every number worth tuning. Distances in world units (a car is 54 long), times in seconds, harm out of 100 health. */
 export const GUNS = {
   health: 100, wreck: 1.1, safe: 2.5, smoking: 35,
-  crate: { radius: 42, back: 7, last: 3.5 }, // last: on the last lap, when everything should kick off
-  // size: how much wider than itself a car is to this gun. spray: how many at once and how far apart.
-  // The blaster never runs out for good. reload: from the last shot to a full clip; idle: how long without firing before a part-used one is filled.
-  blaster: { name: 'Blaster', shots: 6, gap: 0.2, speed: 1150, life: 0.55, harm: 7, size: 9, reload: 1.8, idle: 1.4 },
-  scatter: { name: 'Scatter', shots: 4, gap: 0.6, speed: 1000, life: 0.3, harm: 5, size: 5, spray: [6, 0.2] },
-  rocket: { name: 'Rocket', shots: 2, gap: 0.7, speed: 760, life: 1.1, harm: 30, size: 14, blast: 95, near: 14, shove: 220 },
-  bouncer: { name: 'Bouncer', shots: 6, gap: 0.3, speed: 820, life: 1.6, harm: 12, size: 10 },
-  turbo: 1.5, // seconds of boost
-  quick: { time: 14, by: 3 }, // reloads this many times as fast for this long
+  // size: how much wider than itself a car is to this gun. spray: how many at once and how far apart. dose: how much of its
+  // ammo's effect one shot carries. reload: from the last shot to a full clip; idle: how long without firing before a part-used one is filled.
+  blaster: { name: 'Blaster', shots: 6, gap: 0.2, speed: 1150, life: 0.55, harm: 7, size: 9, dose: 1, reload: 1.8, idle: 1.4 },
+  clip: { name: 'Long clip', shots: 10, gap: 0.2, speed: 1150, life: 0.55, harm: 7, size: 9, dose: 1, reload: 2.7, idle: 1.8 },
+  tail: { name: 'Tail gun', shots: 6, gap: 0.24, speed: 1150, life: 0.5, harm: 6, size: 9, dose: 0.9, reload: 2, idle: 1.4, back: true },
+  long: { name: 'Longshot', shots: 2, gap: 0.45, speed: 1900, life: 0.55, harm: 21, size: 8, dose: 2.4, reload: 2.5, idle: 2 },
+  scatter: { name: 'Scatter', shots: 3, gap: 0.6, speed: 1000, life: 0.3, harm: 5, size: 5, dose: 0.45, spray: [6, 0.2], reload: 2.3, idle: 1.6 },
+  rocket: { name: 'Rockets', shots: 2, gap: 0.8, speed: 760, life: 1.1, harm: 30, size: 14, dose: 3, blast: 95, near: 14, shove: 220, reload: 4.4, idle: 3.4 },
+  bouncer: { name: 'Bouncer', shots: 5, gap: 0.3, speed: 820, life: 1.6, harm: 9, size: 10, dose: 1.2, reload: 2.1, idle: 1.6 },
   assist: 0.05, thing: 0.13, // a near miss is bent this far on to a car; and on to something beside the road
   repair: { back: 10, mend: 50 },
   trap: { size: 46, back: 14, gate: 9, life: 9 },
@@ -25,30 +27,25 @@ export const GUNS = {
   bale: { size: 34, slow: 0.4, harm: 8 },
   tyre: 4 // harm of driving into one
 }
-/** What a crate may hold, and what the screen calls it. The first three are guns, used up and then gone. */
-export const UPGRADES = { scatter: 'Scatter', rocket: 'Rockets', bouncer: 'Bouncer', turbo: 'Turbo', shield: 'Shield', quick: 'Fast reload' }
-export const KINDS = Object.keys(UPGRADES)
-/** Whether a car has more than its blaster in hand. */
-export const special = (car) => Boolean(car.gun) && car.gun.kind !== 'blaster'
+/** What ammo does, on top of the hit, for one blaster shot's worth (dose 1). harm: the share of the gun's own damage it keeps. */
+export const AMMO = {
+  ice: { harm: 0.75, time: 0.5, most: 1.6, grip: 0.4, top: 0.86 },
+  fire: { harm: 0.75, time: 1.1, most: 4, tick: 0.5, burn: 2.5 },
+  blast: { harm: 0.85, r: 72, splash: 0.6, shove: 60, reload: 1.3 },
+  shock: { harm: 0.75, time: 0.35, most: 1, top: 0.9 },
+  leech: { harm: 0.75, back: 0.7 },
+  gold: { harm: 0.75 }
+}
 const roll = (w) => (w.seed = (w.seed * 16807) % 2147483647) / 2147483647
 export const giveGun = (car, kind) => {
   car.load = 0
   car.still = 0
   return (car.gun = { kind, n: GUNS[kind].shots })
 }
-/** Hand over what was in a crate. */
-export function upgrade(car, kind) {
-  if (GUNS[kind]?.shots) giveGun(car, kind)
-  else if (kind === 'turbo') Object.assign(car.s, { boost: Math.max(car.s.boost, GUNS.turbo), boostN: 3 })
-  else if (kind === 'shield') car.shield = 1
-  else Object.assign(car, { quick: GUNS.quick.time, load: Math.min(car.load, 0.3) })
-}
-/** Something for this car: never a gun over one still in use, nor a second shield. */
-function whatIsIn(w, car) {
-  // Guns come up twice as often as the rest, when there is a hand free for one.
-  const may = [...KINDS, 'scatter', 'rocket', 'bouncer'].filter((k) => !(GUNS[k]?.shots && special(car)) && !(k === 'shield' && car.shield) && !(k === 'quick' && car.quick > 0))
-  return may[Math.floor(roll(w) * may.length)]
-}
+/** The gun a car came with, or bought. */
+export const gunOf = (car) => car.parts?.gun ?? 'blaster'
+/** Seconds this car's gun takes to load. */
+export const loadTime = (car) => GUNS[car.gun.kind].reload * (AMMO[car.parts?.ammo]?.reload ?? 1)
 
 /** Take health off car. by: who did it, for the hit count and the messages. knock: driven into, which a shield doesn't stop. */
 export function harm(w, car, n, by, knock = false) {
@@ -60,15 +57,84 @@ export function harm(w, car, n, by, knock = false) {
   }
   car.health -= n
   car.calm = 0
-  if (by && by !== car) by.hits++
+  if (by && by !== car) {
+    by.hits++
+    pay(w, by, n / PAY.harm, 'hit')
+  }
   if (car.health > 0) {
     w.ev.push(['hurt', car, by])
     return true
   }
-  Object.assign(car, { health: 0, spin: GUNS.wreck, gun: null, quick: 0 })
+  const spin = GUNS.wreck * (has(car, 'wind') ? TUNE.wind.wreck : 1)
+  Object.assign(car, { health: 0, spin, spun: spin, gun: null, cold: 0, burn: 0, jolt: 0 })
   Object.assign(car.s, { boost: 0, charge: 0, drift: false })
   w.ev.push(['out', car, by])
+  if (by && by !== car) {
+    pay(w, by, PAY.wreck, 'wreck')
+    if (leading(w) === car) pay(w, by, PAY.leader, 'leader')
+  }
+  spill(w, car)
   return true
+}
+/** Set a car alight for this many more seconds. */
+export function ignite(w, car, time, by) {
+  if (car.spin > 0 || car.safe > 0 || car.time || car.wet) return
+  if (!(car.burn > 0)) {
+    car.tick = AMMO.fire.tick
+    w.ev.push(['alight', car])
+  }
+  car.burn = Math.min(AMMO.fire.most, car.burn + time)
+  car.burnBy = by
+}
+/** What ammo does to the car it hits, for a shot that was not stopped. dealt: the damage it did. */
+function dose(w, car, b, dealt) {
+  const A = AMMO[b.ammo], n = GUNS[b.kind].dose
+  if (!A || car.spin > 0) return
+  if (b.ammo === 'ice') {
+    if (!(car.cold > 0)) w.ev.push(['frozen', car])
+    car.cold = Math.min(A.most, car.cold + A.time * n)
+  }
+  if (b.ammo === 'fire') ignite(w, car, A.time * n, b.by)
+  if (b.ammo === 'shock') {
+    if (car.s.boost > 0 || !(car.jolt > 0)) w.ev.push(['jolt', car])
+    car.jolt = Math.min(A.most, car.jolt + A.time * n)
+    Object.assign(car.s, { boost: 0, charge: 0 })
+  }
+  if (b.ammo === 'leech') b.by.health = Math.min(healthOf(b.by), b.by.health + dealt * A.back)
+  if (b.ammo === 'gold') pay(w, b.by, dealt / PAY.gold, 'gold')
+}
+/** One shot finding a car: the damage, then the ammo. */
+function strike(w, car, b, n) {
+  const dealt = n * (AMMO[b.ammo]?.harm ?? 1)
+  if (harm(w, car, dealt, b.by)) dose(w, car, b, dealt)
+}
+/** Cold, fire and shock wearing off, and what mends. */
+function status(w, car) {
+  car.cold = Math.max(0, car.cold - DT)
+  car.jolt = Math.max(0, car.jolt - DT)
+  if (car.burn > 0) {
+    if (car.wet) car.burn = 0
+    else {
+      car.burn -= DT
+      if ((car.tick -= DT) <= 0) {
+        car.tick += AMMO.fire.tick
+        harm(w, car, AMMO.fire.burn, car.burnBy, true)
+      }
+    }
+  }
+  if (has(car, 'repair') && car.calm > TUNE.repair.calm && !(car.spin > 0)) car.health = Math.min(healthOf(car), car.health + TUNE.repair.each * DT)
+  car.pricked = Math.max(0, car.pricked - DT)
+}
+/** Two cars touching, v fast: spikes and rams. nx, ny: from a to b. */
+export function crash(w, a, b, v, nx, ny) {
+  for (const [me, you, q] of [[a, b, 1], [b, a, -1]]) {
+    if (has(me, 'spikes') && !(you.pricked > 0) && harm(w, you, TUNE.spikes.harm, me, true)) you.pricked = TUNE.spikes.again
+    // Only for whoever drove into the other.
+    if (!has(me, 'ram') || (me.s.vx * nx + me.s.vy * ny) * q < 60 || v < 60) continue
+    you.s.vx += nx * q * v * TUNE.ram.push
+    you.s.vy += ny * q * v * TUNE.ram.push
+    if (v > TUNE.ram.hard) harm(w, you, TUNE.ram.harm, me, true)
+  }
 }
 
 /** The way a shot leaves: where the car aims, bent a little on to what it nearly points at. Shots keep the car's own speed. */
@@ -92,35 +158,41 @@ function shoot(w, car, fire) {
   if (!fire || !(car.gun.n > 0) || car.load > 0 || car.gap > 0 || car.spin > 0) return
   const { kind } = car.gun, X = GUNS[kind], s = car.s, a = aimed(w, car, X), [count, wide] = X.spray ?? [1, 0]
   for (let i = 0; i < count; i++) {
-    const b = count > 1 ? a + lerp(-wide, wide, i / (count - 1)) : a
-    w.shots.push({ kind, by: car, x: s.x + Math.cos(b) * 30, y: s.y + Math.sin(b) * 30, vx: Math.cos(b) * X.speed + s.vx, vy: Math.sin(b) * X.speed + s.vy, a: b, t: X.life, life: X.life })
+    const on = count > 1 ? a + lerp(-wide, wide, i / (count - 1)) : a
+    for (const b of X.back ? [on, on + Math.PI] : [on]) w.shots.push({ kind, ammo: car.parts?.ammo, by: car, x: s.x + Math.cos(b) * 30, y: s.y + Math.sin(b) * 30, vx: Math.cos(b) * X.speed + s.vx, vy: Math.sin(b) * X.speed + s.vy, a: b, t: X.life, life: X.life })
   }
   w.ev.push(['shot', car, kind])
   car.gap = X.gap
   car.still = 0
   if (--car.gun.n > 0) return
   w.ev.push(['empty', car])
-  // A gun from a crate is thrown away for the blaster, ready to go.
-  if (special(car)) giveGun(car, 'blaster')
-  else car.load = X.reload
+  car.load = loadTime(car)
 }
-/** Fill the blaster: when it is empty, or half used and left alone for a moment. */
+/** Fill the clip: when it is empty, or half used and left alone for a moment. */
 function reload(w, car, fire) {
-  const X = GUNS.blaster, by = car.quick > 0 ? GUNS.quick.by : 1
-  car.quick = Math.max(0, car.quick - DT)
-  if (car.gun.kind !== 'blaster') return
+  const X = GUNS[car.gun.kind]
   if (car.load > 0) {
-    if ((car.load -= DT * by) > 0) return
+    if ((car.load -= DT) > 0) return
     car.load = 0
-    car.gun.n = X.shots
-    w.ev.push(['loaded', car])
-  } else if (car.gun.n < X.shots && !fire && (car.still += DT * by) > X.idle) {
-    car.still = 0
-    car.gun.n = X.shots
-    w.ev.push(['loaded', car])
-  }
+  } else if (!(car.gun.n < X.shots) || fire || (car.still += DT) <= X.idle) return
+  car.still = 0
+  car.gun.n = X.shots
+  w.ev.push(['loaded', car])
 }
 
+/** An explosive shell going off: whoever is near the car it hit gets some of it. */
+function splash(w, b, hit, n) {
+  const A = AMMO.blast
+  w.blasts.push({ x: b.x, y: b.y, r: A.r, t: 0.24, m: 0.24 })
+  w.ev.push(['pop', b.x, b.y])
+  for (const c of w.cars) {
+    const dx = c.s.x - b.x, dy = c.s.y - b.y, d = Math.hypot(dx, dy) || 1
+    if (d > A.r || c === b.by || c.height > 24 || c.safe > 0) continue
+    c.s.vx += (dx / d) * A.shove * GUNS[b.kind].dose
+    c.s.vy += (dy / d) * A.shove * GUNS[b.kind].dose
+    if (c !== hit) harm(w, c, n * A.splash, b.by)
+  }
+}
 function blow(w, b, hit) {
   const X = GUNS.rocket
   w.blasts.push({ x: b.x, y: b.y, r: X.blast, t: 0.35, m: 0.35 })
@@ -132,7 +204,7 @@ function blow(w, b, hit) {
       c.s.vx += (dx / d) * X.shove
       c.s.vy += (dy / d) * X.shove
     }
-    harm(w, c, c === hit ? X.harm : X.near, b.by)
+    strike(w, c, b, c === hit ? X.harm : X.near)
   }
 }
 
@@ -194,8 +266,18 @@ function moveShots(w) {
       if (c === b.by || c.spin > 0 || c.height > 30) continue
       const dx = b.x - c.s.x, dy = b.y - c.s.y, u = Math.cos(c.s.h), n = Math.sin(c.s.h)
       if (Math.abs(dx * u + dy * n) > 27 + X.size || Math.abs(dy * u - dx * n) > 15 + X.size) continue
+      if (!boom && has(c, 'mirror') && !(c.safe > 0) && ++c.caught % TUNE.mirror.every === 0) {
+        // Back the way it came, and now it is this car's shot.
+        const a = Math.atan2(b.by.s.y - c.s.y, b.by.s.x - c.s.x)
+        Object.assign(b, { by: c, a, vx: Math.cos(a) * X.speed + c.s.vx, vy: Math.sin(a) * X.speed + c.s.vy, x: c.s.x + Math.cos(a) * 34, y: c.s.y + Math.sin(a) * 34, t: b.life })
+        w.ev.push(['ping', b.x, b.y])
+        break
+      }
       if (boom) blow(w, b, c)
-      else harm(w, c, X.harm, b.by)
+      else {
+        strike(w, c, b, X.harm)
+        if (b.ammo === 'blast') splash(w, b, c, X.harm)
+      }
       b.t = -1
       break
     }
@@ -204,40 +286,38 @@ function moveShots(w) {
   w.shots = w.shots.filter((b) => b.t > 0)
 }
 
-/** One car's gun, crates and wreck, for one step after it has moved. */
+/** One car's gun, what it suffers from, and its wreck, for one step after it has moved. */
 export function moveGun(w, car, fire) {
   const s = car.s
   if (car.spin > 0) {
     car.spin = Math.max(0, car.spin - DT)
-    car.turn = car.spin > 0 ? (1 - car.spin / GUNS.wreck) ** 0.7 * TAU * 2 : 0
-    if (!car.spin) Object.assign(car, { health: GUNS.health, safe: GUNS.safe })
+    car.turn = car.spin > 0 ? (1 - car.spin / (car.spun || GUNS.wreck)) ** 0.7 * TAU * 2 : 0
+    if (!car.spin) {
+      Object.assign(car, { health: healthOf(car), safe: GUNS.safe })
+      if (has(car, 'wind')) Object.assign(s, { boost: TUNE.wind.boost, boostN: 3 })
+    }
   } else car.safe = Math.max(0, car.safe - DT)
   car.calm += DT
   if (car.time) return void (car.gun = null)
-  if (!car.gun) giveGun(car, 'blaster')
+  status(w, car)
+  if (!car.gun) giveGun(car, gunOf(car))
   shoot(w, car, fire)
   if (car.spin > 0 || car.height > 8) return
-  for (const c of w.crates)
-    if (!(c.down > 0) && Math.hypot(c.x - s.x, c.y - s.y) < GUNS.crate.radius) {
-      const kind = whatIsIn(w, car)
-      c.down = w.race.twisted >= w.race.laps - 1 ? GUNS.crate.last : GUNS.crate.back
-      upgrade(car, kind)
-      w.ev.push(['crate', car, c.x, c.y, kind])
-      break
-    }
   for (const z of w.hazards) {
     if (z.kind !== 'bale' || z.age < 0.45 || Math.hypot(s.x - z.x, s.y - z.y) > GUNS.bale.size) continue
-    s.vx *= GUNS.bale.slow
-    s.vy *= GUNS.bale.slow
     z.life = 0
     w.ev.push(['bale', car, z.x, z.y])
+    if (has(car, 'big')) continue
+    s.vx *= GUNS.bale.slow
+    s.vy *= GUNS.bale.slow
+    if (z.by && z.by !== car && !(car.safe > 0)) pay(w, z.by, PAY.hay, 'hay')
     harm(w, car, GUNS.bale.harm, z.by, true)
   }
 }
 /** Once a step for everything that flies or waits. */
 export function moveArms(w) {
   w.gate = Math.max(0, w.gate - DT)
-  for (const q of [...w.traps, ...w.crates, ...w.pickups]) if (q.down > 0) q.down -= DT
+  for (const q of [...w.traps, ...w.pickups]) if (q.down > 0) q.down -= DT
   moveShots(w)
   for (const b of w.blasts) b.t -= DT
   w.blasts = w.blasts.filter((b) => b.t > 0)

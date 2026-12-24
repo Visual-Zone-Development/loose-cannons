@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.21.0*
+*Status: a test, not the game · Version: 0.22.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -64,12 +64,11 @@ drive, so neither is listed, and the title screen says a controller or keyboard 
 On unless Car setup → Right stick says Nothing. Rules, numbers (`GUNS`) and the rivals' use of them are in `guns.js`; the driving is untouched.
 - **Every car always has a blaster** (the owner, 2026-12-23: being without a gun was annoying): six shots, then 1.8 s to reload by itself. A half-used
   clip fills after 1.4 s without firing. The clip is what keeps it from being a spray of shots, which spoiled an early version.
-- **Crates hold upgrades**, four across where the roads join (see Room, then chaos): scatter (4 shots), rockets (2) or bouncer (6), after which the
-  blaster is back; a 1.5 s turbo; a shield that stops one hit, never more than one; or reloading three times as fast for 14 s. Never a gun over one
-  still in use. A shield doesn't stop hay or tyres. Shots keep the car's own speed (point at a car and you hit it).
+- **Guns, ammo and the rest are parts**, bought in the shop (next section). There are no crates (the owner, 2026-12-24). Shots keep the car's own speed
+  (point at a car and you hit it).
 - **The gun shows at the car, not in a corner** (the owner, 2026-12-23: ring and badge chosen from three of each, played over real footage). A ring round
-  your car has one piece for each shot, in the gun's own colour, and fills in white as it reloads (`gunmarks.js`). What a crate gave jumps out over the
-  car as a badge, with its symbol and name in the same colour, for 1.6 s, then drops into the ring. The shield's thin circle lies inside the ring.
+  your car has one piece for each shot, in the gun's own colour, and fills in white as it reloads (`gunmarks.js`). With ammo in, the ring has the ammo's colour. A badge jumps out
+  over the car for what matters: frozen, on fire, shocked, a wreck that pays. The shield's thin circle lies inside the ring.
 - **Health is 100** and a blaster hit takes 7. A hit does nothing to the driving. At nothing the car spins for 1.1 s and comes back whole,
   2.5 s untouchable. A small bar shows over a car that has lost some; under 35 it smokes. In scripted races the
   player takes about ten hits a race and is wrecked in one race of every five or six.
@@ -82,6 +81,22 @@ On unless Car setup → Right stick says Nothing. Rules, numbers (`GUNS`) and th
 - **Rivals** shoot at whoever they pick at random, not at someone just hit, and go for the gate, hay that would land in front of
   someone else, and signs. They take an open shortcut about two times in three, and sometimes miss the turning.
 
+## Coins, the shop and parts
+The owner's idea (2026-12-24): earn a currency by doing things in a cup's races, spend it on the car between them, and make every cup play out differently.
+- **Coins are for what you do, points for where you come** (`coins.js`). Place never pays, so whoever is behind can earn as much as whoever leads: drift
+  boosts, damage, wrecks (more for the leader), hay on someone, clean landings, overtaking. Coins on the road are each car's own, once a lap, so
+  nobody can clear them; a wreck spills some for anyone else. `test/shop.test.mjs` holds that last place earns at least 70% of what first does.
+- **One shared shop** (`shop.js`) before each race of a cup: 15 parts, one of each, up to **three picks each**, one at a time, last place first (by lot before
+  the first race). A new part in a full slot puts the old one back on the shelf. Coins left over are kept. You see the next map and its storm first.
+- **Five slots**: gun, ammo, tyres, engine, body, with 32 parts (`parts.js`). Any ammo goes with any gun. Every part has a catch, and none may make a car more
+  than a tenth quicker round a track (a test). **A car with no parts drives exactly as before**: `tuned` hands back the very same handling.
+- **What makes cups differ**: the stock (Sunny: tyres and engines; Sunset: guns and ammo; Surprise: a mix) and a rule (Sunny: drifting pays double; Sunset: hits and
+  wrecks do; Surprise: one of five by chance).
+- **Economy**: 100 coins to start, roughly 90 to 130 a race, parts 30 to 80. A cup fills most of the five slots, not all of them with the best.
+- **The board** is the owner's pick of three layouts, with a fifth column since ammo became a slot of its own. Rivals each have a taste (`LOVES`).
+- **Races on their own** have no shop: Garage → Parts for single races, free, and each rival gets as many as you do. Best times are kept apart by parts.
+  Quick race on a cup starts at once with no parts; the coins wait for the shop before race two.
+
 ## Room, then chaos
 The rhythm of a lap, after Mario Kart (asked for 2026-12-23): long forks to breathe and pick a road in, and places where the roads join and it all
 happens at once.
@@ -89,8 +104,7 @@ happens at once.
 - **Forks:** every race track splits twice, for 42 to 70% of the lap in all, 5 to 9 seconds each. The other road is a curve of its own across open ground
   (`ways.js`), not a lane beside the first. One has boost strips, enough to make up for its extra length; the other has two guns and two repairs and costs
   a scripted driver about half a second. A board where they part shows which.
-- **Joins:** a row of four crates right across the road, then hay on both sides. No crates on the main road inside a fork. On the
-  last lap crates come back twice as fast.
+- **Joins:** four short rows of coins right across the road, then hay on both sides.
 - **Where a car is:** a car on another road remembers it (`s.on`) until it is back, and that road says how far round the lap it is. The nearest piece
   of track would be wrong, and once threw cars across the map.
 
@@ -294,6 +308,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.22.0: Coins in races, a shared shop between the races of a cup, 32 parts in five slots; crates are gone.
 - 0.21.0: Ammo and reload as a ring round the car, and a badge over it for what a crate gave.
 - 0.20.0: Race day sounds from real recordings, the engine on from the start, and music.
 - 0.19.0: A blaster for every car, always, with a clip and a reload; crates hold upgrades.

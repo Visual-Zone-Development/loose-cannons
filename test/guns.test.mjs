@@ -1,11 +1,11 @@
 // Run with: node --test
-// Guns in a race: always one to hand, soon empty, upgrades in the crates, many hits to a wreck, and a road full of things to shoot.
+// Guns in a race: always one to hand, soon empty, many hits to a wreck, and a road full of things to shoot.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DT, KART, LIMIT, N, TRACKS, at, near, noIn, setTrack, targets } from '../sim.js'
 import { along, course, inCut, side } from '../course.js'
 import { newWorld, stepWorld } from '../combat.js'
-import { GUNS, KINDS, giveGun, harm, special, upgrade } from '../guns.js'
+import { GUNS, giveGun, harm } from '../guns.js'
 import { goodTrack } from '../maker.js'
 import { SKILL, racer } from '../race.js'
 
@@ -35,7 +35,6 @@ const firing = (h) => ({ ...noIn(), ax: Math.cos(h), ay: Math.sin(h), fire: true
 
 test('every car always has its blaster: six shots, a reload by itself, and six more', () => {
   const { w, me, foe } = world(1)
-  w.crates = []
   const ev = go(w, 1.5, firing(0))
   assert.equal(foe.gun.kind, 'blaster')
   assert.equal(kinds(ev, 'shot').filter((e) => e[1] === me).length, GUNS.blaster.shots)
@@ -45,7 +44,6 @@ test('every car always has its blaster: six shots, a reload by itself, and six m
 })
 test('a half-used clip fills when left alone, and holding the trigger never beats the reload', () => {
   const { w, me } = world()
-  w.crates = []
   go(w, 0.45, firing(0))
   assert.ok(me.gun.n < GUNS.blaster.shots && me.gun.n > 0)
   go(w, GUNS.blaster.idle + 0.1)
@@ -53,44 +51,14 @@ test('a half-used clip fills when left alone, and holding the trigger never beat
   const cycle = (GUNS.blaster.shots - 1) * GUNS.blaster.gap + GUNS.blaster.reload
   assert.ok(kinds(go(w, cycle * 3 - 0.1, firing(0)), 'shot').length <= GUNS.blaster.shots * 3 + 1)
 })
-test('a gun from a crate is used up, and the blaster is back at once, loaded', () => {
-  const { w, me } = world()
-  w.crates = []
-  giveGun(me, 'rocket')
-  const ev = go(w, 1.2, firing(0))
-  assert.equal(kinds(ev, 'shot').filter((e) => e[2] === 'rocket').length, GUNS.rocket.shots)
-  assert.ok(kinds(ev, 'shot').some((e) => e[2] === 'blaster') || me.gun.n === GUNS.blaster.shots)
-  assert.equal(me.gun.kind, 'blaster')
-})
-test('crates hold every kind of upgrade, never a gun over one in use or a second shield', () => {
-  const { w, me } = world(), q = w.crates[0], seen = new Set()
-  for (let i = 0; i < 300; i++) {
-    Object.assign(me.s, { x: q.x, y: q.y, vx: 0, vy: 0 })
-    Object.assign(me, { quick: 0, shield: i % 2 })
-    if (i % 3) giveGun(me, 'blaster')
-    const held = special(me) && me.gun.kind
-    q.down = 0
-    const [e] = kinds(go(w, DT), 'crate')
-    seen.add(e[4])
-    if (held) assert.ok(!GUNS[e[4]]?.shots, `${e[4]} over ${held}`)
-    if (i % 2) assert.notEqual(e[4], 'shield')
+test('a gun that was bought is kept all race, and reloads by itself like the blaster', () => {
+  for (const kind of ['scatter', 'rocket', 'bouncer', 'clip', 'long', 'tail']) {
+    const { w, me } = world()
+    me.parts = { gun: kind }
+    const X = GUNS[kind], ev = go(w, X.shots * X.gap + X.reload + 0.3, firing(0)), mine = kinds(ev, 'shot')
+    assert.ok(mine.length > X.shots && mine.every((e) => e[2] === kind), kind)
+    assert.equal(kinds(ev, 'loaded').length, 1, kind)
   }
-  assert.deepEqual([...seen].sort(), [...KINDS].sort())
-})
-test('what each upgrade does: a boost, one hit stopped, and quicker reloading', () => {
-  const { w, me, foe } = world(1)
-  w.crates = []
-  upgrade(me, 'turbo')
-  assert.ok(me.s.boost >= GUNS.turbo)
-  upgrade(me, 'shield')
-  assert.equal(harm(w, me, 30, foe), false)
-  assert.equal(me.health, GUNS.health)
-  harm(w, me, 30, foe)
-  assert.equal(me.health, GUNS.health - 30)
-  giveGun(me, 'blaster')
-  upgrade(me, 'quick')
-  const ev = go(w, 1.2 + GUNS.blaster.reload / GUNS.quick.by + 0.1, firing(0))
-  assert.equal(kinds(ev, 'loaded').length, 1)
 })
 test('a hit costs health and nothing else; it takes many to wreck a car, which then comes back whole', () => {
   const { w, foe, me } = world(1)
@@ -115,8 +83,7 @@ test('a hit costs health and nothing else; it takes many to wreck a car, which t
 test('pointing at a car that drives along with you hits it, with every gun', () => {
   for (const kind of ['blaster', 'scatter', 'rocket', 'bouncer']) {
     const { w, me, foe } = world(1)
-    w.crates = []
-    let i = 0
+      let i = 0
     const hold = () => {
       const x = 700 + i++ * 500 * DT
       Object.assign(me.s, { x, y: 2760, vx: 500, vy: 0, h: 0 })
@@ -201,7 +168,7 @@ test('an open shortcut can be driven and the lap still counts; shut, it is a wal
       const { w, me } = world(), { cut } = w
       if (!cut) continue
       let through = false
-      w.traps = w.crates = []
+      w.traps = []
       w.race.twists = ['strips']
       w.ways = []
       while (me.s.laps < 1 && w.t < 45) {
@@ -244,14 +211,14 @@ test('races with guns finish, rivals shoot at cars and at the track, and nobody 
     }
     assert.ok(me.time > 0, `${n} never finished`)
   }
-  for (const kind of ['crate', 'shot', 'hurt', 'trap']) assert.ok(seen.has(kind), kind)
+  for (const kind of ['coin', 'shot', 'hurt', 'trap']) assert.ok(seen.has(kind), kind)
   assert.ok(wrecks <= 9, `${wrecks} wrecks in four races`)
   setTrack('switchback')
 })
 test('without guns the race is as it was: nothing to pick up or shoot', () => {
   const { w } = world(3, false)
-  assert.ok(!w.crates.length && !w.traps.length && !w.pickups.length)
+  assert.ok(!w.coins.length && !w.traps.length && !w.pickups.length)
   const ev = go(w, 20)
-  assert.ok(!['crate', 'shot', 'hurt', 'trap', 'perk', 'hit'].some((k) => kinds(ev, k).length))
+  assert.ok(!['coin', 'shot', 'hurt', 'trap', 'perk', 'hit'].some((k) => kinds(ev, k).length))
   assert.ok(TRACKS.switchback.race && at(0))
 })
