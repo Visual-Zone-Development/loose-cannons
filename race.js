@@ -98,7 +98,7 @@ export function lineUp(w, round = 2, guns = false, storm = false) {
 export function placeCar(c) {
   const [back, off] = GRID[c.id], k = START + back, [x, y, h] = side(k, off)
   Object.assign(c.s, { on: null, x, y, h, px: x, py: y, ph: h, aim: h, k: (k + N) % N })
-  Object.assign(c, { safe: 0, shield: has(c, 'lap') ? 1 : 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, wet: false, parts: c.parts ?? {}, health: healthOf(c), gun: null, load: 0, still: 0, charge: 0, lock: false, queue: 0, queueT: 0, spot: null, nitro: has(c, 'tank'), extraHeld: false, wasFast: 0, cold: 0, chill: 0, thaw: 0, burn: 0, jolt: 0, tick: 0, pricked: 0, caught: 0, spun: 0, trail: 0, purse: 0, owed: {}, earned: {}, ahead: {}, passed: {}, gap: 0, spin: 0, turn: 0, calm: 9, time: 0, best: 0, place: c.id ? c.id : 4 })
+  Object.assign(c, { safe: 0, shield: 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, wet: false, parts: c.parts ?? {}, health: healthOf(c), gun: null, load: 0, still: 0, charge: 0, lock: false, queue: 0, queueT: 0, spot: null, nitro: has(c, 'nitro'), extraHeld: false, wasFast: 0, cold: 0, chill: 0, thaw: 0, burn: 0, jolt: 0, tick: 0, pricked: 0, trail: 0, purse: 0, owed: {}, earned: {}, ahead: {}, passed: {}, gap: 0, spin: 0, turn: 0, calm: 9, time: 0, best: 0, place: c.id ? c.id : 4 })
 }
 
 /** First to last: those who have finished, then by how far they have come. */
@@ -240,7 +240,7 @@ export function beforeStep(w, car, I, C) {
   car.wasFast = Math.hypot(s.vx, s.vy)
   if (I.extra && !car.extraHeld && car.nitro && !(car.spin > 0) && !(car.air > 0)) {
     car.nitro = false
-    Object.assign(s, { boost: TUNE.tank.boost, boostN: 3 })
+    Object.assign(s, { boost: TUNE.nitro.boost, boostN: 3 })
     w.ev.push(['nitro', car])
   }
   car.extraHeld = Boolean(I.extra)
@@ -251,7 +251,7 @@ export function beforeStep(w, car, I, C) {
     return q !== s && f > W.near && f < W.far && Math.abs(dy * c - dx * n) < W.wide && q.vx * c + q.vy * n > 300
   })
   car.wake = clamp(car.wake + (behind ? DT / W.build : -DT / W.fade), 0, 1)
-  let more = (car.id ? (car.skill ?? SKILL[car.id]).top - 1 : 0) + car.wake * W.top * (has(car, 'sling') ? TUNE.sling.wake : 1) + (s.boost > 0 ? Math.max(0, car.chain - 1) * RACE.chain.each : 0)
+  let more = (car.id ? (car.skill ?? SKILL[car.id]).top - 1 : 0) + car.wake * W.top + (s.boost > 0 ? Math.max(0, car.chain - 1) * RACE.chain.each : 0)
   if (car.id && !car.time) {
     const gap = w.cars[0].prog - car.prog
     more += gap > 0 ? clamp(gap / RACE.chase[0], 0, 1) * RACE.chase[1] : -clamp(-gap / RACE.ease[0], 0, 1) * RACE.ease[1]
@@ -287,9 +287,6 @@ export function afterStep(w, car) {
       if (car.chain > 1) w.ev.push(['chain', car, car.chain])
       if (w.guns) {
         pay(w, car, PAY.drift[e[1]], 'drift')
-        // The strongest boosts run hot, though they never finish a car off.
-        if (has(car, 'over')) car.health = Math.max(1, car.health - TUNE.over.harm * e[1])
-        if (has(car, 'oil') && e[1] >= TUNE.oil.stage) drop(w, car, 'oil', TUNE.oil.life)
       }
     }
     if (e[0] === 'wall' && has(car, 'wall')) {
@@ -300,11 +297,7 @@ export function afterStep(w, car) {
     }
     if (e[0] === 'lap') {
       car.best = Math.min(car.best || 1e9, e[1])
-      if (w.guns && has(car, 'lap') && !car.shield && s.laps < R.laps) {
-        car.shield = 1
-        w.ev.push(['armed', car])
-      }
-      if (has(car, 'tank') && !car.nitro && s.laps < R.laps) {
+      if (w.guns && has(car, 'nitro') && !car.nitro && s.laps < R.laps) {
         car.nitro = true
         w.ev.push(['primed', car])
       }
@@ -331,9 +324,9 @@ export function afterStep(w, car) {
   }
   meet(w, car)
   // Flames behind a boost, a patch every so often.
-  if (w.guns && has(car, 'blaze') && s.boost > 0 && car.height < 8 && (car.trail -= DT) <= 0) {
-    car.trail = TUNE.blaze.every
-    if (w.hazards.length < TUNE.blaze.most) drop(w, car, 'fire', TUNE.blaze.life)
+  if (w.guns && has(car, 'trail') && s.boost > 0 && car.height < 8 && (car.trail -= DT) <= 0) {
+    car.trail = TUNE.trail.every
+    if (w.hazards.length < TUNE.trail.most) drop(w, car, 'fire', TUNE.trail.life)
   }
   if (w.guns && car.height < 8)
     for (const q of w.pickups)
@@ -390,20 +383,19 @@ function meet(w, car) {
   if (car.height > 8) return
   for (const z of w.hazards) {
     if (z.kind === 'fire') {
-      if (z.by !== car && Math.hypot(s.x - z.x, s.y - z.y) < TUNE.blaze.size + 12) ignite(w, car, TUNE.blaze.burn * DT * 8, z.by)
+      if (z.by !== car && Math.hypot(s.x - z.x, s.y - z.y) < TUNE.trail.size + 12) ignite(w, car, TUNE.trail.burn * DT * 8, z.by)
       continue
     }
     if (z.age < RACE.twist.land || z.kind === 'bale' || (z.by === car && z.age < 1.5)) continue
-    const dx = s.x - z.x, dy = s.y - z.y, rolls = has(car, 'big')
+    const dx = s.x - z.x, dy = s.y - z.y
     if (z.kind === 'tyre') {
       if (Math.hypot(dx, dy) > RACE.tyre.size) continue
       z.life = 0
       w.ev.push(['tyre', car, z.x, z.y])
-      if (rolls) continue
       s.vx *= RACE.tyre.slow
       s.vy *= RACE.tyre.slow
       if (w.guns) harm(w, car, GUNS.tyre, z.by, true)
-    } else if (((dx * Math.cos(z.h) + dy * Math.sin(z.h)) / RACE.oil.long) ** 2 + ((dy * Math.cos(z.h) - dx * Math.sin(z.h)) / RACE.oil.wide) ** 2 < 1 && !rolls) {
+    } else if (((dx * Math.cos(z.h) + dy * Math.sin(z.h)) / RACE.oil.long) ** 2 + ((dy * Math.cos(z.h) - dx * Math.sin(z.h)) / RACE.oil.wide) ** 2 < 1) {
       if (!(car.slick > 0)) w.ev.push(['slip', car])
       car.slick = RACE.oil.time
     }
@@ -430,7 +422,6 @@ export function moveRace(w) {
     if (R.count <= 0) {
       R.count = 0
       w.ev.push(['go'])
-      for (const c of w.cars) if (has(c, 'launch')) Object.assign(c.s, { boost: TUNE.launch.boost, boostN: 2 })
     } else if (Math.ceil(R.count) < was && was <= 4) w.ev.push(['light', Math.ceil(R.count)])
   } else R.t += DT
 }

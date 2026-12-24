@@ -12,8 +12,7 @@ export const BADGES = {
   frozen: { text: 'Frozen', icon: 'ice', colour: COLOURS.ice },
   alight: { text: 'On fire', icon: 'fire', colour: COLOURS.fire },
   jolt: { text: 'Shocked', icon: 'shock', colour: COLOURS.shock },
-  armed: { text: 'Shield', icon: 'lap', colour: '#7fe3ff' },
-  primed: { text: 'Nitro ready', icon: 'tank', colour: '#c98bff' },
+  primed: { text: 'Nitro ready', icon: 'nitro', colour: '#c98bff' },
   wreck: { text: 'Wreck', icon: 'gold', colour: COLOURS.blaster },
   leader: { text: 'Leader down', icon: 'gold', colour: COLOURS.blaster },
   hay: { text: 'Hay', icon: 'gold', colour: COLOURS.blaster }

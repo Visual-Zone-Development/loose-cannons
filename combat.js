@@ -4,7 +4,6 @@
 // here draws or reads a controller, and all chance comes from the world's own seed.
 import { CUT_HALF, along, course, side } from './course.js'
 import { crash, GUNS, moveArms, moveGun, railCut } from './guns.js'
-import { ghostly } from './parts.js'
 import { locateOn, railWay, wayAt } from './ways.js'
 import { moveStorm } from './storm.js'
 import { afterStep, beforeStep, isRace, lineUp, moveRace, placeCar, racer } from './race.js'
@@ -369,7 +368,6 @@ function bump(w) {
     for (let j = i + 1; j < w.cars.length; j++) {
       // One in the air flies over the other.
       if (Math.abs((w.cars[i].height ?? 0) - (w.cars[j].height ?? 0)) > 24) continue
-      if (w.race && w.guns && (ghostly(w.cars[i]) || ghostly(w.cars[j]))) continue
       const a = w.cars[i].s, b = w.cars[j].s, dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1
       if (d >= radius * 2) continue
       const nx = dx / d, ny = dy / d, push = (radius * 2 - d) / 2
@@ -385,7 +383,7 @@ function bump(w) {
       b.vx += nx * q
       b.vy += ny * q
       if (v > 90) w.ev.push(['bump', v, (a.x + b.x) / 2, (a.y + b.y) / 2, w.cars[i], w.cars[j]])
-      if (w.race && w.guns) crash(w, w.cars[i], w.cars[j], v, nx, ny)
+      if (w.race && w.guns) crash(w, w.cars[i], w.cars[j])
     }
 }
 

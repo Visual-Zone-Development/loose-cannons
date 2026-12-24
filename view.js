@@ -10,7 +10,7 @@ import { WEATHER } from './storm.js'
 import { AMMO, GUNS } from './guns.js'
 import { there } from './coins.js'
 import { COLOURS } from './gunmarks.js'
-import { TUNE, ghostly, has, healthOf } from './parts.js'
+import { has, healthOf, levelOf } from './parts.js'
 import { WAY, waySide } from './ways.js'
 import { RACE } from './race.js'
 import { TOOLS } from './tools.js'
@@ -413,10 +413,9 @@ export function createView(canvas, { quality = 'high' } = {}) {
 
   function drawCar(k, car, x, y, h, world) {
     const { group, top, gun, front, ring, bumper, fittings, ice } = cars[k], s = car.s, turn = car.turn ?? 0
-    for (const id in fittings) fittings[id].visible = car.parts?.body === id
+    for (const id in fittings) fittings[id].visible = id === 'spikes' ? has(car, 'spikes') : levelOf(car.parts, 'armour') >= 2
     ice.visible = car.cold > 0
     gun.scale.set(car.parts?.gun === 'long' ? 1.45 : 1, car.parts?.gun ? 1.25 : 1, car.parts?.gun ? 1.35 : 1)
-    for (const w of front) w.scale.setScalar(has(car, 'big') ? 1.35 : 1)
     group.position.set(x, 1.9 + (car.height ?? 0), y)
     group.visible = !away(group.position)
     gun.visible = world?.mode !== 'race' || Boolean(car.gun)
@@ -494,15 +493,6 @@ export function createView(canvas, { quality = 'high' } = {}) {
     if (dt > 0) for (const car of world.cars) {
       const { x, y } = car.s, hop = () => (Math.random() - 0.5) * 34
       if (car.burn > 0 && Math.random() < dt * 60 * tier.puffs) puff(x + hop(), y + hop(), car.s.vx * 0.2, car.s.vy * 0.2, 0.4, 8, Math.random() < 0.5 ? '#ff7a1f' : '#ffcf33', 20, 70)
-      if (ghostly(car) && Math.random() < dt * 70 * tier.puffs) puff(x + hop(), y + hop(), -car.s.vx * 0.1, -car.s.vy * 0.1, 0.4, 9, Math.random() < 0.5 ? '#e9dcff' : '#b69cff', 14, 14)
-      if (has(car, 'field') && !(car.spin > 0) && Math.random() < dt * 34 * tier.puffs) {
-        const a = Math.random() * TAU, r = TUNE.field.r * 0.92
-        puff(x + Math.cos(a) * r, y + Math.sin(a) * r, car.s.vx, car.s.vy, 0.2, 3.5, Math.random() < 0.5 ? '#c9a2ff' : '#ffffff', 10, 0)
-      }
-      if (has(car, 'jets') && car.s.drift && !(car.air > 0) && Math.random() < dt * 90 * tier.puffs) {
-        const q = Math.random() < 0.5 ? -1 : 1, c = Math.cos(car.s.h), n = Math.sin(car.s.h)
-        puff(x - n * q * 22, y + c * q * 22, car.s.vx - n * q * 330, car.s.vy + c * q * 330, 0.26, 9, Math.random() < 0.5 ? '#ff7a1f' : '#ffcf33', 12, 8)
-      }
       if (car.cold > 0 && Math.random() < dt * 30 * tier.puffs) puff(x + hop(), y + hop(), 0, 0, 0.5, 5, Math.random() < 0.5 ? '#dff8ff' : '#8fe4ff', 16, 20)
       if (car.jolt > 0 && Math.random() < dt * 45 * tier.puffs) puff(x + hop(), y + hop(), hop() * 6, hop() * 6, 0.18, 4, Math.random() < 0.5 ? '#c9a2ff' : '#ffffff', 26, 0)
     }
@@ -655,6 +645,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
     aimRing.visible = Boolean(spot)
     if (spot) {
       aimRing.position.set(spot.x, 4.6, spot.y)
+      // Gold once a mortar has a car to follow.
+      aimRing.material.color.set(spot.on ? '#ffcf33' : '#ffffff')
       aimRing.scale.setScalar(world.race ? GUNS.mortar.blast / TOOLS.lob.blast : 1)
     }
 

@@ -179,7 +179,6 @@ export function createCarSounds(audio) {
       coin: (_, much) => (coinRun(), t(1175 * up(run), 0.09, 0.1), t(1568 * up(run), 0.16, 0.1, { at: 0.05 }), much > 4 && s('bell2', 0.4, { by: 0, rate: 1.5 })),
       sold: () => (s('bell2', 0.42, { by: 0, rate: 1.2 }), s('clip2', 0.45, { at: 0.04 }), s('conf1', 0.26, { by: 0, at: 0.1 })),
       primed: () => (s('air', 0.2, { rate: 1.3 }), t(523, 0.14, 0.13), t(784, 0.2, 0.13, { at: 0.09 })),
-      armed: () => (s('toyopen', 0.45), t(420, 0.3, 0.16, { to: 840, type: 'sine' })),
       shield: () => (s('toyopen', 0.45), t(420, 0.3, 0.16, { to: 840, type: 'sine' })),
       finish: () => [0, 4, 7, 12].forEach((k, i) => (t(C5 * up(k), i > 2 ? 0.8 : 0.22, 0.16, { at: i * 0.13, type: 'sawtooth', lp: 2400 }), s('bell2', 0.2, { at: i * 0.13, by: 0, rate: up(k) }))),
       move: () => s('tick', 0.42, { by: 0.02 }),

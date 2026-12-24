@@ -5,7 +5,8 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { createMenu } from '../menu.js'
 import { createRaceDay } from '../menus.js'
-import { PARTS, SLOTS, partsIn } from '../parts.js'
+import { openShop, stock } from '../shop.js'
+import { WARES } from '../parts.js'
 import { MAPS } from '../tracks.js'
 
 const SHAPES = [[1280, 800], [1423, 800], [1867, 800], [1280, 960]]
@@ -56,12 +57,16 @@ test('a cup is raced with one press, and its maps, and Back, are each a few dire
   assert.deepEqual([...seen].sort(), ['back', 'c0', 'c1', 'c2', 'cup'], name)
   assert.equal(press(menu, 'b'), 'back')
 }))
-test('the parts board fits every shape and text size, full columns and short ones, and every part can be reached', () => each((look, fit, name) => {
-  for (const tall of [[4, 4, 2, 2, 3], [2, 2, 4, 4, 3], [3, 3, 3, 3, 3]]) {
-    const items = Object.keys(SLOTS).flatMap((slot, c) => partsIn(slot).slice(0, tall[c]).map((part, row) => ({ id: part, label: PARTS[part].name, part, slot, row })))
-    const menu = createMenu([...items, { id: 'done', label: "I'm done" }], { style: 'console' })
-    menu.place({ look: look.board(() => ({})) })
-    sound(menu, fit, `board ${tall}, ${name}`)
+test('the shop fits every shape and text size, and everything in it can be reached', () => each((look, fit, name) => {
+  {
+    const items = stock(openShop({ parts: {}, coins: 100 })).map((id) => ({ id, label: WARES[id].name, ware: id, group: WARES[id].group }))
+    for (const it of items) {
+      const all_ = items.filter((q) => q.group === it.group)
+      Object.assign(it, { row: all_.indexOf(it), of: all_.length })
+    }
+    const menu = createMenu([...items, { id: 'undo', label: 'Undo' }, { id: 'done', label: 'To the race' }], { style: 'console' })
+    menu.place({ look: look.shop(() => ({})) })
+    sound(menu, fit, `shop, ${name}`)
     // Everything a few directions can get to, from wherever they lead.
     const seen = new Set([menu.selected.id]), queue = [menu.selected.id]
     while (queue.length) {
@@ -72,7 +77,7 @@ test('the parts board fits every shape and text size, full columns and short one
         if (!seen.has(menu.selected.id)) seen.add(menu.selected.id), queue.push(menu.selected.id)
       }
     }
-    assert.equal(seen.size, items.length + 1, `${name}: ${items.length + 1 - seen.size} out of reach`)
+    assert.equal(seen.size, items.length + 2, `${name}: ${items.length + 2 - seen.size} out of reach`)
   }
 }))
 test('left and right run through the cups in order', () => each((look) => {

@@ -1,7 +1,6 @@
 // Coins: what a race pays, and those lying on the road. Where you finish never pays, so whoever is behind can earn as
 // much as whoever leads: points are for places, coins are for what you do. They are spent in the shop, see shop.js.
 import { side } from './course.js'
-import { TUNE, has } from './parts.js'
 import { DT, N, START } from './sim.js'
 import { waySide } from './ways.js'
 
@@ -77,7 +76,7 @@ export function moveCoins(w) {
   for (const c of w.coins) if (c.free) c.age += DT
   for (const car of w.cars) {
     if (car.time || car.spin > 0 || car.height > 30) continue
-    const reach = has(car, 'magnet') ? TUNE.magnet.reach : COIN.reach
+    const { reach } = COIN
     for (const c of w.coins) {
       const dx = c.x - car.s.x, dy = c.y - car.s.y
       if (Math.abs(dx) > reach || Math.abs(dy) > reach || dx * dx + dy * dy > reach * reach || !there(c, car)) continue

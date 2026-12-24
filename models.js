@@ -140,17 +140,7 @@ export function createFittings() {
   const plate = (c) => [[box(30, 9, 2.4, -2, 14, 17), c], [box(30, 9, 2.4, -2, 14, -17), c], [box(12, 2, 24, 20, 18.6, 0), c]]
   const all = {
     spikes: mesh([...[-18, -4, 10].flatMap((x) => [spike(x, 20, -Math.PI / 2), spike(x, -20, Math.PI / 2)]), ...[-9, 0, 9].map((z) => spike(35, z, 0)), ...[-9, 0, 9].map((z) => spike(-34, z, Math.PI))]),
-    ram: mesh([[box(5, 13, 34, 33, 10, 0), '#e9e2dc'], [box(6, 5, 35, 34, 10, 0), '#f03d2e'], [box(9, 4, 4, 29, 9, 9), DARK], [box(9, 4, 4, 29, 9, -9), DARK]]),
-    armour: mesh([...plate('#8d97ad'), [box(3, 11, 30, -31, 12, 0), '#8d97ad']]),
-    mirror: mesh([...plate('#d9f3ff'), [box(3, 11, 30, 31, 12, 0), '#d9f3ff']]),
-    magnet: mesh([[box(5, 5, 16, -24, 34, 0), '#f03d2e'], [box(13, 5, 5, -18, 34, 7), '#f03d2e'], [box(13, 5, 5, -18, 34, -7), '#f03d2e'], [box(4, 5.4, 5.4, -10, 34, 7), '#f4f6ff'], [box(4, 5.4, 5.4, -10, 34, -7), '#f4f6ff']]),
-    oil: mesh([[cyl(6, 6, 24, 10).rotateX(Math.PI / 2).translate(-24, 24, 0), '#3a3158'], [cyl(6.4, 6.4, 3, 10).rotateX(Math.PI / 2).translate(-24, 24, 0), '#ffcf33']]),
-    repair: mesh([[box(13, 8, 15, -21, 24, 0), '#ffffff'], [box(3.4, 8.6, 10, -21, 24, 0), '#e8402f'], [box(9, 8.6, 3.4, -21, 24, 0), '#e8402f']]),
-    trunk: mesh([[lumpy(9, 1, 0).translate(-23, 27, 0), '#2b2840'], [cyl(2, 2, 7, 6, -23, 37, 0), '#ffcf33']]),
-    field: mesh([...[-1, 1].flatMap((q) => [[cyl(2.4, 2.4, 22, 6, -20, 32, q * 9), '#8d97ad'], [lumpy(4.6, 1, 0).translate(-20, 44, q * 9), '#c9a2ff']])]),
-    jets: mesh([...[-12, 6].flatMap((x) => [-1, 1].map((q) => [cyl(3.4, 4.4, 9, 8).rotateX((q * Math.PI) / 2).translate(x, 11, q * 19), '#ff7a2a']))]),
-    piggy: mesh([[lumpy(9, 1, 0).scale(1.2, 0.9, 0.9).translate(-22, 28, 0), '#ff8fb4'], [box(4, 5, 7, -9.5, 28, 0), '#ff6f9c']]),
-    lap: mesh([[cyl(8, 8, 3, 6).translate(-22, 29, 0), '#7fe3ff']])
+    armour: mesh([...plate('#8d97ad'), [box(3, 11, 30, -31, 12, 0), '#8d97ad']])
   }
   const g = new THREE.Group()
   for (const k in all) g.add(all[k])
