@@ -15,7 +15,7 @@ export const STORMS = {
   rain: { name: 'Thunderstorm', grip: 0.38, drift: 0.54, accel: 0.76, top: 0.92, carry: 0.72, puddles: true, lightning: true },
   sand: { name: 'Sandstorm', tip: 'Get the wind behind you', dim: 0.35, grip: 0.48, drift: 0.62, accel: 0.78, top: 0.92, carry: 0.76, gusts: true },
   mud: { name: 'Autumn gale', grip: 0.34, drift: 0.5, accel: 0.64, top: 0.89, carry: 0.7, puddles: true },
-  fog: { name: 'Sea fog', tip: 'Nobody can lock on to you inside it', banks: true, grip: 0.42, drift: 0.56, accel: 0.76, top: 0.92, carry: 0.72 },
+  fog: { name: 'Sea fog', tip: 'Rivals cannot aim at you inside it', banks: true, grip: 0.42, drift: 0.56, accel: 0.76, top: 0.92, carry: 0.72 },
   // In snow these are for fresh snow, deep and slow; where cars have been it is nearly as good as dry.
   snow: { name: 'Blizzard', tip: 'Follow the tracks', dim: 0.2, grip: 0.26, drift: 0.42, accel: 0.5, top: 0.78, carry: 0.68, clears: true },
   night: { name: 'Night storm', dim: 0.55, grip: 0.42, drift: 0.57, accel: 0.78, top: 0.92, carry: 0.74, puddles: true, lightning: true }

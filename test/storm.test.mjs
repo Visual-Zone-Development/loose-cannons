@@ -183,19 +183,24 @@ test('sea fog lies in banks, with clear road between them', () => {
   w.storm.amt = 0
   assert.equal(fogAt(w.storm, ...at(thick.indexOf(Math.max(...thick)))), 0)
 })
-test('nobody can lock on to a car in a bank of fog, until the lighthouse finds it', () => {
-  const w = world('driftwood', 77773, { rivals: 1, parts: [{ gun: 'mortar' }] }), [me, foe] = w.cars, { lamp } = w.storm
+test('no gun bends towards a car in a bank of fog, until the lighthouse finds it', () => {
+  const w = world('driftwood', 77773, { rivals: 1, parts: [{ gun: 'long' }] }), [me, foe] = w.cars, { lamp } = w.storm
   w.storm.lamp = null
   w.storm.amt = 1
   w.race.count = 0
   const k = Array.from({ length: N }, (_, i) => i).find((i) => i > 100 && fogAt(w.storm, ...at(i)) > 0.9), [x, y] = at(k), back = at(k - 25)
-  giveGun(me, 'mortar')
+  giveGun(me, 'long')
   const seen = () => {
     Object.assign(me.s, { x: back[0], y: back[1], vx: 0, vy: 0, k: k - 25, on: null })
     Object.assign(foe.s, { x, y, vx: 0, vy: 0, k, on: null })
-    me.gun.n = GUNS.mortar.shots
-    stepWorld(w, noIn(), 'go', KART)
-    return me.spot?.on === foe
+    Object.assign(me, { gap: 0, load: 0 })
+    me.gun.n = GUNS.long.shots
+    w.shots.length = 0
+    // A little beside it: near enough for the gun to help.
+    const a = Math.atan2(y - back[1], x - back[0]) + GUNS.assist * 0.7
+    me.s.aim = a
+    stepWorld(w, { ...noIn(), ax: Math.cos(a), ay: Math.sin(a), fire: true }, 'go', KART)
+    return Math.abs(w.shots.find((b) => b.by === me).a - a) > 0.01
   }
   assert.ok(!seen() && hidden(w, foe))
   w.storm.lamp = { ...lamp, a: Math.atan2(y - lamp.y, x - lamp.x) }

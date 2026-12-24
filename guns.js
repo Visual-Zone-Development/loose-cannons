@@ -4,7 +4,6 @@
 // Like race.js it never changes how the car drives.
 import { CUT_HALF, along, side } from './course.js'
 import { waySide } from './ways.js'
-import { PAY, leading, pay, spill } from './coins.js'
 import { blind, hidden } from './storm.js'
 import { TUNE, has, healthOf, levelOf } from './parts.js'
 import { DT, HALF, LIMIT, N, TAU, TUNING, clamp, lerp, near, wrap } from './sim.js'
@@ -15,12 +14,10 @@ export const GUNS = {
   // size: how much wider than itself a car is to this gun. spray: how many at once and how far apart. dose: how much of its
   // ammo's effect one shot carries. reload: from the last shot to a full clip; idle: how long without firing before a part-used one is filled.
   blaster: { name: 'Blaster', shots: 6, gap: 0.2, speed: 1150, life: 0.55, harm: 7, size: 9, dose: 1, reload: 1.8, idle: 1.4 },
-  clip: { name: 'Long clip', shots: 10, gap: 0.2, speed: 1150, life: 0.55, harm: 7, size: 9, dose: 1, reload: 2.7, idle: 1.8 },
   long: { name: 'Longshot', shots: 2, gap: 0.45, speed: 1900, life: 0.55, harm: 21, size: 8, dose: 2.4, reload: 2.5, idle: 2 },
   scatter: { name: 'Scatter', shots: 3, gap: 0.6, speed: 1000, life: 0.3, harm: 5, size: 5, dose: 0.45, spray: [6, 0.2], reload: 2.3, idle: 1.6 },
   rocket: { name: 'Rockets', shots: 2, gap: 0.8, speed: 760, life: 1.1, harm: 30, size: 14, dose: 3, blast: 95, near: 14, shove: 220, reload: 4.4, idle: 3.4 },
   // reach: how far off it is any use, where that isn't its speed for its life.
-  mortar: { name: 'Mortar', shots: 3, gap: 0.9, speed: 800, life: 0.8, reach: 600, harm: 20, size: 0, dose: 2.2, blast: 115, near: 22, shove: 240, nearest: 150, furthest: 640, cone: 0.7, follow: 0.6, reload: 3, idle: 2.4 },
   mines: { name: 'Mine dropper', shots: 3, gap: 0.7, speed: 1, life: 1, reach: 0, harm: 28, size: 0, dose: 2, blast: 84, near: 16, shove: 200, arm: 0.7, lasts: 14, trigger: 44, apart: 52, most: 36, reload: 3.6, idle: 3 },
   boomerang: { name: 'Boomerang', shots: 1, gap: 0.2, speed: 980, life: 1.7, reach: 480, harm: 15, size: 15, dose: 1.8, turns: 0.68, reload: 1.8, idle: 1 },
   burst: { name: 'Burst', shots: 4, gap: 0.75, speed: 1250, life: 0.52, harm: 6, size: 9, dose: 0.8, quick: [3, 0.07], reload: 2.2, idle: 1.6 },
@@ -41,7 +38,6 @@ export const AMMO = {
   blast: { harm: 0.85, r: 72, splash: 0.6, shove: 60, reload: 1.3, wider: 1.4 },
   shock: { harm: 0.75, time: 0.35, most: 1, top: 0.9 },
   leech: { harm: 0.75, back: 0.7 },
-  gold: { harm: 0.75 },
   pierce: { harm: 0.8, most: 3 },
   slug: { harm: 1, speed: 0.78, push: 95, most: 260 }
 }
@@ -68,7 +64,6 @@ export function harm(w, car, n, by, knock = false) {
   car.calm = 0
   if (by && by !== car) {
     by.hits++
-    pay(w, by, n / PAY.harm, 'hit')
   }
   if (car.health > 0) {
     w.ev.push(['hurt', car, by])
@@ -77,11 +72,7 @@ export function harm(w, car, n, by, knock = false) {
   Object.assign(car, { health: 0, spin: GUNS.wreck, gun: null, cold: 0, chill: 0, burn: 0, jolt: 0, charge: 0, lock: false, queue: 0, spot: null })
   Object.assign(car.s, { boost: 0, charge: 0, drift: false })
   w.ev.push(['out', car, by])
-  if (by && by !== car) {
-    pay(w, by, PAY.wreck, 'wreck')
-    if (leading(w) === car) pay(w, by, PAY.leader, 'leader')
-  }
-  spill(w, car)
+  if (by && by !== car) w.ev.push(['credit', by, w.cars.every((c) => c === car || c.prog <= car.prog) ? 'leader' : 'wreck'])
   return true
 }
 /** Set a car alight for this many more seconds. */
@@ -118,7 +109,6 @@ function dose(w, car, b, dealt) {
     car.s.vy += Math.sin(b.a) * push
   }
   if (b.ammo === 'leech') b.by.health = Math.min(healthOf(b.by), b.by.health + dealt * A.back)
-  if (b.ammo === 'gold') pay(w, b.by, dealt / PAY.gold, 'gold')
 }
 /** One shot finding a car: the damage, then the ammo. */
 function strike(w, car, b, n) {
@@ -167,34 +157,10 @@ function send(w, car, kind, a, more = {}) {
   const X = GUNS[kind], s = car.s, ammo = car.parts?.ammo, v = X.speed * (AMMO[ammo]?.speed ?? 1)
   w.shots.push({ kind, ammo, by: car, x: s.x + Math.cos(a) * 30, y: s.y + Math.sin(a) * 30, vx: Math.cos(a) * v + s.vx, vy: Math.sin(a) * v + s.vy, a, t: X.life, life: X.life, ...more })
 }
-/**
- * Where a mortar's bomb is meant for: { x, y, on }. Anyone roughly the way the stick points will do, or whoever is nearest with the
- * stick let go: at this speed there is no time to judge a distance. With nobody there, as far as the stick is pushed.
- */
-function spotFor(w, car, I) {
-  const X = GUNS.mortar, s = car.s
-  let best = 1e9, spot = null
-  const look = (q, cone, on) => {
-    const d = Math.hypot(q.x - s.x, q.y - s.y), off = Math.abs(wrap(Math.atan2(q.y - s.y, q.x - s.x) - s.aim))
-    if (d > X.furthest || (s.aiming && off > cone)) return
-    const score = d + (s.aiming ? off * 500 : 0)
-    if (score < best) (best = score), (spot = { x: q.x, y: q.y, on })
-  }
-  for (const c of w.cars) if (c !== car && !(c.spin > 0) && !(c.safe > 0) && !c.time && !hidden(w, c)) look(c.s, X.cone, c)
-  if (!spot && s.aiming) for (const q of w.traps) if (!(q.down > 0)) look(q, 0.25, null)
-  if (spot) return spot
-  const m = Math.hypot(I.ax, I.ay), far = clamp(I.far ?? (s.aiming ? lerp(X.nearest, X.furthest, clamp((m - 0.3) / 0.65, 0, 1)) : 380), X.nearest, X.furthest)
-  return { x: s.x + Math.cos(s.aim) * far, y: s.y + Math.sin(s.aim) * far, on: null }
-}
 /** What pulling the trigger does with each gun. power: how full a charge cannon was. */
 function release(w, car, power) {
   const { kind } = car.gun, X = GUNS[kind], s = car.s, ammo = car.parts?.ammo
-  if (kind === 'mortar') {
-    // On to a car, or on to the road ahead, which this car is moving along too.
-    const { x, y, on } = car.spot, v = on ? on.s : s
-    w.bombs.push({ kind, ammo, by: car, on, fx: s.x, fy: s.y, x: x + v.vx * X.life, y: y + v.vy * X.life, age: 0 })
-  }
-  else if (kind === 'mines') {
+  if (kind === 'mines') {
     // Three across, with room to go round.
     for (const o of [-X.apart, 0, X.apart]) {
       const x = s.x - Math.cos(s.h) * 72 - Math.sin(s.h) * o, y = s.y - Math.sin(s.h) * 72 + Math.cos(s.h) * o, [k] = near(x, y), [px, py, h] = side(k, 0)
@@ -222,7 +188,6 @@ function shoot(w, car, I) {
     w.ev.push(['shot', car, kind])
   }
   const can = car.gun.n > 0 && !(car.load > 0) && !(car.gap > 0) && !(car.spin > 0)
-  car.spot = kind === 'mortar' && can ? spotFor(w, car, I) : null
   let power = 1
   if (kind === 'charge') {
     if (!can) return void Object.assign(car, { charge: 0, lock: false })
@@ -303,7 +268,7 @@ function spring(w, q, by) {
 }
 
 /** How many hits on the gate a shot counts for. */
-const worth = (kind, power = 1) => (kind === 'rocket' || kind === 'mortar' ? GUNS.open : kind === 'charge' ? Math.max(1, power * GUNS.open) : kind === 'scatter' || kind === 'burst' ? 0.5 : 1)
+const worth = (kind, power = 1) => (kind === 'rocket' ? GUNS.open : kind === 'charge' ? Math.max(1, power * GUNS.open) : kind === 'scatter' || kind === 'burst' ? 0.5 : 1)
 function hitTrap(w, q, b) {
   if (q.kind !== 'gate') return spring(w, q, b.by)
   q.left -= worth(b.kind, b.power)
@@ -363,19 +328,8 @@ function moveShots(w) {
   w.shots = w.shots.filter((b) => b.t > 0)
 }
 
-/** Bombs on their way down, and mines waiting for someone. */
-function moveBombs(w) {
-  for (const b of w.bombs) {
-    const { life, follow } = GUNS.mortar
-    b.age += DT
-    // It goes after its car for the first part of the way; the last of it is the time there is to get out from under.
-    if (b.on && !(b.on.spin > 0) && !hidden(w, b.on) && b.age < life * follow) Object.assign(b, { x: b.on.s.x + b.on.s.vx * (life - b.age), y: b.on.s.y + b.on.s.vy * (life - b.age) })
-    if (b.age < life) continue
-    const trap = w.traps.find((q) => !(q.down > 0) && Math.hypot(q.x - b.x, q.y - b.y) < GUNS.mortar.blast)
-    if (trap) hitTrap(w, trap, b)
-    blow(w, b)
-  }
-  if (w.bombs.length) w.bombs = w.bombs.filter((b) => b.age < GUNS.mortar.life)
+/** Mines waiting for someone. */
+function moveMines(w) {
   const M = GUNS.mines
   for (const m of w.mines) {
     m.age += DT
@@ -408,7 +362,7 @@ export function moveGun(w, car, I) {
     w.ev.push(['bale', car, z.x, z.y])
     s.vx *= GUNS.bale.slow
     s.vy *= GUNS.bale.slow
-    if (z.by && z.by !== car && !(car.safe > 0)) pay(w, z.by, PAY.hay, 'hay')
+    if (z.by && z.by !== car && !(car.safe > 0)) w.ev.push(['credit', z.by, 'hay'])
     harm(w, car, GUNS.bale.harm, z.by, true)
   }
 }
@@ -417,7 +371,7 @@ export function moveArms(w) {
   w.gate = Math.max(0, w.gate - DT)
   for (const q of [...w.traps, ...w.pickups]) if (q.down > 0) q.down -= DT
   moveShots(w)
-  moveBombs(w)
+  moveMines(w)
   for (const b of w.blasts) b.t -= DT
   w.blasts = w.blasts.filter((b) => b.t > 0)
 }

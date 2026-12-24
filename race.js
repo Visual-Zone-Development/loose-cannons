@@ -1,7 +1,6 @@
 // The drift race: grid, countdown, positions, finish, the jump, boost chains, and the drivers who race you.
 // No shooting. Like combat.js it only wraps the driving in sim.js; stepWorld() there calls in here.
 import { side } from './course.js'
-import { PAY, layCoins, moveCoins, pay, there } from './coins.js'
 import { AMMO, GUNS, gunplay, harm, ignite, throughCut } from './guns.js'
 import { TUNE, has, healthOf, inStorm, tuned } from './parts.js'
 import { WAY, waySide, wayAt } from './ways.js'
@@ -65,14 +64,11 @@ export function rampAt() {
 export function lineUp(w, round = 2, guns = false, storm = false) {
   w.guns = guns
   w.pickups = []
-  // Where the roads join it all happens at once: rows of coins right across.
-  const rows = guns ? w.crates.map((q) => [q.k, q.off]) : []
   w.crates = []
-  w.coins = []
   if (!guns) w.traps = []
   // Seeds close together start alike; a few turns set them apart.
   for (let i = 0; i < 6; i++) roll(w)
-  // What lies on the ways: strips on one, coins and repairs on the other.
+  // What lies on the ways: strips on one, repairs on the other.
   const strips = []
   for (const way of w.ways) {
     const put = (f, off) => {
@@ -83,7 +79,7 @@ export function lineUp(w, round = 2, guns = false, storm = false) {
     const n = clamp(Math.round(way.extra / 18) + (way.kind === 'boost' ? 3 : -1), way.kind === 'boost' ? 4 : 0, 9)
     for (let i = 0; i < n; i++) strips.push(put(0.24 + (0.6 * i) / Math.max(1, n - 1), [44, -44, 0][i % 3]))
     if (guns && way.kind === 'supply') {
-      w.pickups.push(put(0.62, -30), put(0.8, 40))
+      w.pickups.push(put(0.3, 34), put(0.55, -38), put(0.8, 34))
     }
   }
   // Who is quick today: the three rivals' skills, dealt out afresh each race.
@@ -93,12 +89,11 @@ export function lineUp(w, round = 2, guns = false, storm = false) {
   const kind = storm && stormHere(w.seed)
   w.storm = kind ? newStorm(w, kind) : null
   for (const c of w.cars) placeCar(c)
-  if (guns) w.coins = layCoins(w, rows)
 }
 export function placeCar(c) {
   const [back, off] = GRID[c.id], k = START + back, [x, y, h] = side(k, off)
   Object.assign(c.s, { on: null, x, y, h, px: x, py: y, ph: h, aim: h, k: (k + N) % N })
-  Object.assign(c, { safe: 0, shield: 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, wet: false, parts: c.parts ?? {}, health: healthOf(c), gun: null, load: 0, still: 0, charge: 0, lock: false, queue: 0, queueT: 0, spot: null, nitro: has(c, 'nitro'), extraHeld: false, wasFast: 0, cold: 0, chill: 0, thaw: 0, burn: 0, jolt: 0, tick: 0, pricked: 0, trail: 0, purse: 0, owed: {}, earned: {}, ahead: {}, passed: {}, gap: 0, spin: 0, turn: 0, calm: 9, time: 0, best: 0, place: c.id ? c.id : 4 })
+  Object.assign(c, { safe: 0, shield: 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, wet: false, parts: c.parts ?? {}, health: healthOf(c), gun: null, load: 0, still: 0, charge: 0, lock: false, queue: 0, queueT: 0, spot: null, nitro: has(c, 'nitro'), extraHeld: false, wasFast: 0, cold: 0, chill: 0, thaw: 0, burn: 0, jolt: 0, tick: 0, pricked: 0, trail: 0, gap: 0, spin: 0, turn: 0, calm: 9, time: 0, best: 0, place: c.id ? c.id : 4 })
 }
 
 /** First to last: those who have finished, then by how far they have come. */
@@ -178,11 +173,6 @@ export function racer(w, car, skill = car.skill ?? SKILL[car.id], how = 'drift')
   }
   // Round most of the mines it can see.
   for (const q of w.mines) if (how === 'drift' && q.by !== car && (car.id + q.n) % 2 && !q.way === !way && !way && ahead(q) > 0 && ahead(q) < 34 && Math.abs(q.off - lane) < 60) lane = q.off > 0 ? q.off - 70 : q.off + 70
-  // Along a row of coins, whichever is nearer.
-  if (w.guns && how === 'drift') {
-    const c = w.coins.filter((q) => !q.free && on(q) && ahead(q) > 0 && ahead(q) < 30 && there(q, car)).sort((a, b) => Math.abs(a.off - ai.lane) - Math.abs(b.off - ai.lane))[0]
-    if (c) lane = c.off
-  }
   if (how === 'drift' && car.health < 60) for (const q of w.pickups) if (!(q.down > 0) && on(q) && ahead(q) > 0 && ahead(q) < 34) lane = q.off
   // Round whoever is just ahead, on the side with more room, rather than into the back of them.
   const c = Math.cos(s.h), n = Math.sin(s.h)
@@ -289,9 +279,6 @@ export function afterStep(w, car) {
       car.chain = Math.min(RACE.chain.most, car.chain + 1)
       car.chainT = RACE.chain.grace
       if (car.chain > 1) w.ev.push(['chain', car, car.chain])
-      if (w.guns) {
-        pay(w, car, PAY.drift[e[1]], 'drift')
-      }
     }
     if (e[0] === 'wall' && has(car, 'wall')) {
       // Along the barrier as fast as it came.
@@ -316,7 +303,6 @@ export function afterStep(w, car) {
       const clean = Boolean(s.on) || near(s.x, s.y)[1] < HALF + 12
       if (clean) Object.assign(s, { boost: Math.max(s.boost, J.land), boostN: Math.max(s.boost > 0 ? s.boostN : 0, 1) })
       w.ev.push(['land', car, clean])
-      if (clean) pay(w, car, PAY.land, 'land')
     }
   } else if (R.ramp) {
     const q = R.ramp, dx = s.x - q.x, dy = s.y - q.y, f = dx * Math.cos(q.h) + dy * Math.sin(q.h), o = dy * Math.cos(q.h) - dx * Math.sin(q.h), on = Math.abs(o) < RAMP.half && Math.abs(f) < RAMP.long / 2
@@ -417,7 +403,6 @@ function meet(w, car) {
 /** Once a step for the race itself: the lights, then the clock. */
 export function moveRace(w) {
   const R = w.race
-  if (w.guns && !(R.count > 0)) moveCoins(w)
   for (const z of w.hazards) z.age += DT
   if (w.hazards.some((z) => z.age >= z.life)) w.hazards = w.hazards.filter((z) => z.age < z.life)
   if (R.count > 0) {

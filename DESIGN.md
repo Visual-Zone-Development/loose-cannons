@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.25.0*
+*Status: a test, not the game · Version: 0.26.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -70,7 +70,7 @@ On unless Car setup → Right stick says Nothing. Rules, numbers (`GUNS`) and th
   your car has one piece for each shot, in the gun's own colour, and fills in white as it reloads (`gunmarks.js`). With ammo in, the ring has the ammo's colour. A badge jumps out
   over the car for what matters: frozen, on fire, shocked, a wreck that pays. The shield's thin circle lies inside the ring.
 - **Health is 100** and a blaster hit takes 7. A hit does nothing to the driving. At nothing the car spins for 1.1 s and comes back whole,
-  2.5 s untouchable. A small bar shows over a car that has lost some; under 35 it smokes. In scripted races the
+  2.5 s untouchable. Yours always shows as a bar above the ring (under it, it could not be seen); a small bar shows over a rival that has lost some; under 35 it smokes. In scripted races the
   player takes about ten hits a race and is wrecked in one race of every five or six.
 - **Things to shoot**, each under its pink symbol: **hay**, which one shot brings down across the road for 9 s, and the **gate** of the
   shortcut, which takes three hits (or one rocket), counted for everyone, and then stays open for 9 s. On the road the hay leaves a gap; at a fork it
@@ -81,42 +81,39 @@ On unless Car setup → Right stick says Nothing. Rules, numbers (`GUNS`) and th
 - **Rivals** shoot at whoever they pick at random, not at someone just hit, and go for the gate, hay that would land in front of
   someone else, and signs. They take an open shortcut about two times in three, and sometimes miss the turning.
 
-## Coins and the shop
-The owner's idea (2026-12-24): earn a currency by doing things in a cup's races, spend it on the car between them, and make every cup play out differently.
-- **Coins are for what you do, points for where you come** (`coins.js`). Place never pays, so whoever is behind can earn as much as whoever leads: drift
-  boosts, damage, wrecks (more for the leader), hay on someone, clean landings, overtaking. Coins on the road are each car's own, once a lap, so
-  nobody can clear them; a wreck spills some for anyone else. `test/shop.test.mjs` holds that last place earns at least 70% of what first does.
-- **A shop of your own, on one screen, with ten things in it** (`shop.js`), before each race of a cup. The first shop was shared, took turns and had 46
-  parts in five slots; the owner found it overwhelming and disliked sharing (2026-12-24), and picked this layout from three. Keep it at about ten.
-  - **Weapon:** three of the nine guns, others each visit, so all nine come by in a cup.
-  - **Weapon upgrades:** Damage and Reload, three levels each, and one special ammo. They stay when you change gun.
-  - **Car upgrades:** Speed, Boost, Grip, Armour, four levels each, every level dearer. Filling one adds something: nitro once a lap (R1 or E), a trail of
-    fire behind long boosts, hardly any speed lost along barriers, spikes.
-  - Undo takes back this visit's buys one at a time. You see the next map and its storm. Rivals shop out of sight, each to a taste of its own.
+## The weapon and the shop
+What makes every cup play out differently. Coins, prices and the shared shop came and went in 0.22 to 0.25: the owner always had enough to buy
+everything, so coins meant nothing (2026-12-24).
+- **One weapon a cup**, chosen before it from eight (`guns` screen), then made better race by race. Learning to hit with one gun is the skill the owner
+  likes. Quick race takes the last one chosen. Each rival has another.
+- **A shop of your own, one pick a visit** (`shop.js`), before each race: three picks a cup. Picks not used, as after Quick race, wait for the next visit.
+  Eight things on one screen, never more than about ten (46 parts were overwhelming):
+  - **Weapon upgrades:** Damage and Reload, two levels each, and two kinds of ammo, others each visit.
+  - **Car upgrades:** Speed, Boost, Grip, Armour, two levels each. The second adds something: nitro once a lap (R1 or E), a trail of fire behind
+    long boosts, hardly any speed lost along barriers, spikes. So a cup is enough to fill one thing and start another.
+- **What sets cups apart:** everyone starts with one level of something (`GIFTS`): Boost in Sunny, Armour in Sunset, by chance in Surprise.
+- **What is coming and how you stand** (asked for 2026-12-24): the cup's three races with their storms, and the standings, are on the shop, the map before a race
+  and the result.
 - **What it all does** is in `parts.js` (`WARES`, `TUNE`). No car upgrade may make a car more than a tenth quicker round a track (a test).
-  **A car with nothing bought drives exactly as before**: `tuned` hands back the very same handling.
+  **A car with nothing picked drives exactly as before**: `tuned` hands back the very same handling.
 - **Guns that are more than a shot:** mines drop three across behind you, with room to go round; a boomerang may hit going and coming, and is ready again
   when caught; a burst is three shots from one pull; the charge cannon fires when let go, and its line shows everyone.
-- **The mortar finds its own target** (the owner found it really hard to use, 2026-12-24): anyone within 40 degrees of the stick, or the nearest car with the
-  stick let go. The ring on the ground turns gold when it has someone. The bomb follows them for the first 60% of its flight and then comes down where they
-  were, so they can still get away. It hits so often that its damage is low (20).
-- **Watch the balance:** measure damage from health lost, once a step, not per hit. The mortar did twice what any other gun did before its damage came down.
+- **Gone:** the mortar (hard to use, then with lock-on no skill at all), Long clip, Gold ammo, Bouncer, Tail gun.
+- **Watch the balance:** measure damage from health lost, once a step, not per hit.
 - **Ice slows** (the owner, 2026-12-24): top speed to 62% for 0.6 s a blaster hit, 1.8 s at most, then 1.5 s in which it can't freeze again, so nobody is held
   there.
-- **What makes cups differ**: one car upgrade at half price (Sunny: Boost; Sunset: Armour; Surprise: by chance) and a rule (Sunny: drifting pays double; Sunset:
-  hits and wrecks do; Surprise: one of five by chance).
-- **Economy**: 100 coins to start, roughly 70 to 120 a race. A cup pays for a gun, an ammo and one or two car upgrades, not everything.
+- **Fire has to be seen** (the owner, 2026-12-24): burning road is a bright patch with a dark edge as wide as what it burns; a burning car has flames, an orange
+  health bar behind a flame, a badge, and fire at the edges of its own screen. A puddle puts it out.
 - **Races on their own** have no shop: Garage → Car for single races, free, and each rival gets as much as you do. Best times are kept apart by what is on the car.
-  Quick race on a cup starts at once with nothing bought; the coins wait for the shop before race two.
 
 ## Room, then chaos
 The rhythm of a lap, after Mario Kart (asked for 2026-12-23): long forks to breathe and pick a road in, and places where the roads join and it all
 happens at once.
 - **Roads** are 310 wide, the other roads of a fork 240 (the older tracks are 190).
 - **Forks:** every race track splits twice, for 42 to 70% of the lap in all, 5 to 9 seconds each. The other road is a curve of its own across open ground
-  (`ways.js`), not a lane beside the first. One has boost strips, enough to make up for its extra length; the other has coins and two repairs and costs
+  (`ways.js`), not a lane beside the first. One has boost strips, enough to make up for its extra length; the other has three repairs and costs
   a scripted driver about half a second. A board where they part shows which.
-- **Joins:** four short rows of coins right across the road, then hay on both sides.
+- **Joins:** hay on both sides.
 - **Where a car is:** a car on another road remembers it (`s.on`) until it is back, and that road says how far round the lap it is. The nearest piece
   of track would be wrong, and once threw cars across the map.
 
@@ -152,7 +149,7 @@ mock-ups: all six kinds, and "a real change" to the driving. Rules and every num
 | Picnic Park | Thunderstorm | Puddles slow you; lightning marks a spot for 1.5 s, then strikes it |
 | Palm Bay | Sandstorm | A gust every 4.6 s pushes every car the same way. An arrow at your car shows which way a second before; from behind it adds up to 17% speed |
 | Timber Valley | Autumn gale | The least grip after snow, and puddles of mud |
-| Driftwood Coast | Sea fog | Lies in banks with clear road between. In a bank you see a little way, and no gun can lock on to you. The lighthouse beam goes round and shines through |
+| Driftwood Coast | Sea fog | Lies in banks with clear road between. In a bank you see a little way, and no gun's aim bends towards you. The lighthouse beam goes round and shines through |
 | Pinewood Pass | Blizzard | Fresh snow is deep, slow and the slipperiest; where cars have been it is nearly dry for about 38 s, so whoever leads ploughs for the rest |
 | Lantern Loop | Night storm | Dark but for headlights, with puddles and lightning |
 
@@ -324,6 +321,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.26.0: Pick one weapon for the cup and one upgrade a shop; coins and the mortar are gone. The cup's races and standings on every screen between races. Your health above the ring, nothing in the bottom right corner, and fire you can see.
 - 0.25.0: Gusts you can see coming and use, tracks worth following in the snow, fog in banks with a lighthouse beam, and rivals who can't see through it.
 - 0.24.0: The shop is your own, on one screen: a weapon, weapon upgrades and car upgrades in levels. The other parts are gone. The mortar locks on to cars.
 - 0.23.0: Sixteen new parts, picked by the owner from a list; Bouncer and Tail gun taken out.

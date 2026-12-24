@@ -2,7 +2,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BADGE, BADGES, COLOURS, badgeAt, drawBadge, drawRing, drawWind, ringOf } from '../gunmarks.js'
+import { BADGE, BADGES, COLOURS, badgeAt, drawBadge, drawRing, drawWind, barAt, healthMark, ringOf } from '../gunmarks.js'
 import { AMMO, GUNS, giveGun } from '../guns.js'
 
 globalThis.Path2D ??= class {}
@@ -22,7 +22,7 @@ function paper() {
 }
 
 test('the ring has one piece for each shot of the gun, in that gun\'s colour', () => {
-  for (const kind of ['blaster', 'clip', 'long', 'scatter', 'rocket', 'mortar', 'mines', 'boomerang', 'burst', 'charge']) {
+  for (const kind of ['blaster', 'long', 'scatter', 'rocket', 'mines', 'boomerang', 'burst', 'charge']) {
     const ring = ringOf(car(kind))
     assert.deepEqual([ring.size, ring.full, ring.colour], [GUNS[kind].shots, GUNS[kind].shots, COLOURS[kind]], kind)
   }
@@ -83,4 +83,15 @@ test('the wind arrow shows beside the car only from the warning on, pointing the
   drawWind(g, { warn: 0.5, gust: 0, wind: Math.PI, amt: 1 }, 0, at)
   assert.equal(drawn, 1)
   assert.ok(Math.abs(Math.abs(turned) - Math.PI) < 1e-6)
+})
+test('your health shows above the ring, clear of it, all of the time, and a burning car says so', () => {
+  const at = { x: 400, y: 300, k: 60 }, b = barAt(at)
+  // The ring is 1.12 k round, seen at a slant, and its line is 0.29 k thick.
+  assert.ok(b.y + b.h < at.y - (1.12 + 0.145) * 0.8 * at.k)
+  const car = { health: 100, spin: 0, burn: 0, parts: {} }
+  assert.equal(healthMark(car).left, 1)
+  assert.equal(healthMark({ ...car, health: 70, parts: { armour: 1 } }).left, 0.5)
+  const calm = healthMark({ ...car, health: 60 }), hot = healthMark({ ...car, health: 60, burn: 1 })
+  assert.ok(!calm.burning && hot.burning && hot.colour !== calm.colour)
+  assert.equal(healthMark({ ...car, spin: 1 }), null)
 })

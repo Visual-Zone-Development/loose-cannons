@@ -52,7 +52,7 @@ test('a half-used clip fills when left alone, and holding the trigger never beat
   assert.ok(kinds(go(w, cycle * 3 - 0.1, firing(0)), 'shot').length <= GUNS.blaster.shots * 3 + 1)
 })
 test('a gun that was bought is kept all race, and reloads by itself like the blaster', () => {
-  for (const kind of ['scatter', 'rocket', 'clip', 'long', 'mortar', 'mines']) {
+  for (const kind of ['scatter', 'rocket', 'long', 'mines']) {
     const { w, me } = world()
     me.parts = { gun: kind }
     const X = GUNS[kind], ev = go(w, X.shots * X.gap + X.reload + 0.3, firing(0)), mine = kinds(ev, 'shot')
@@ -81,7 +81,7 @@ test('a hit costs health and nothing else; it takes many to wreck a car, which t
   assert.equal(harm(w, foe, 50, me), false)
 })
 test('pointing at a car that drives along with you hits it, with every gun', () => {
-  for (const kind of ['blaster', 'scatter', 'rocket', 'burst', 'mortar', 'boomerang']) {
+  for (const kind of ['blaster', 'scatter', 'rocket', 'burst', 'boomerang']) {
     const { w, me, foe } = world(1)
       let i = 0
     const hold = () => {
@@ -211,14 +211,14 @@ test('races with guns finish, rivals shoot at cars and at the track, and nobody 
     }
     assert.ok(me.time > 0, `${n} never finished`)
   }
-  for (const kind of ['coin', 'shot', 'hurt', 'trap']) assert.ok(seen.has(kind), kind)
+  for (const kind of ['credit', 'shot', 'hurt', 'trap']) assert.ok(seen.has(kind), kind)
   assert.ok(wrecks <= 9, `${wrecks} wrecks in four races`)
   setTrack('switchback')
 })
 test('without guns the race is as it was: nothing to pick up or shoot', () => {
   const { w } = world(3, false)
-  assert.ok(!w.coins.length && !w.traps.length && !w.pickups.length)
+  assert.ok(!w.traps.length && !w.pickups.length)
   const ev = go(w, 20)
-  assert.ok(!['coin', 'shot', 'hurt', 'trap', 'perk', 'hit'].some((k) => kinds(ev, k).length))
+  assert.ok(!['credit', 'shot', 'hurt', 'trap', 'perk', 'hit'].some((k) => kinds(ev, k).length))
   assert.ok(TRACKS.switchback.race && at(0))
 })

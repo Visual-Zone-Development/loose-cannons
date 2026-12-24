@@ -109,9 +109,7 @@ const SHIELD = 'M24 3 42 10c0 17-5 28-18 35C11 38 6 27 6 10Z'
 export const PART_ICONS = {
   scatter: [['M7 24h8M19 24 41 9M19 24h25M19 24l22 15', 6]],
   rocket: [['M42 6C28 7 19 14 13 24l11 11C34 29 41 20 42 6ZM11 27l-6 4 5 2 5 5 2 5 4-6Z']],
-  clip: [['M6 40V17q5-11 10 0v23zM19 40V17q5-11 10 0v23zM32 40V17q5-11 10 0v23z']],
   long: [['M4 21h30v6H4zM34 14l11 10-11 10z'], ['M10 14v20', 5]],
-  mortar: [['M5 42C7 16 24 5 36 22', 5], ['M46 34a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z'], ['M14 44h32', 4]],
   mines: [['M38 24a14 14 0 1 1-28 0 14 14 0 0 1 28 0Z'], ['M24 4v8M24 36v8M4 24h8M36 24h8M10 10l5 5M33 33l5 5M38 10l-5 5M15 33l-5 5', 5]],
   boomerang: [['M6 9C27 5 45 22 41 43L30 42C32 29 22 19 7 20Z']],
   burst: [['M5 13h20M14 24h28M5 35h20', 7]],
@@ -128,14 +126,12 @@ export const PART_ICONS = {
   blast: [['M24 2l5 12 12-6-6 12 12 4-12 5 6 12-12-6-5 12-5-12-12 6 6-12L1 24l12-4-6-12 12 6z']],
   shock: [['M29 2 9 27h12l-4 19 22-27H26z']],
   leech: [['M24 43C10 32 4 25 4 16 4 6 18 3 24 13 30 3 44 6 44 16c0 9-6 16-20 27Z']],
-  gold: [['M44 24a20 20 0 1 1-40 0 20 20 0 0 1 40 0ZM21 12v24h6V12z']],
   trail: [['M4 18h9M2 28h11M5 38h10', 5], ['M31 2c2 9 13 13 13 25 0 9-6 15-14 15s-13-6-13-13c0-6 4-9 5-14 2 4 3 5 5 5 3-5 3-11 4-18Z']],
   boost: [['M5 8l14 16L5 40M22 8l14 16-14 16', 7]],
   speed: [['M6 38a20 20 0 1 1 36 0', 6], ['M20 34 38 14 28 38z']],
   reload: [['M40 14a18 18 0 1 0 2 14', 6], ['M44 4v15H29z']],
   armour: [[SHIELD]],
-  spikes: [['M4 44 12 6l8 38zM16 44 24 2l8 42zM28 44l8-38 8 38z']],
-  coin: [['M44 24a20 20 0 1 1-40 0 20 20 0 0 1 40 0Z']]
+  spikes: [['M4 44 12 6l8 38zM16 44 24 2l8 42zM28 44l8-38 8 38z']]
 }
 const paths = new Map()
 /** Part id's symbol, size across, centred on x, y. */
@@ -153,15 +149,4 @@ export function drawPart(g, id, x, y, size, ink) {
     } else g.fill(path, 'evenodd')
   }
   g.restore()
-}
-/** A coin, r its radius. */
-export function drawCoin(g, x, y, r) {
-  g.fillStyle = '#c8891a'
-  g.beginPath()
-  g.arc(x, y, r, 0, TAU)
-  g.fill()
-  g.fillStyle = '#ffcf33'
-  g.beginPath()
-  g.arc(x, y, r * 0.76, 0, TAU)
-  g.fill()
 }

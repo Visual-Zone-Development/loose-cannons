@@ -146,12 +146,14 @@ export function createFittings() {
   for (const k in all) g.add(all[k])
   return { g, all }
 }
-/** A coin on its edge, its face to the camera as it turns. */
-export const createCoin = () => mesh([[cyl(11, 11, 4, 14).rotateX(Math.PI / 2), '#e0a01c'], [cyl(8, 8, 5, 14).rotateX(Math.PI / 2), '#ffd84a'], [box(2.6, 9, 6), '#e0a01c']], { material: glow })
 export const createBoomerang = () => mesh([[box(30, 5, 9, 9, 0, -9).rotateY(0.75), '#9dff5a'], [box(30, 5, 9, 9, 0, 9).rotateY(-0.75), '#e9ffd8']], { material: glow })
 /** The ice round a frozen car, and a patch of fire on the road. */
 export const createIce = () => new THREE.Mesh(lumpy(33, 1, 0.12).scale(1.05, 0.62, 0.72).translate(0, 14, 0), new THREE.MeshBasicMaterial({ color: '#a8ecff', transparent: true, opacity: 0.42, depthWrite: false }))
-export const createFire = () => mesh([[new THREE.ConeGeometry(15, 32, 6).translate(0, 14, 0), '#ff6a1f'], [new THREE.ConeGeometry(8, 22, 6).translate(3, 10, 9), '#ffcf33'], [new THREE.ConeGeometry(9, 20, 6).translate(-7, 9, 6), '#ff9a2a']], { material: glow })
+const flames = (k) => [[new THREE.ConeGeometry(15 * k, 34 * k, 6).translate(0, 15 * k, -4 * k), '#ff5a14'], [new THREE.ConeGeometry(9 * k, 24 * k, 6).translate(4 * k, 11 * k, 10 * k), '#ffd23a'], [new THREE.ConeGeometry(10 * k, 24 * k, 6).translate(-11 * k, 10 * k, 5 * k), '#ff8f1f'], [new THREE.ConeGeometry(9 * k, 20 * k, 6).translate(13 * k, 9 * k, -2 * k), '#ff8f1f']]
+/** Burning road: flames on a bright patch as wide as what it burns, with a dark edge that shows on any ground. */
+export const createFire = () => mesh([[cyl(43, 43, 1, 18, 0, 0.5, 0), '#3a1022'], [cyl(38, 38, 1.4, 18, 0, 1, 0), '#ff5a14'], [cyl(27, 27, 1.8, 14, 0, 1.4, 0), '#ffb01f'], [cyl(14, 14, 2.2, 10, 0, 1.8, 0), '#fff0a0'], ...flames(1.35)], { material: glow })
+/** The flames on a car that is on fire. */
+export const createFlames = () => mesh(flames(0.62), { material: glow })
 
 /** Just outside the car's corners: close enough that cars side by side keep their rings apart. */
 const RING = 34

@@ -78,7 +78,7 @@ export function course() {
     return { ...spot, perk: plain++ % 2 ? 'shield' : 'ammo', far: 0 }
   })
   const apart = (i, j) => Math.min((i - j + N) % N, (j - i + N) % N)
-  // In a race the forks are for room to drive, and where the roads join it all happens at once: a row of coins (crates in Practice) right
+  // In a race the forks are for room to drive, and where the roads join it all happens at once: hay (and crates in Practice) right
   // across for everyone, and hay on both sides. One more row on any long stretch without either.
   const split = (k, more = 0) => ways.some((q) => k > q.ka - more && k < q.kb + more), rows = ways.map((q) => (q.kb + 24) % N).map((k) => (apart(k, 20) < 46 ? 68 : k)) // never on the grid
   if (race) for (let k = 70; k < N; k += 10) if (!split(k, 24) && apart(k, ramp) > 45 && apart(k, 20) > 40 && rows.every((q) => apart(k, q) > 270)) rows.push(k)

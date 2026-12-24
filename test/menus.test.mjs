@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs'
 import { createMenu } from '../menu.js'
 import { createRaceDay } from '../menus.js'
 import { openShop, stock } from '../shop.js'
-import { WARES } from '../parts.js'
+import { GUN_IDS, WARES } from '../parts.js'
 import { MAPS } from '../tracks.js'
 
 const SHAPES = [[1280, 800], [1423, 800], [1867, 800], [1280, 960]]
@@ -59,12 +59,12 @@ test('a cup is raced with one press, and its maps, and Back, are each a few dire
 }))
 test('the shop fits every shape and text size, and everything in it can be reached', () => each((look, fit, name) => {
   {
-    const items = stock(openShop({ parts: {}, coins: 100 })).map((id) => ({ id, label: WARES[id].name, ware: id, group: WARES[id].group }))
+    const items = stock(openShop({ parts: { gun: 'blaster' } })).map((id) => ({ id, label: WARES[id].name, ware: id, group: WARES[id].group }))
     for (const it of items) {
       const all_ = items.filter((q) => q.group === it.group)
       Object.assign(it, { row: all_.indexOf(it), of: all_.length })
     }
-    const menu = createMenu([...items, { id: 'undo', label: 'Undo' }, { id: 'done', label: 'To the race' }], { style: 'console' })
+    const menu = createMenu([...items, { id: 'done', label: 'To the race' }], { style: 'console' })
     menu.place({ look: look.shop(() => ({})) })
     sound(menu, fit, `shop, ${name}`)
     // Everything a few directions can get to, from wherever they lead.
@@ -77,8 +77,16 @@ test('the shop fits every shape and text size, and everything in it can be reach
         if (!seen.has(menu.selected.id)) seen.add(menu.selected.id), queue.push(menu.selected.id)
       }
     }
-    assert.equal(seen.size, items.length + 2, `${name}: ${items.length + 2 - seen.size} out of reach`)
+    assert.equal(seen.size, items.length + 1, `${name}: ${items.length + 1 - seen.size} out of reach`)
   }
+}))
+test('the weapons fit every shape and text size, and each can be reached', () => each((look, fit, name) => {
+  const menu = createMenu([...GUN_IDS.map((id) => ({ id, label: id, gun: id })), { id: 'back', label: 'Back' }], { style: 'console' })
+  menu.place({ look: look.guns(() => []) })
+  sound(menu, fit, `weapons, ${name}`)
+  const seen = new Set([menu.selected.id])
+  for (const way of ['right', 'right', 'right', 'down', 'left', 'left', 'left', 'up', 'up', 'down', 'right', 'right', 'right', 'up']) press(menu, way), seen.add(menu.selected.id)
+  assert.equal(seen.size, GUN_IDS.length + 1, `${name}: ${[...seen]}`)
 }))
 test('left and right run through the cups in order', () => each((look) => {
   const menu = cards(look, 4)

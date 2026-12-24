@@ -36,7 +36,7 @@ function deaf() {
 const settle = () => new Promise((r) => setTimeout(r, 0))
 
 /** Everything the game can say happened, from the code that says it. */
-const HAPPENS = new Set(['sim', 'combat', 'tools', 'guns', 'race', 'storm', 'coins'].flatMap((f) => [...readFileSync(at(`${f}.js`), 'utf8').matchAll(/ev\.push\(\['([a-z]+)'/g)].map((m) => m[1])))
+const HAPPENS = new Set(['sim', 'combat', 'tools', 'guns', 'race', 'storm'].flatMap((f) => [...readFileSync(at(`${f}.js`), 'utf8').matchAll(/ev\.push\(\['([a-z]+)'/g)].map((m) => m[1])))
 
 test('everything that happens in a race can be heard', async () => {
   // Said another way on screen or by another sound: a chain is a boost, a bolt is thunder, a storm is thunder far off.
@@ -54,12 +54,12 @@ test('everything that happens in a race can be heard', async () => {
 test('every gun has a shot of its own', async () => {
   const audio = deaf(), sounds = createCarSounds(audio)
   await sounds.ready
-  for (const kind of ['blaster', 'scatter', 'rocket', 'bouncer', 'clip', 'long', 'mortar', 'mines', 'boomerang', 'burst', 'charge', 'power', 'lob', 'mine', 'trap']) {
+  for (const kind of ['blaster', 'scatter', 'rocket', 'long', 'mines', 'boomerang', 'burst', 'charge', 'power', 'lob', 'mine', 'trap']) {
     const before = audio.started.length
     sounds.event(['shot', {}, kind])
     assert.ok(audio.started.length > before, kind)
   }
-  for (const kind of ['blaster', 'scatter', 'rocket', 'mortar', 'mines', 'boomerang', 'burst', 'charge']) assert.ok(GUNS[kind], kind)
+  for (const kind of ['blaster', 'scatter', 'rocket', 'mines', 'boomerang', 'burst', 'charge']) assert.ok(GUNS[kind], kind)
 })
 
 test('what is out of earshot makes no sound, and the same sound never doubles up', async () => {

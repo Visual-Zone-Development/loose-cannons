@@ -3,19 +3,20 @@
 
 import { GUNS, loadTime } from './guns.js'
 import { drawPart } from './icons.js'
+import { healthOf } from './parts.js'
 
 const DARK = '#1a1230', TAU = Math.PI * 2, clamp = (v) => Math.max(0, Math.min(1, v))
 /** The ring's colour is the ammo's, or the gun's own without any. */
-export const COLOURS = { blaster: '#ffcf33', clip: '#ffcf33', burst: '#ffcf33', long: '#ff9ee0', scatter: '#ff8a3a', rocket: '#ff5a47', mortar: '#ff8f5a', mines: '#ffc49a', boomerang: '#9dff5a', charge: '#fff08a', ice: '#8fe4ff', fire: '#ff7a2a', blast: '#ffb347', shock: '#c9a2ff', leech: '#ff6f9c', gold: '#ffe58a', pierce: '#dff3ff', slug: '#d6b48a' }
+export const COLOURS = { blaster: '#ffcf33', burst: '#ffcf33', long: '#ff9ee0', scatter: '#ff8a3a', rocket: '#ff5a47', mines: '#ffc49a', boomerang: '#9dff5a', charge: '#fff08a', ice: '#8fe4ff', fire: '#ff7a2a', blast: '#ffb347', shock: '#c9a2ff', leech: '#ff6f9c', pierce: '#dff3ff', slug: '#d6b48a' }
 /** What a badge can say: { text, icon (a part's), colour }. */
 export const BADGES = {
   frozen: { text: 'Frozen', icon: 'ice', colour: COLOURS.ice },
-  alight: { text: 'On fire', icon: 'fire', colour: COLOURS.fire },
+  alight: { text: 'You are on fire', icon: 'fire', colour: COLOURS.fire },
   jolt: { text: 'Shocked', icon: 'shock', colour: COLOURS.shock },
   primed: { text: 'Nitro ready', icon: 'nitro', colour: '#c98bff' },
-  wreck: { text: 'Wreck', icon: 'gold', colour: COLOURS.blaster },
-  leader: { text: 'Leader down', icon: 'gold', colour: COLOURS.blaster },
-  hay: { text: 'Hay', icon: 'gold', colour: COLOURS.blaster }
+  wreck: { text: 'Wreck', icon: 'damage', colour: COLOURS.blaster },
+  leader: { text: 'Leader down', icon: 'damage', colour: COLOURS.blaster },
+  hay: { text: 'Hay hit', icon: 'damage', colour: COLOURS.blaster }
 }
 /** Seconds the badge stays over the car, and then takes to drop into the ring. */
 export const BADGE = { stay: 1.6, drop: 0.3 }
@@ -53,6 +54,44 @@ export function drawRing(g, car, at) {
       arc(from, from + long * part, 0.17, colour)
       g.globalAlpha = 1
     }
+  }
+  g.restore()
+}
+
+/** The health bar's place above the ring: { x, y, w, h }. */
+export const barAt = (at) => ({ x: at.x - at.k * 1.05, y: at.y - at.k * 1.5, w: at.k * 2.1, h: at.k * 0.3 })
+/** What the health bar shows: { left (0 to 1), colour, burning }, or null for a car that is out. */
+export function healthMark(car) {
+  if (car.spin > 0) return null
+  const burning = car.burn > 0, weak = car.health <= GUNS.smoking
+  return { left: clamp(car.health / healthOf(car)), colour: burning ? COLOURS.fire : weak ? '#ff4a3c' : '#6fdc5a', burning }
+}
+/** Your health, always above the ring, never under it. On fire it turns orange behind a flame and flickers. */
+export function drawHealth(g, car, at, t = 0, calm = false) {
+  const mark = healthMark(car)
+  if (!mark) return
+  const { x, y, w, h } = barAt(at), edge = Math.max(2.5, h * 0.2)
+  g.save()
+  g.fillStyle = mark.burning && !calm && Math.sin(t * 22) > 0 ? '#ffd23a' : DARK
+  g.beginPath()
+  g.roundRect(x - edge, y - edge, w + edge * 2, h + edge * 2, h * 0.5)
+  g.fill()
+  g.fillStyle = '#5a4f78'
+  g.beginPath()
+  g.roundRect(x, y, w, h, h * 0.32)
+  g.fill()
+  if (mark.left > 0) {
+    g.fillStyle = mark.colour
+    g.beginPath()
+    g.roundRect(x, y, Math.max(h * 0.5, w * mark.left), h, h * 0.32)
+    g.fill()
+  }
+  if (mark.burning) {
+    g.fillStyle = DARK
+    g.beginPath()
+    g.arc(x - h * 0.3, y + h / 2, h * 1.05, 0, TAU)
+    g.fill()
+    drawPart(g, 'fire', x - h * 0.3, y + h / 2, h * 1.55, '#ffb01f')
   }
   g.restore()
 }
@@ -100,7 +139,7 @@ export function drawBadge(g, { text, icon, colour: ink }, t, at, { font, scale =
   g.save()
   g.font = font(25)
   const w = g.measureText(text).width + 68, half = (w / 2) * u
-  const x = Math.max(box.x + half, Math.min(box.x + box.w - half, at.x)), y = Math.max(box.y + 26 * u, at.y - at.k * 1.25 - 26 * u)
+  const x = Math.max(box.x + half, Math.min(box.x + box.w - half, at.x)), y = Math.max(box.y + 26 * u, at.y - at.k * 1.85 - 26 * u)
   g.translate(x + (at.x - x) * dropped, y + (at.y - y) * dropped)
   g.scale(u * size * (1 - dropped * 0.8), u * size * (1 - dropped * 0.8))
   g.fillStyle = DARK

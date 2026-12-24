@@ -33,25 +33,26 @@ const put = (car, k, off = 0, speed = 0) => {
 }
 const shotAt = (w, by, car, kind = 'blaster') => w.shots.push({ kind, ammo: by.parts.ammo, by, x: car.s.x, y: car.s.y, vx: 0, vy: 0, a: 0, t: 0.5, life: 0.5 })
 
-test('everything on sale has a price, short words and a symbol, and every full car upgrade a bonus', () => {
-  assert.equal(GUN_IDS.length, 9)
+test('everything there is to pick has short words and a symbol, and every full car upgrade a bonus', () => {
+  assert.equal(GUN_IDS.length, 8)
   assert.equal(CAR_IDS.length, 4)
+  assert.ok(!GUNS.mortar && !WARES.mortar)
   for (const [id, q] of Object.entries(WARES)) {
     assert.ok(GROUPS[q.group], id)
-    for (const n of [q.price].flat()) assert.ok(n % 5 === 0 && n >= 20 && n <= 60, id)
-    assert.ok(q.good.length <= 30 && q.name.length <= 15, id)
+    assert.ok(q.good.length <= 36 && q.name.length <= 15, id)
     assert.ok(PART_ICONS[id], `${id}: symbol`)
     if (q.group === 'gun') assert.ok(GUNS[id], id)
     if (q.ammo) assert.ok(AMMO[id], id)
-    if (q.group === 'car') assert.ok(PART_ICONS[q.bonus] && has({ parts: { [id]: 4 } }, q.bonus) && !has({ parts: { [id]: 3 } }, q.bonus), id)
+    if (q.group === 'car') assert.ok(PART_ICONS[q.bonus] && has({ parts: { [id]: 2 } }, q.bonus) && !has({ parts: { [id]: 1 } }, q.bonus), id)
   }
-  for (const id of LEVEL_IDS) assert.ok(WARES[id].price.every((n, i, all) => !i || n > all[i - 1]), `${id}: each level costs more`)
+  // Three picks in a cup are enough to fill anything.
+  for (const id of LEVEL_IDS) assert.equal(mostOf(id), 2)
 })
 test('with nothing bought the handling is the very same object, and guns and armour never touch it', () => {
   assert.equal(tuned({ parts: {} }, KART), KART)
   assert.equal(tuned({}, KART), KART)
-  assert.equal(tuned({ parts: { gun: 'rocket', ammo: 'ice', damage: 3, reload: 3, armour: 4 } }, KART), KART)
-  const before = JSON.stringify(KART), full = tuned({ parts: { speed: 4, boost: 4, grip: 4 } }, KART)
+  assert.equal(tuned({ parts: { gun: 'rocket', ammo: 'ice', damage: 2, reload: 2, armour: 2 } }, KART), KART)
+  const before = JSON.stringify(KART), full = tuned({ parts: { speed: 2, boost: 2, grip: 2 } }, KART)
   assert.equal(JSON.stringify(KART), before, 'the tuning itself is left alone')
   assert.ok(full.top > KART.top && full.grip > KART.grip && full.feel.stages[0] < KART.feel.stages[0])
 })
@@ -76,7 +77,7 @@ test('every car upgrade is worth having, and none makes a car more than a tenth 
 })
 test('grip takes away part of what a storm costs', () => {
   const wet = { ...KART, grip: 3, driftGrip: 2, accel: 400, top: 500, feel: { ...KART.feel, carry: 0.5 } }
-  assert.ok(inStorm({ parts: { grip: 4 } }, KART, wet).grip > 4)
+  assert.ok(inStorm({ parts: { grip: 2 } }, KART, wet).grip > 4)
   assert.equal(inStorm({ parts: {} }, KART, wet), wet)
 })
 test('ice slows a car right down, for a moment, and then leaves it alone for a while', () => {
@@ -157,56 +158,18 @@ test('an explosive shell hurts whoever is beside the car it hits, but never who 
   assert.equal(me.health, 100)
 })
 test('any ammo goes with any gun', () => {
-  for (const gun of ['blaster', ...GUN_IDS]) for (const ammo of AMMO_IDS) {
-    const { w, me, foe } = world({ ammo, ...(gun === 'blaster' ? {} : { gun }) })
+  for (const gun of GUN_IDS) for (const ammo of AMMO_IDS) {
+    const { w, me, foe } = world({ ammo, gun })
     put(foe, 200)
     put(me, 180)
     const lies = { kind: gun, ammo, by: me, x: foe.s.x, y: foe.s.y, fx: 0, fy: 0, age: 5, k: 200, off: 0, n: 1, a: 0 }
-    if (gun === 'mortar') w.bombs.push(lies)
-    else if (gun === 'mines') w.mines.push(lies)
+    if (gun === 'mines') w.mines.push(lies)
     else shotAt(w, me, foe, gun)
     go(w, 0.1)
     assert.ok(foe.health < 100, `${gun} with ${ammo}`)
   }
 })
 const aim = (car, a, more = {}) => ({ ...noIn(), ax: Math.cos(a), ay: Math.sin(a), ...more })
-test('a mortar goes for whoever is roughly the way it points, or the nearest car with the stick let go, and follows them', () => {
-  for (const off of [0, 0.5, -0.5, null]) {
-    const { w, me, foe } = world({ gun: 'mortar' })
-    put(me, 200, 0, 400)
-    const a = me.s.h, stay = { ...me.s }, side_ = a + (off === null ? 2 : 0)
-    let i = 0
-    // The other car drives along a bend of its own, 350 off.
-    const hold = () => {
-      const t = i++ * DT, turn = side_ + t * 0.4
-      Object.assign(me.s, { x: stay.x, y: stay.y, vx: 0, vy: 0, h: a })
-      Object.assign(foe.s, { x: stay.x + Math.cos(turn) * 350, y: stay.y + Math.sin(turn) * 350, vx: -Math.sin(turn) * 140, vy: Math.cos(turn) * 140 })
-    }
-    hold()
-    go(w, DT, off === null ? { ...noIn(), fire: true } : aim(me, a + off, { fire: true }), hold)
-    assert.equal(w.bombs.length, 1)
-    go(w, 0.6, noIn(), hold)
-    assert.equal(foe.health, 100, 'still in the air')
-    go(w, 0.3, noIn(), hold)
-    assert.ok(foe.health <= 85, `pointing ${off} off`)
-  }
-})
-test('a mortar bomb can be got away from at the last moment, and with nobody there lands on the road ahead', () => {
-  const { w, me, foe } = world({ gun: 'mortar' })
-  put(me, 200)
-  put(foe, 230)
-  go(w, DT, aim(me, me.s.h, { fire: true }))
-  go(w, GUNS.mortar.life * GUNS.mortar.follow + 0.05)
-  Object.assign(foe.s, { x: foe.s.x + 200, y: foe.s.y + 60 })
-  go(w, 0.4)
-  assert.equal(foe.health, 100)
-  put(me, 400)
-  const alone = kinds(go(w, 5), 'shot').length
-  assert.equal(alone, 0)
-  go(w, DT, aim(me, me.s.h, { fire: true, far: 300 }))
-  const [b] = w.bombs
-  assert.ok(Math.abs(Math.hypot(b.x - me.s.x, b.y - me.s.y) - 300) < 40)
-})
 test('a mine waits behind the car that dropped it, for anyone else', () => {
   const { w, me, foe } = world({ gun: 'mines' })
   put(foe, 400)
@@ -296,10 +259,10 @@ test('full grip keeps a car its speed along a barrier', () => {
     assert.ok(ev.length)
     return v
   }
-  assert.ok(scrape(4) > scrape(0) * 1.1)
+  assert.ok(scrape(2) > scrape(0) * 1.1)
 })
 test('full speed gives one nitro a lap, at the press of a button', () => {
-  const { w, me } = world({ speed: 4 })
+  const { w, me } = world({ speed: 2 })
   put(me, 200, 0, 300)
   assert.ok(me.nitro)
   assert.equal(kinds(go(w, 0.1, { ...noIn(), extra: true }), 'nitro').length, 1)
@@ -321,27 +284,27 @@ const meet = (mine, theirs, v = 300) => {
 }
 test('full armour has spikes, which hurt a car that drives into you, once a touch', () => {
   assert.equal(meet({}, {}).me.health, 100)
-  assert.equal(meet({}, { armour: 3 }).me.health, 100)
-  assert.equal(meet({}, { armour: 4 }).me.health, 100 - TUNE.spikes.harm)
+  assert.equal(meet({}, { armour: 1 }).me.health, 100)
+  assert.equal(meet({}, { armour: 2 }).me.health, 100 - TUNE.spikes.harm)
 })
 test('armour adds health, damage adds harm and reload takes time off, level by level', () => {
-  assert.deepEqual([0, 1, 4].map((armour) => healthOf({ parts: { armour } })), [100, 120, 180])
+  assert.deepEqual([0, 1, 2].map((armour) => healthOf({ parts: { armour } })), [100, 140, 180])
   const hit = (damage) => {
     const { w, me, foe } = world({ damage })
     shotAt(w, me, foe)
     go(w, DT)
     return 100 - foe.health
   }
-  assert.ok(Math.abs(hit(3) / hit(0) - 1.45) < 1e-6)
+  assert.ok(Math.abs(hit(2) / hit(0) - 1.44) < 1e-6)
   const wait = (level) => {
     const { me } = world({ reload: level })
     giveGun(me, 'blaster')
     return loadTime(me)
   }
-  assert.ok(wait(3) < wait(0) * 0.65 && wait(1) < wait(0))
+  assert.ok(wait(2) < wait(0) * 0.65 && wait(1) < wait(0))
 })
 test('full boost leaves flames behind, never for the car that left them', () => {
-  const { w, me, foe } = world({ boost: 4 })
+  const { w, me, foe } = world({ boost: 2 })
   put(me, 200, 0, 500)
   Object.assign(me.s, { boost: 1, boostN: 2 })
   go(w, 0.4, { ...noIn(), mx: Math.cos(me.s.h), my: Math.sin(me.s.h) })
@@ -354,11 +317,11 @@ test('full boost leaves flames behind, never for the car that left them', () => 
 test('races with everything on every car all finish, with every gun', () => {
   for (const n of [0, 1, 2, 3]) {
     setTrack(goodTrack(n * 14))
-    const levels = Object.fromEntries(LEVEL_IDS.map((id) => [id, mostOf(id)])), parts = [0, 1, 2, 3].map((c) => ({ ...levels, gun: GUN_IDS[(c + n * 4) % 9], ammo: AMMO_IDS[(c * 3 + n) % 8] }))
+    const levels = Object.fromEntries(LEVEL_IDS.map((id) => [id, mostOf(id)])), parts = [0, 1, 2, 3].map((c) => ({ ...levels, gun: GUN_IDS[(c + n * 4) % 8], ammo: AMMO_IDS[(c * 3 + n) % 7] }))
     const w = newWorld({ guns: true, rivals: 3, storm: true, seed: 31 + n, parts })
     while (w.cars.some((c) => !c.time) && w.t < 170) stepWorld(w, null, 'go', KART), (w.ev.length = 0)
     assert.ok(w.cars.every((c) => c.time > 0), JSON.stringify(parts))
-    assert.ok(N && w.cars.every((c) => Number.isFinite(c.s.x) && Number.isFinite(c.purse)))
+    assert.ok(N && w.cars.every((c) => Number.isFinite(c.s.x)))
   }
   setTrack('switchback')
 })
