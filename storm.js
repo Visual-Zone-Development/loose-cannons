@@ -4,29 +4,33 @@
 import { harm } from './guns.js'
 import { side } from './course.js'
 import { WAY, waySide, wayAt } from './ways.js'
-import { DT, LIMIT, N, START, TRACKS, at, clamp, dirAt, lerp, trackId } from './sim.js'
+import { DT, H, LIMIT, N, START, W, TRACKS, at, clamp, dirAt, lerp, trackId } from './sim.js'
 import { MAPS } from './tracks.js'
 
 /**
- * Each at full strength. grip, drift, accel, top: shares of what the car has in the dry. carry: of the speed a
+ * Each at full strength. dim: how much of the road ahead is hidden from the computer drivers, as it is from you. grip, drift, accel, top: shares of what the car has in the dry. carry: of the speed a
  * slide gives back in the dry, how much it still does. This is what makes sliding about cost time; grip alone hardly does.
  */
 export const STORMS = {
   rain: { name: 'Thunderstorm', grip: 0.38, drift: 0.54, accel: 0.76, top: 0.92, carry: 0.72, puddles: true, lightning: true },
-  sand: { name: 'Sandstorm', grip: 0.48, drift: 0.62, accel: 0.78, top: 0.92, carry: 0.76, gusts: true },
+  sand: { name: 'Sandstorm', tip: 'Get the wind behind you', dim: 0.35, grip: 0.48, drift: 0.62, accel: 0.78, top: 0.92, carry: 0.76, gusts: true },
   mud: { name: 'Autumn gale', grip: 0.34, drift: 0.5, accel: 0.64, top: 0.89, carry: 0.7, puddles: true },
-  fog: { name: 'Sea fog', grip: 0.42, drift: 0.56, accel: 0.76, top: 0.92, carry: 0.72 },
-  // In snow these are for fresh snow; where cars have been it is nearly as good as dry.
-  snow: { name: 'Blizzard', grip: 0.26, drift: 0.42, accel: 0.6, top: 0.87, carry: 0.68, clears: true },
-  night: { name: 'Night storm', grip: 0.42, drift: 0.57, accel: 0.78, top: 0.92, carry: 0.74, puddles: true, lightning: true }
+  fog: { name: 'Sea fog', tip: 'Nobody can lock on to you inside it', banks: true, grip: 0.42, drift: 0.56, accel: 0.76, top: 0.92, carry: 0.72 },
+  // In snow these are for fresh snow, deep and slow; where cars have been it is nearly as good as dry.
+  snow: { name: 'Blizzard', tip: 'Follow the tracks', dim: 0.2, grip: 0.26, drift: 0.42, accel: 0.5, top: 0.78, carry: 0.68, clears: true },
+  night: { name: 'Night storm', dim: 0.55, grip: 0.42, drift: 0.57, accel: 0.78, top: 0.92, carry: 0.74, puddles: true, lightning: true }
 }
 /** Tuning. Laps are counted as the leader's distance; seconds and world units otherwise. */
 export const WEATHER = {
   warn: 0.88, starts: 1, half: [1.25, 0.7], again: 2, full: 2.25,
   puddle: { every: [46, 84], long: [11, 19], wide: [54, 74], off: [44, 92], drag: 1.7, grip: 0.45 },
-  gust: { every: 4.2, time: 1.7, push: 900 },
+  // warn: seconds the arrow shows before it blows. along: what a wind right behind adds to the top speed; one ahead takes it.
+  gust: { every: 4.6, time: 1.9, warn: 1, push: 930, along: 0.17, turn: [0.7, 2.4] },
   bolt: { every: [1.9, 3.2], warn: 1.5, size: 68, slow: 0.35, harm: 25, from: 0.35 },
-  cleared: { better: 0.85, fades: 36 }
+  cleared: { better: 0.9, fades: 38 },
+  // Banks of fog along the road: points of road from one to the next, how big; and the lighthouse, radians a second and to each side.
+  bank: { every: [120, 165], r: [300, 390], deep: 0.5, cell: 40 },
+  lamp: { turn: 0.55, wide: 0.17, reach: 3200 }
 }
 /** Which storm a made-up track gets, by its setting: one of these, or none, by chance. */
 const BY_SETTING = { circuit: ['rain'], forest: ['mud', 'snow'], seaside: ['sand', 'fog'], dusk: ['night', 'rain'] }
@@ -67,7 +71,51 @@ export function newStorm(w, kind) {
     }
     for (const way of w.ways) for (let i = 45; i < way.pts.length - 40; i += Math.round(from(P.every))) lay(way, i, from(P.long))
   } else st.puddles = []
+  if (st.banks) layBanks(st, w.ways)
   return st
+}
+/** Fog lies in banks with clear road between: a coarse picture of how thick it is everywhere, which land.js draws and the rules read. */
+function layBanks(st, ways) {
+  const B = WEATHER.bank, spots = [], pad = 500, nx = Math.ceil((W + pad * 2) / B.cell), nz = Math.ceil((H + pad * 2) / B.cell), data = new Uint8Array(nx * nz)
+  for (let k = START + 70; k < N + START - 50; k += Math.round(st.from(B.every))) spots.push([...at(k % N), st.from(B.r)])
+  for (const way of ways) for (let i = 80; i < way.pts.length - 50; i += Math.round(st.from(B.every))) spots.push([...way.pts[i], st.from(B.r)])
+  for (const [x, y, r] of spots) for (let b = Math.max(0, Math.floor((y - r + pad) / B.cell)); b < Math.min(nz, (y + r + pad) / B.cell); b++) for (let a = Math.max(0, Math.floor((x - r + pad) / B.cell)); a < Math.min(nx, (x + r + pad) / B.cell); a++) {
+    const d = Math.hypot((a + 0.5) * B.cell - pad - x, (b + 0.5) * B.cell - pad - y) / r
+    data[b * nx + a] = Math.max(data[b * nx + a], 255 * clamp((1 - d) * 2.6, 0, 1))
+  }
+  const mark = MAPS.find((q) => q.id === trackId)?.landmark
+  st.haze = { data, nx, nz, x: -pad, z: -pad, wide: nx * B.cell, deep: nz * B.cell }
+  st.lamp = mark?.name === 'lighthouse' ? { x: mark.x, y: mark.z, a: st.dice() * Math.PI * 2 } : null
+}
+/** In the lighthouse's beam, where the fog is lit through. */
+const lit = ({ lamp }, x, y) => {
+  if (!lamp || Math.hypot(x - lamp.x, y - lamp.y) > WEATHER.lamp.reach) return false
+  const d = Math.atan2(y - lamp.y, x - lamp.x) - lamp.a
+  return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) < WEATHER.lamp.wide
+}
+/** How thick the fog is at a spot, 0 to 1. */
+export function fogAt(st, x, y) {
+  const q = st?.haze
+  if (!q || !st.amt || lit(st, x, y)) return 0
+  const a = clamp(((x - q.x) / q.wide) * q.nx - 0.5, 0, q.nx - 1.001), b = clamp(((y - q.z) / q.deep) * q.nz - 0.5, 0, q.nz - 1.001), i = Math.floor(a), j = Math.floor(b), D = (n, m) => q.data[m * q.nx + n]
+  return (lerp(lerp(D(i, j), D(i + 1, j), a - i), lerp(D(i, j + 1), D(i + 1, j + 1), a - i), b - j) / 255) * st.amt
+}
+/** Whether a car is out of sight in a bank of fog: no gun can lock on to it there. */
+export const hidden = (w, car) => fogAt(w.storm, car.s.x, car.s.y) > WEATHER.bank.deep
+/** How little a computer driver sees of the road, 0 to 1. */
+export const blind = (w, car) => (w.storm ? Math.max((w.storm.dim ?? 0) * w.storm.amt, fogAt(w.storm, car.s.x, car.s.y)) : 0)
+/** The best line through snow near this one: where cars have been, unless it is far to go for. at: a point of the way, or of the track. */
+export function clearLane(w, way, at, lane, wide) {
+  const st = w.storm, row = way ? w.ways.indexOf(way) + 1 : 0
+  if (!st?.clears || !(st.amt > 0.3)) return lane
+  let best = 0.12, to = lane
+  for (let o = -105; o <= 105; o += 21) {
+    let sum = 0
+    for (const d of [8, 16, 24]) sum += maskAt(st, { row, k: at + d, off: o * wide }, 0) / 3
+    const score = sum - Math.abs(o * wide - lane) / 420
+    if (score > best) (best = score), (to = o * wide)
+  }
+  return to
 }
 const cell = (st, row, lane, k) => ((row * LANES + lane) * st.mask.w + ((Math.round(k) % N) + N) % N) * 2
 const laneOf = (off) => clamp(((off + LIMIT) / (2 * LIMIT)) * LANES - 0.5, 0, LANES - 1)
@@ -99,37 +147,39 @@ export function under(w, car) {
 
 /** The handling C as the storm leaves it for this car, now. */
 export function stormy(w, car, C) {
-  const st = w.storm, W = WEATHER
+  const st = w.storm, Q = WEATHER
   if (!st?.amt || car.air > 0) return C
-  const { wet, clear } = under(w, car), part = (v) => lerp(1, lerp(v, Math.max(v, W.cleared.better), clear), st.amt), T = C.feel
+  const { wet, clear } = under(w, car), part = (v) => lerp(1, lerp(v, Math.max(v, Q.cleared.better), clear), st.amt), T = C.feel
   if (wet !== car.wet && (car.wet = wet)) w.ev.push(['splash', car])
   if (st.feelAt !== st.amt || st.feelOf !== T) Object.assign(st, { feelAt: st.amt, feelOf: T, feel: { ...T, carry: T.carry * lerp(1, st.carry, st.amt) } })
-  const g = wet ? W.puddle.grip : 1
-  return { ...C, grip: C.grip * part(st.grip) * g, driftGrip: C.driftGrip * part(st.drift) * (wet ? 0.8 : 1), accel: C.accel * part(st.accel), top: C.top * part(st.top), feel: st.feel }
+  const g = wet ? Q.puddle.grip : 1
+  // Wind from behind carries a car along, wind in its face holds it.
+  const blow = 1 + (st.gust > 0 ? Q.gust.along * st.gust * st.amt * Math.cos(st.wind - Math.atan2(car.s.vy, car.s.vx)) : 0)
+  return { ...C, grip: C.grip * part(st.grip) * g, driftGrip: C.driftGrip * part(st.drift) * (wet ? 0.8 : 1), accel: C.accel * part(st.accel), top: C.top * part(st.top) * blow, feel: st.feel }
 }
 
 /** Once a step: how strong it is, wind and lightning, and what each car clears or splashes through. */
 export function moveStorm(w) {
-  const st = w.storm, W = WEATHER, R = w.race
+  const st = w.storm, Q = WEATHER, R = w.race
   if (!st || R.count > 0) return
-  const laps = Math.max(...w.cars.map((c) => c.prog)) / N, a = W.half
-  const goal = laps < W.starts ? 0 : laps < W.again ? a[1] * clamp((laps - W.starts) / (a[0] - W.starts), 0, 1) : lerp(a[1], 1, clamp((laps - W.again) / (W.full - W.again), 0, 1))
+  const laps = Math.max(...w.cars.map((c) => c.prog)) / N, a = Q.half
+  const goal = laps < Q.starts ? 0 : laps < Q.again ? a[1] * clamp((laps - Q.starts) / (a[0] - Q.starts), 0, 1) : lerp(a[1], 1, clamp((laps - Q.again) / (Q.full - Q.again), 0, 1))
   st.amt = Math.max(st.amt, goal)
-  if (st.told < 1 && laps > W.warn) w.ev.push(['storm', 1, st.name, (st.told = 1)])
-  if (st.told < 2 && laps > W.again) w.ev.push(['storm', 2, st.name, (st.told = 2)])
+  if (st.told < 1 && laps > Q.warn) w.ev.push(['storm', 1, st.name, (st.told = 1), STORMS[st.kind].tip])
+  if (st.told < 2 && laps > Q.again) w.ev.push(['storm', 2, st.name, (st.told = 2)])
   if (!st.amt) return
 
   for (const car of w.cars) {
     const s = car.s
     if (car.height > 8) continue
     if (car.wet) {
-      const drag = Math.exp(-W.puddle.drag * st.amt * DT)
+      const drag = Math.exp(-Q.puddle.drag * st.amt * DT)
       s.vx *= drag
       s.vy *= drag
     }
     if (st.gust > 0) {
-      s.vx += Math.cos(st.wind) * W.gust.push * st.gust * st.amt * DT
-      s.vy += Math.sin(st.wind) * W.gust.push * st.gust * st.amt * DT
+      s.vx += Math.cos(st.wind) * Q.gust.push * st.gust * st.amt * DT
+      s.vy += Math.sin(st.wind) * Q.gust.push * st.gust * st.amt * DT
     }
     if (st.clears && st.fade % 6 === car.id) {
       const spot = spotOf(w, s), l = Math.round(laneOf(spot.off))
@@ -143,20 +193,20 @@ export function moveStorm(w) {
   st.fade++
   if (st.clears) {
     // The snow comes back: a step every so often, for the whole track.
-    if (st.fade % Math.round((W.cleared.fades * 120) / 64) === 0) for (let i = 0, D = st.mask.data; i < D.length; i += 2) if (D[i]) D[i] = Math.max(0, D[i] - 4)
+    if (st.fade % Math.round((Q.cleared.fades * 120) / 64) === 0) for (let i = 0, D = st.mask.data; i < D.length; i += 2) if (D[i]) D[i] = Math.max(0, D[i] - 4)
     if (st.fade % 12 === 0) st.mask.version++
   }
   if (st.gusts) {
-    const was = st.wait
-    st.wait = (st.wait + DT) % W.gust.every
-    const f = (st.wait - (W.gust.every - W.gust.time)) / W.gust.time
+    const was = st.wait, G = Q.gust, from = G.every - G.time
+    st.wait = (st.wait + DT) % G.every
+    const f = (st.wait - from) / G.time
     st.gust = f > 0 ? Math.sin(f * Math.PI) : 0
-    if (f > 0 && was < W.gust.every - W.gust.time) {
-      // Never quite the same way twice.
-      st.wind += (st.dice() - 0.5) * 1.2
-      w.ev.push(['gust'])
-    }
+    // Where it will blow is settled when the arrow comes up, and is never the same way twice.
+    st.warn = clamp((st.wait - from + G.warn) / G.warn, 0, 1)
+    if (st.warn > 0 && was < from - G.warn) st.wind += st.from(G.turn) * (st.dice() < 0.5 ? -1 : 1)
+    if (f > 0 && was < from) w.ev.push(['gust'])
   }
+  if (st.lamp) st.lamp.a += Q.lamp.turn * DT
   if (st.lightning) bolts(w, st)
 }
 function bolts(w, st) {

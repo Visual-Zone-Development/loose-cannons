@@ -6,7 +6,7 @@ import { AMMO, GUNS, gunplay, harm, ignite, throughCut } from './guns.js'
 import { TUNE, has, healthOf, inStorm, tuned } from './parts.js'
 import { WAY, waySide, wayAt } from './ways.js'
 import { climbing } from './hills.js'
-import { newStorm, stormHazards, stormHere, stormy } from './storm.js'
+import { blind, clearLane, newStorm, stormHazards, stormHere, stormy } from './storm.js'
 import { DT, HALF, KART, LIMIT, N, S, START, TRACKS, TUNING, clamp, dirAt, near, noIn, trackId, wrap } from './sim.js'
 
 /** Every number of the race worth tuning. Seconds and world units (a car is 54 long). */
@@ -167,6 +167,10 @@ export function racer(w, car, skill = car.skill ?? SKILL[car.id], how = 'drift')
   const here = bend(4 + v * 0.012)
   // Inside on the bend itself, each on a line of its own, and its own side of the road elsewhere.
   let lane = Math.abs(most) > 0.0018 ? Math.sign(most) * [44, 48, 14, -16][car.id] * wide : [0, -42, 42, 4][car.id] * wide
+  // A rival sees no more in fog and darkness than you do: it eases off sooner, wanders and gets more bends wrong.
+  const dim = car.id ? blind(w, car) : 0
+  if (dim) lane += Math.sin(w.t * 1.1 + car.id * 2.1) * 48 * dim * wide
+  if (w.storm?.clears && how === 'drift') lane = clearLane(w, way?.way ?? null, from, lane, wide)
   // Round what lies on the road, and over a boost strip.
   if (how === 'drift') {
     for (const q of w.race.strips) if (on(q) && ahead(q) > 0 && ahead(q) < 34) lane = q.off
@@ -194,7 +198,7 @@ export function racer(w, car, skill = car.skill ?? SKILL[car.id], how = 'drift')
   const look = 8 + v * (s.drift ? 0.021 : 0.018), [x, y] = place(Math.round(look), ai.lane)
   let to = Math.atan2(y - s.y, x - s.x)
   const grips = (KART.turn * KART.feel.turnAtTop) / Math.max(v, 1)
-  let pace = skill.pace
+  let pace = skill.pace * (Math.abs(most) > 0.0016 ? 1 - 0.13 * dim : 1)
   if (how === 'brake' && Math.abs(most) > 0.0016) pace = clamp(Math.sqrt(grips / Math.abs(most)) * 1.02, 0.5, 1)
   if (how === 'drift') {
     if (!s.drift) {
@@ -202,7 +206,7 @@ export function racer(w, car, skill = car.skill ?? SKILL[car.id], how = 'drift')
       const need = bend(v * 0.025)
       if (v > 260 && !(lining && before < 30) && Math.abs(need) > grips * 0.72 && !(car.air > 0)) {
         // Now and then a rival misses the moment and runs wide.
-        if (!(ai.fluff > w.t) && ai.fluffed !== (ai.fluffed = Math.round(k / 40)) && roll(w) < (skill.fluff ?? 0)) ai.fluff = w.t + 0.4
+        if (!(ai.fluff > w.t) && ai.fluffed !== (ai.fluffed = Math.round(k / 40)) && roll(w) < (skill.fluff ?? 0) + 0.22 * dim) ai.fluff = w.t + 0.4
         I.drift = !(ai.fluff > w.t)
       }
     } else {

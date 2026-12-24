@@ -13,7 +13,7 @@ import { AIMS, EXTRAS, FIGHT, MODES, PERKS, cycleExtra, newWorld, setRivals, ste
 import { course } from './course.js'
 import { hillsHere } from './hills.js'
 import { GUNS } from './guns.js'
-import { BADGES, drawBadge, drawRing } from './gunmarks.js'
+import { BADGES, drawBadge, drawRing, drawWind } from './gunmarks.js'
 import { PAY, RULES } from './coins.js'
 import { AMMO_IDS, CAR_IDS, GROUPS, GUN_IDS, LEVEL_IDS, WARES, has, healthOf, levelOf, mostOf } from './parts.js'
 import { SALES, SHOP, buy, canBuy, dealParts, full, openShop, owned, priceOf, rivalShops, stock, undo } from './shop.js'
@@ -656,7 +656,7 @@ function playerEvent(e) {
   if (kind === 'storm') {
     twistAt = world.t
     sounds.event(['thunder'], 0.45)
-    return say(a === 1 ? `${b} coming` : `${b} at full strength`, 3)
+    return say(a === 1 ? `${b} coming${e[4] ? `. ${e[4]}.` : ''}` : `${b} at full strength`, e[4] ? 4.5 : 3)
   }
   if (kind === 'gust') {
     sounds.event(e)
@@ -916,6 +916,7 @@ function drawHud() {
 /** A race's corners: place, lap and time; the drift filling up where the weapons are; the lights in the middle. */
 function drawRaceHud(s) {
   const R = world.race, me = world.cars[0], all = world.cars.length, y = s.top + 32
+  if (world.storm?.gusts && !me.time) drawWind(ctx, world.storm, Math.atan2(sim.vy, sim.vx), view.carAt(0), settings.data.reducedShake)
   if (world.guns) {
     // First, so that the corners stay on top.
     const at = view.carAt(0)

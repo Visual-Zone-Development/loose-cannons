@@ -5,6 +5,7 @@
 import { CUT_HALF, along, side } from './course.js'
 import { waySide } from './ways.js'
 import { PAY, leading, pay, spill } from './coins.js'
+import { blind, hidden } from './storm.js'
 import { TUNE, has, healthOf, levelOf } from './parts.js'
 import { DT, HALF, LIMIT, N, TAU, TUNING, clamp, lerp, near, wrap } from './sim.js'
 
@@ -156,7 +157,7 @@ function aimed(w, car, X) {
     best = off / limit
     a = Math.atan2(dy, dx)
   }
-  for (const c of w.cars) if (c !== car && !(c.spin > 0)) look(c.s.x, c.s.y, c.s.vx, c.s.vy, GUNS.assist)
+  for (const c of w.cars) if (c !== car && !(c.spin > 0) && !hidden(w, c)) look(c.s.x, c.s.y, c.s.vx, c.s.vy, GUNS.assist)
   for (const q of w.traps) if (!(q.down > 0)) look(q.x, q.y, 0, 0, GUNS.thing)
   return a
 }
@@ -179,7 +180,7 @@ function spotFor(w, car, I) {
     const score = d + (s.aiming ? off * 500 : 0)
     if (score < best) (best = score), (spot = { x: q.x, y: q.y, on })
   }
-  for (const c of w.cars) if (c !== car && !(c.spin > 0) && !(c.safe > 0) && !c.time) look(c.s, X.cone, c)
+  for (const c of w.cars) if (c !== car && !(c.spin > 0) && !(c.safe > 0) && !c.time && !hidden(w, c)) look(c.s, X.cone, c)
   if (!spot && s.aiming) for (const q of w.traps) if (!(q.down > 0)) look(q, 0.25, null)
   if (spot) return spot
   const m = Math.hypot(I.ax, I.ay), far = clamp(I.far ?? (s.aiming ? lerp(X.nearest, X.furthest, clamp((m - 0.3) / 0.65, 0, 1)) : 380), X.nearest, X.furthest)
@@ -368,7 +369,7 @@ function moveBombs(w) {
     const { life, follow } = GUNS.mortar
     b.age += DT
     // It goes after its car for the first part of the way; the last of it is the time there is to get out from under.
-    if (b.on && !(b.on.spin > 0) && b.age < life * follow) Object.assign(b, { x: b.on.s.x + b.on.s.vx * (life - b.age), y: b.on.s.y + b.on.s.vy * (life - b.age) })
+    if (b.on && !(b.on.spin > 0) && !hidden(w, b.on) && b.age < life * follow) Object.assign(b, { x: b.on.s.x + b.on.s.vx * (life - b.age), y: b.on.s.y + b.on.s.vy * (life - b.age) })
     if (b.age < life) continue
     const trap = w.traps.find((q) => !(q.down > 0) && Math.hypot(q.x - b.x, q.y - b.y) < GUNS.mortar.blast)
     if (trap) hitTrap(w, trap, b)
@@ -465,16 +466,16 @@ export function gunplay(w, car, I) {
       return !(ahead(q.k) < 45) && w.cars.some((c) => c !== car && (q.k - c.s.k + N) % N < 40)
     })
     // Whoever was hit a moment ago has had enough.
-    const foes = w.cars.filter((c) => c !== car && !(c.spin > 0) && !(c.safe > 0) && !c.time && c.calm > 1.5 && far(c.s) < range && far(c.s) > 90)
+    const foes = w.cars.filter((c) => c !== car && !(c.spin > 0) && !(c.safe > 0) && !c.time && c.calm > 1.5 && !hidden(w, c) && far(c.s) < range && far(c.s) > 90)
     const gate = things.find((q) => q.kind === 'gate'), pick = (list) => list[Math.floor(roll(w) * list.length)]
     const q = gate && roll(w) < 0.85 ? gate : things.length && roll(w) < 0.5 ? pick(things) : pick(foes)
-    if (q) Object.assign(ai, { mark: q, left: q.ai ? 2 + Math.floor(roll(w) * 2) : q.kind === 'gate' ? Math.ceil(q.left / worth(car.gun.kind)) : 1, miss: (roll(w) - 0.5) * (q.ai ? 0.34 : 0.1), until: w.t + 1.6 })
+    if (q) Object.assign(ai, { mark: q, left: q.ai ? 2 + Math.floor(roll(w) * 2) : q.kind === 'gate' ? Math.ceil(q.left / worth(car.gun.kind)) : 1, miss: (roll(w) - 0.5) * (q.ai ? 0.34 : 0.1) * (1 + blind(w, car)), until: w.t + 1.6 })
     else ai.rest = 0.4
   }
   const m = ai.mark
   if (!m) return I
   const at = m.ai ? m.s : m, lag = far(at) / X.speed
-  if (w.t > ai.until || far(at) > range * 1.15 || m.down > 0 || m.spin > 0) return (Object.assign(ai, { mark: null, rest: 0.8 + roll(w) }), I)
+  if (w.t > ai.until || far(at) > range * 1.15 || m.down > 0 || m.spin > 0 || (m.ai && hidden(w, m))) return (Object.assign(ai, { mark: null, rest: 0.8 + roll(w) }), I)
   const to = Math.atan2(at.y + ((m.ai ? m.s.vy : 0) - s.vy) * lag - s.y, at.x + ((m.ai ? m.s.vx : 0) - s.vx) * lag - s.x) + ai.miss
   ai.aim += wrap(to - ai.aim) * Math.min(1, DT * 8)
   I.ax = Math.cos(ai.aim)

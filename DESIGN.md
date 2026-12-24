@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.24.0*
+*Status: a test, not the game · Version: 0.25.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -150,10 +150,10 @@ mock-ups: all six kinds, and "a real change" to the driving. Rules and every num
 | Map | Storm | What is special |
 |---|---|---|
 | Picnic Park | Thunderstorm | Puddles slow you; lightning marks a spot for 1.5 s, then strikes it |
-| Palm Bay | Sandstorm | A gust every 4 s or so pushes every car the same way; you see less far |
+| Palm Bay | Sandstorm | A gust every 4.6 s pushes every car the same way. An arrow at your car shows which way a second before; from behind it adds up to 17% speed |
 | Timber Valley | Autumn gale | The least grip after snow, and puddles of mud |
-| Driftwood Coast | Sea fog | Hides the road ahead; the small map shows it |
-| Pinewood Pass | Blizzard | Fresh snow is the slipperiest; where cars have been it is nearly dry, and slowly snows over |
+| Driftwood Coast | Sea fog | Lies in banks with clear road between. In a bank you see a little way, and no gun can lock on to you. The lighthouse beam goes round and shines through |
+| Pinewood Pass | Blizzard | Fresh snow is deep, slow and the slipperiest; where cars have been it is nearly dry for about 38 s, so whoever leads ploughs for the rest |
 | Lantern Loop | Night storm | Dark but for headlights, with puddles and lightning |
 
 - **What it does to the car:** at full strength the grip is 26 to 48% of dry, a drift holds less, cars pick up speed more slowly, and a slide
@@ -161,7 +161,11 @@ mock-ups: all six kinds, and "a real change" to the driving. Rules and every num
   it five or six after the owner asked for tougher. Drifting is still the way to win (a test checks all six). The dry handling (`KART`) is never changed.
 - **What you see is what the car feels:** puddles and cleared snow are one small picture (`mask`), written by the rules and drawn on the road by
   `land.js`. A puddle never covers the whole road.
-- **Fair to see:** cars show through fog and sand, the ramp stays clear of snow, and rivals steer round the same lightning and puddles. Reduced shake also softens the flash.
+- **Each storm should have a trick that counts** (the owner's picks, 2026-12-24, after a page that measured them): the gusts cost 0.3 s a lap and following
+  tracks saved 0.5 s, so neither mattered. Now about 1 s and 2 to 4 s. The last lap costs a scripted driver 2 to 8 s against the dry.
+- **Rivals see no more than you** (same day): in fog, dark, dust and snow (`dim`, `blind`) they ease off sooner, wander and miss more bends.
+- **The fog is one coarse picture** (`haze`), read by the rules (`fogAt`, `hidden`) and drawn by `land.js`, like the puddles.
+- **Fair to see:** cars show through sand and a little through fog, the ramp stays clear of snow, and rivals steer round the same lightning and puddles. Reduced shake also softens the flash.
 - Surprise cup tracks have one about half the time, chosen by their setting. Switchback and the four fighting tracks have none.
 - Car setup → Storms turns them off. Best times with and without are kept apart.
 
@@ -320,6 +324,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.25.0: Gusts you can see coming and use, tracks worth following in the snow, fog in banks with a lighthouse beam, and rivals who can't see through it.
 - 0.24.0: The shop is your own, on one screen: a weapon, weapon upgrades and car upgrades in levels. The other parts are gone. The mortar locks on to cars.
 - 0.23.0: Sixteen new parts, picked by the owner from a list; Bouncer and Tail gun taken out.
 - 0.22.1: Ice ammo slows the car it hits, clearly, then leaves it alone for a moment.

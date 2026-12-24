@@ -2,7 +2,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BADGE, BADGES, COLOURS, badgeAt, drawBadge, drawRing, ringOf } from '../gunmarks.js'
+import { BADGE, BADGES, COLOURS, badgeAt, drawBadge, drawRing, drawWind, ringOf } from '../gunmarks.js'
 import { AMMO, GUNS, giveGun } from '../guns.js'
 
 globalThis.Path2D ??= class {}
@@ -72,4 +72,15 @@ test('the badge stays on the screen when the car is at its edge', () => {
     const [, left, top] = g.did.find(([what]) => what === 'translate'), half = ((BADGES.leader.text.length * 14 + 68) / 2) * 1.2
     assert.ok(left - half >= -0.01 && left + half <= 1280.01 && top >= 26, `${left}, ${top}`)
   }
+})
+test('the wind arrow shows beside the car only from the warning on, pointing the way it blows', () => {
+  let drawn = 0, turned = null
+  const g = new Proxy({}, { get: (_, k) => (k === 'fill' ? () => drawn++ : k === 'rotate' ? (a) => (turned = a) : () => {}), set: () => true })
+  const at = { x: 100, y: 100, k: 50 }
+  drawWind(g, { warn: 0, gust: 0, wind: 0, amt: 1 }, 0, at)
+  drawWind(g, { warn: 0.5, gust: 0, wind: 0, amt: 0.1 }, 0, at)
+  assert.equal(drawn, 0)
+  drawWind(g, { warn: 0.5, gust: 0, wind: Math.PI, amt: 1 }, 0, at)
+  assert.equal(drawn, 1)
+  assert.ok(Math.abs(Math.abs(turned) - Math.PI) < 1e-6)
 })

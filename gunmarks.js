@@ -57,6 +57,34 @@ export function drawRing(g, car, at) {
   g.restore()
 }
 
+/**
+ * The wind, beside the car: an arrow the way it will push, hollow and blinking before a gust and solid while it blows, gold when it is
+ * behind you. storm: as storm.js keeps it; heading: the way the car travels.
+ */
+export function drawWind(g, storm, heading, at, calm = false) {
+  const { warn = 0, gust = 0, wind, amt } = storm
+  if (!(amt > 0.3) || !(warn > 0)) return
+  const blowing = gust > 0, x = Math.cos(wind), y = Math.sin(wind) * 0.8, behind = Math.cos(wind - heading) > 0.5, u = at.k, far = u * (2.1 + (blowing && !calm ? gust * 0.35 : 0))
+  g.save()
+  g.translate(at.x + x * far, at.y + y * far)
+  g.rotate(Math.atan2(y, x))
+  g.globalAlpha = blowing ? 1 : calm ? 0.8 : 0.55 + 0.45 * Math.abs(Math.sin(warn * Math.PI * 2.5))
+  g.lineJoin = 'round'
+  g.beginPath()
+  g.moveTo(u * 0.85, 0)
+  for (const [a, b] of [[0.1, 0.62], [0.1, 0.27], [-0.75, 0.27], [-0.75, -0.27], [0.1, -0.27], [0.1, -0.62]]) g.lineTo(a * u, b * u)
+  g.closePath()
+  g.lineWidth = u * 0.26
+  g.strokeStyle = DARK
+  g.stroke()
+  g.fillStyle = blowing ? (behind ? COLOURS.blaster : '#ffffff') : DARK
+  g.fill()
+  g.lineWidth = u * 0.1
+  g.strokeStyle = behind ? COLOURS.blaster : '#ffffff'
+  g.stroke()
+  g.restore()
+}
+
 /** How big the badge is and how far it has dropped, t seconds in; null once it is gone. calm: no bounce. */
 export function badgeAt(t, calm = false) {
   if (t < 0 || t > BADGE.stay + BADGE.drop) return null

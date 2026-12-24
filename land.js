@@ -3,7 +3,7 @@
 // written into three.js's own shaders once, so the road, the trees and the cars all share it, and every part
 // that isn't needed costs nothing. The puddles and cleared snow are the storm's own mask (storm.js).
 import { THREE } from './models.js'
-import { LANES } from './storm.js'
+import { LANES, WEATHER, fogAt } from './storm.js'
 import { HILLS } from './hills.js'
 
 const rgb = (c) => {
@@ -18,6 +18,7 @@ export const U = {
   uSee: { value: new THREE.Vector2(420, 900) }, uMid: { value: new THREE.Vector2() }, uSky: { value: rgb('#9fb6dc') }, uTime: { value: 0 },
   uBeams: { value: 0 }, uCars: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },
   uLand: { value: blank }, uBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uTall: { value: 0 }, uRock: { value: rgb('#7d7580') },
+  uHaze: { value: blank }, uHazeBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uBanks: { value: 0 }, uIn: { value: 0 }, uLamp: { value: new THREE.Vector3() }, uLampOn: { value: 0 },
   uMask: { value: blank }, uGrid: { value: new THREE.Vector4(1, LANES, 200, 1) }
 }
 /** How each storm looks at full strength: the light, the ground, how far you see, and what falls. */
@@ -38,7 +39,7 @@ float landAt(vec2 p) { if (uTall < .5) return 0.; vec2 q = texture2D(uLand, (p -
 vec2 landTilt(vec2 p) { return uTall < .5 ? vec2(0.) : vec2(landAt(p + vec2(20., 0.)) - landAt(p - vec2(20., 0.)), landAt(p + vec2(0., 20.)) - landAt(p - vec2(0., 20.))) / 40.; }
 `
 const COMMON = `
-uniform float uAmount, uSnow, uWet, uFog, uBeams, uDust, uTime; uniform vec3 uFogC, uSky, uDustC, uRock; uniform vec2 uSee, uMid; uniform vec4 uCars[4], uGrid; uniform sampler2D uMask;
+uniform float uAmount, uSnow, uWet, uFog, uBeams, uDust, uTime; uniform vec3 uFogC, uSky, uDustC, uRock; uniform vec2 uSee, uMid; uniform vec4 uCars[4], uGrid; uniform sampler2D uMask, uHaze; uniform vec4 uHazeBox; uniform float uBanks, uIn, uLampOn; uniform vec3 uLamp;
 varying vec3 vAt; varying float vUp; varying vec2 vLand;
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float soft21(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y); }
@@ -90,7 +91,19 @@ const air = (kind) => `
     vec3 mirror = uSky * (.3 + .16 * soft21(vAt.xz * vec2(.006, .02))) + uSky * .12 * smoothstep(.86, 1., fract(soft21(vAt.xz * .09) * 7. - uTime * 2.));
     outgoingLight = mix(outgoingLight, mirror, pool * .8);
   }` : ''}
-  if (uFog > 0.) outgoingLight = mix(outgoingLight, uFogC, uFog * smoothstep(uSee.x, uSee.y, length((vAt.xz - uMid) * vec2(1., 1.2)) + (blots(vAt.xz * .004 + uTime * .08) - .5) * 300.)${kind === 'car' ? ' * .2' : ''});
+  if (uBanks > 0.) {
+    // Banks with clear road between them, white from outside; inside one you see a little way round you. The lighthouse shines through.
+    float d = length((vAt.xz - uMid) * vec2(1., 1.2)) + (blots(vAt.xz * .008 + uTime * .1) - .5) * 130.;
+    float h = smoothstep(.12, .62, texture2D(uHaze, (vAt.xz - uHazeBox.xy) / uHazeBox.zw).r * uBanks + (blots(vAt.xz * .006 + uTime * .05) - .5) * .3);
+    float veil = smoothstep(170., 430., d), thick = max(h * mix(1., veil, uIn), uIn * veil), beam = 0.;
+    if (uLampOn > 0.) {
+      vec2 q = vAt.xz - uLamp.xy; float l = length(q), c = dot(q / max(l, 1.), vec2(cos(uLamp.z), sin(uLamp.z)));
+      beam = uLampOn * smoothstep(${Math.cos(WEATHER.lamp.wide * 1.25).toFixed(4)}, ${Math.cos(WEATHER.lamp.wide * 0.8).toFixed(4)}, c) * (1. - smoothstep(${(WEATHER.lamp.reach * 0.8).toFixed(1)}, ${WEATHER.lamp.reach.toFixed(1)}, l));
+      outgoingLight += (diffuseColor.rgb * .5 + .05) * vec3(1., .88, .55) * beam;
+    }
+    thick *= 1. - .88 * beam;
+    outgoingLight = mix(outgoingLight, uFogC * (.94 + .1 * blots(vAt.xz * .01 - uTime * .06)), .95 * thick${kind === 'car' ? ' * .85' : ''});
+  } else if (uFog > 0.) outgoingLight = mix(outgoingLight, uFogC, uFog * smoothstep(uSee.x, uSee.y, length((vAt.xz - uMid) * vec2(1., 1.2)) + (blots(vAt.xz * .004 + uTime * .08) - .5) * 300.)${kind === 'car' ? ' * .2' : ''});
 }
 #include <opaque_fragment>`
 
@@ -161,8 +174,9 @@ export function layHills(hills) {
   U.uBox.value.set(hills.x, hills.z, hills.wide, hills.deep)
 }
 let masks = null
+let hazes = null
 /** Set the scene's light and the ground to the storm as it is now; without one, back to a dry day. flash: 0 to 1, lightning. */
-export function applyWeather(place, storm, { limit, flash = 0 }) {
+export function applyWeather(place, storm, { limit, flash = 0, me = null }) {
   const t = storm?.amt ?? 0, L = t ? LOOKS[storm.kind] : {}, C = place.C, mix = (a, b) => place.tint.set(a).lerp(place.other.set(b ?? a), t)
   place.hemi.color.copy(mix(C.sky, L.sky))
   place.hemi.groundColor.copy(mix(C.bounce, L.bounce))
@@ -174,7 +188,26 @@ export function applyWeather(place, storm, { limit, flash = 0 }) {
   place.rubber.opacity = 0.15 * (1 - (L.snow ?? 0) * t)
   place.ruts.opacity = 0.45 * (1 - (L.snow ?? 0) * t * 0.85)
   for (const [u, k] of [['uSnow', 'snow'], ['uWet', 'wet'], ['uDust', 'dust'], ['uFog', 'fog'], ['uBeams', 'beams']]) U[u].value = (L[k] ?? 0) * t
+  U.uBanks.value = storm?.haze ? t : 0
   if (!t) return
+  if (storm.haze) {
+    const q = storm.haze, { lamp } = storm
+    if (hazes?.of !== q) {
+      hazes?.map.dispose()
+      const map = new THREE.DataTexture(q.data, q.nx, q.nz, THREE.RedFormat)
+      map.minFilter = map.magFilter = THREE.LinearFilter
+      map.unpackAlignment = 1
+      map.needsUpdate = true
+      hazes = { of: q, map }
+      U.uHaze.value = map
+      U.uHazeBox.value.set(q.x, q.z, q.wide, q.deep)
+    }
+    // Eased, so that driving into a bank or through the beam never blinks.
+    const now = me ? fogAt(storm, ...me) : 0
+    U.uIn.value += (Math.min(1, now * 1.5) - U.uIn.value) * 0.12
+    U.uLampOn.value = lamp ? t : 0
+    if (lamp) U.uLamp.value.set(lamp.x, lamp.y, lamp.a)
+  }
   U.uFogC.value.copy(rgb(L.fogC))
   if (L.mirror) U.uSky.value.copy(rgb(L.mirror))
   // The fog closes in as it builds.

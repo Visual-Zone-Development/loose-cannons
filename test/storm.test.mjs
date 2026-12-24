@@ -7,7 +7,9 @@ import { newWorld, stepWorld } from '../combat.js'
 import { goodTrack } from '../maker.js'
 import { MAPS } from '../tracks.js'
 import { SKILL, racer } from '../race.js'
-import { LANES, STORMS, WEATHER, moveStorm, stormHere, stormy, under, waterline } from '../storm.js'
+import { LANES, STORMS, WEATHER, blind, clearLane, fogAt, hidden, moveStorm, stormHere, stormy, under, waterline } from '../storm.js'
+import { GUNS, giveGun } from '../guns.js'
+import { noIn } from '../sim.js'
 
 const world = (id, seed = 77773, more = {}) => {
   setTrack(id)
@@ -129,4 +131,89 @@ test('lightning marks its spot first, for long enough to go round, and hurts onl
 })
 test('good drifting still beats full stick in a storm', () => {
   for (const { id } of MAPS) assert.ok(race(id, { how: 'hold' }).me.time > raced[id].me.time * 1.08, id)
+})
+test('an arrow shows a gust a second before it blows, and it blows the way the arrow said', () => {
+  const w = world('palm')
+  put(w, 200, 0)
+  w.race.count = 0
+  let warned = 0, dir = null, gusts = 0
+  for (let t = 0; t < 30; t += DT) {
+    moveStorm(w)
+    const { warn, gust, wind } = w.storm
+    if (warn > 0 && !(gust > 0)) {
+      dir ??= wind
+      warned += DT
+      assert.equal(wind, dir)
+    } else if (gust > 0) {
+      assert.equal(wind, dir)
+      if (w.ev.splice(0).some((e) => e[0] === 'gust')) {
+        gusts++
+        assert.ok(Math.abs(warned - WEATHER.gust.warn) < 0.05, `${warned}`)
+      }
+      warned = 0
+    } else dir = null
+  }
+  assert.ok(gusts >= 5)
+})
+test('wind from behind makes a car faster, and wind ahead slower', () => {
+  const w = world('palm'), car = put(w, 200, 0), st = w.storm, h = car.s.h
+  const top = (wind, gust = 1) => (Object.assign(st, { wind, gust }), stormy(w, car, KART).top)
+  assert.ok(top(h) > top(h, 0) * 1.1 && top(h + Math.PI) < top(h, 0) * 0.9)
+  assert.ok(top(h) > KART.top, 'worth more than the storm takes')
+})
+test('a computer driver heads for the cleared line in snow, unless there is none', () => {
+  const w = world('pinewood'), car = put(w, 200, 60)
+  assert.equal(clearLane(w, null, 185, -20, 1), -20)
+  w.race.count = 0
+  for (let k = 190; k < 215; k++) {
+    put(w, k, 60)
+    for (let i = 0; i < 12; i++) moveStorm(w)
+  }
+  assert.ok(clearLane(w, null, 185, -20, 1) > 30)
+  assert.ok(car)
+})
+test('sea fog lies in banks, with clear road between them', () => {
+  const w = world('driftwood')
+  w.storm.amt = 1
+  w.storm.lamp = null
+  const thick = Array.from({ length: N }, (_, k) => fogAt(w.storm, ...at(k)))
+  const share = thick.filter((f) => f > WEATHER.bank.deep).length / N, clear = thick.filter((f) => f < 0.1).length / N
+  assert.ok(share > 0.2 && share < 0.6, `${share} thick`)
+  assert.ok(clear > 0.2, `${clear} clear`)
+  w.storm.amt = 0
+  assert.equal(fogAt(w.storm, ...at(thick.indexOf(Math.max(...thick)))), 0)
+})
+test('nobody can lock on to a car in a bank of fog, until the lighthouse finds it', () => {
+  const w = world('driftwood', 77773, { rivals: 1, parts: [{ gun: 'mortar' }] }), [me, foe] = w.cars, { lamp } = w.storm
+  w.storm.lamp = null
+  w.storm.amt = 1
+  w.race.count = 0
+  const k = Array.from({ length: N }, (_, i) => i).find((i) => i > 100 && fogAt(w.storm, ...at(i)) > 0.9), [x, y] = at(k), back = at(k - 25)
+  giveGun(me, 'mortar')
+  const seen = () => {
+    Object.assign(me.s, { x: back[0], y: back[1], vx: 0, vy: 0, k: k - 25, on: null })
+    Object.assign(foe.s, { x, y, vx: 0, vy: 0, k, on: null })
+    me.gun.n = GUNS.mortar.shots
+    stepWorld(w, noIn(), 'go', KART)
+    return me.spot?.on === foe
+  }
+  assert.ok(!seen() && hidden(w, foe))
+  w.storm.lamp = { ...lamp, a: Math.atan2(y - lamp.y, x - lamp.x) }
+  assert.ok(seen() && !hidden(w, foe))
+})
+test('rivals see less in fog and darkness, and it costs them time that it does not cost a driver who sees', () => {
+  const w = world('lantern')
+  assert.equal(blind(w, w.cars[1]), 0)
+  w.storm.amt = 1
+  assert.ok(blind(w, w.cars[1]) > 0.4)
+  const last = (dim) => {
+    const was = STORMS.night.dim
+    STORMS.night.dim = dim
+    let sum = 0
+    for (const seed of [77773, 1234567]) sum += race('lantern', { seed }).w.cars.slice(1).reduce((a, c) => a + c.time, 0) / 6
+    STORMS.night.dim = was
+    return sum
+  }
+  const seeing = last(0), dim = last(STORMS.night.dim)
+  assert.ok(dim > seeing + 0.4 && dim < seeing + 6, `${dim.toFixed(1)} against ${seeing.toFixed(1)}`)
 })

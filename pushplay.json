@@ -3,8 +3,9 @@
   "id": "top-down-racer",
   "name": "Top-Down Racer",
   "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Pick your road at every fork, fire your blaster, earn coins for new weapons and car upgrades between races, shoot open the shortcut and drop hay in front of your rivals. Six hilly maps in two cups, with cliffs and waterfalls, each with its own landmark and its own storm that blows in mid-race, and a Surprise cup with a different track every race. On four more tracks you can fight as well. Duel with charged shots everyone sees coming, set off traps beside the track, or lob bombs where they are about to be. This is a test build: try it all and tune the car until it feels right.",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "whatsNew": {
+    "0.25.0": "Storms with tricks of their own: an arrow shows the next gust so you can ride it, tracks in the snow are worth following, and fog lies in banks where nobody can lock on to you. Rivals can't see through it either",
     "0.24.0": "A simpler shop, all your own, on one screen: pick a weapon, upgrade it, and level up speed, boost, grip and armour. The mortar now locks on to the car you point near",
     "0.23.0": "Sixteen new parts in the shop, among them a mortar, mines, a boomerang, a nitro tank, a ghost drive and flame jets",
     "0.22.1": "Ice ammo now slows whoever it hits right down",
@@ -23,8 +24,7 @@
     "0.10.1": "The hook is gone again: back to pure drifting while we work out the gun",
     "0.10.0": "The hook: hold fire to catch a yellow post and whip round the bend, or catch a rival and pull yourself up to them",
     "0.9.0": "The Surprise cup: three races, each on a brand new track nobody has seen before. Oil, loose tyres or boost strips turn up as you go, rivals have good and bad days, and points decide the cup",
-    "0.8.0": "The drift race: a new winding track, three laps against three rivals, and handling made for drifting. Hold a drift through a bend, let go for a boost, chain boosts from bend to bend, and take the jump. No shooting in this one",
-    "0.7.0": "Faster straights, a slipstream behind other cars, and rivals who stay in the fight. Power shots and lobs go where you point, right up to the moment they leave. Shields are now picked up off the road, one at a time, so a hit counts"
+    "0.8.0": "The drift race: a new winding track, three laps against three rivals, and handling made for drifting. Hold a drift through a bend, let go for a boost, chain boosts from bend to bend, and take the jump. No shooting in this one"
   },
   "entry": {
     "web": "index.html"

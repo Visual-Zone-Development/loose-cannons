@@ -744,7 +744,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     U.uMid.value.set(cam.x, cam.y)
     list.forEach((c, i) => U.uCars.value[i].set(...pose(c.s).slice(0, 2), Math.cos(c.s.h), Math.sin(c.s.h)))
     // Less of a flash for anyone who asked for calm.
-    applyWeather(place, world?.storm, { limit: LIMIT, flash: flash * flash * (calm ? 0.15 : 0.6) })
+    applyWeather(place, world?.storm, { limit: LIMIT, flash: flash * flash * (calm ? 0.15 : 0.6), me: [x, y] })
     fall.draw(world?.storm, cam, lift, dt, tier.puffs)
     drawPuffs(dt)
 
