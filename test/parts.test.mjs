@@ -9,6 +9,7 @@ import { PART_ICONS } from '../icons.js'
 import { AMMO_IDS, CAR_IDS, GUN_IDS, TUNE, WARES, fitted, has, healthOf, inStorm, lineOf } from '../parts.js'
 import { SKILL, racer } from '../race.js'
 import { goodTrack } from '../maker.js'
+import { dressedCar } from '../carparts.js'
 
 setTrack('switchback')
 function world(mine = {}, theirs = {}, seed = 7) {
@@ -337,4 +338,20 @@ test('races with everything on every car all finish, with every gun', () => {
     assert.ok(N && w.cars.every((c) => Number.isFinite(c.s.x)))
   }
   setTrack('switchback')
+})
+test('a car shows its body whatever its weapon is and however far it has grown, and only the gun turns with the aim', () => {
+  const shows = (m, top) => { for (; m; m = m.parent) { if (!m.visible) return false; if (m === top) return true } return false }
+  const within = (m, up) => { for (; m; m = m.parent) if (m === up) return true; return false }
+  for (const parts of [{}, { gun: 'blaster' }, { gun: 'long', power: 2 }, { gun: 'burst', power: 3, nitro: 1, twin: 1 }, { gun: 'charge', power: 2, jets: 1, last: 1, sling: 1 }]) {
+    const car = dressedCar(1)
+    assert.ok(!within(car.body, car.gun), 'the body is no part of the gun')
+    assert.equal(car.gun.parent, car.top)
+    // Before the start nobody has a gun out.
+    for (const out of [false, true]) {
+      car.gun.visible = out
+      car.dress.wear({ parts })
+      assert.ok(shows(car.body, car.group), JSON.stringify(parts))
+      assert.equal(car.gun.children.filter((m) => m.visible && m.isMesh).length, 1, 'one gun at a time')
+    }
+  }
 })

@@ -235,4 +235,6 @@ export function createSign(perk) {
   if (perk === 'ammo') for (const o of [-13, 0, 13]) parts.push(slab(shape([[o - 4, -15], [o + 4, -15], [o + 4, 6], [o, 17], [o - 4, 6]]), 1, 3, ink))
   return { board: mesh(parts, { material: glow }), post: mesh([[box(6, 30, 6, 0, 14, -8), '#4a3a55']]) }
 }
+/** The crown: gold, with a stone on every point. */
+export const createCrown = () => mesh([[cyl(17, 15, 8, 12), '#f5b820'], ...Array.from({ length: 6 }, (_, i) => (i * TAU) / 6).flatMap((a, i) => [[new THREE.ConeGeometry(6.5, 20, 4).translate(Math.cos(a) * 13.5, 12, Math.sin(a) * 13.5), '#ffcf33'], [new THREE.IcosahedronGeometry(3.8, 0).translate(Math.cos(a) * 13.5, 24, Math.sin(a) * 13.5), i % 2 ? '#e8402f' : '#5fd0ff']])], { material: glow, shadow: true })
 export { THREE }

@@ -352,9 +352,9 @@ export function createRaceDay({ ui, fit }) {
 
   /**
    * The weapon for a cup: two rows of four, and what the one in hand is good at along the foot.
-   * Items are { id, gun } and `back`. about(id): { facts: [[name, 0 to 1], …], last: what it gets when it is fully grown }.
+   * Items are { id, gun } and `back`. about(id): { facts: [[name, 0 to 1], …], last: what it gets when it is fully grown }. long(): how long it is kept.
    */
-  function guns(about) {
+  function guns(about, long = () => 'the whole cup') {
     const area = () => {
       const x = left() + 40, y = top() + 168, gap = 16, w = (right() - left() - 80 - gap * 3) / 4, h = (bottom() - 150 - y - gap) / 2
       return { x, y, w, h, gap }
@@ -373,7 +373,7 @@ export function createRaceDay({ ui, fit }) {
         ctx.fillStyle = RED
         ctx.fillRect(0, 0, fit.w, top() + 130)
         write(ctx, 'PICK YOUR WEAPON', left() + 60, top() + 52, { face: 'Race Black', size: 54, fixed: true, max: right() - left() - 340 })
-        write(ctx, 'You keep it for the whole cup. Hitting people makes it grow.', left() + 50, top() + 102, { face: 'Race Text', size: 23, max: right() - left() - 330 })
+        write(ctx, `You keep it for ${long()}. Hitting people makes it grow.`, left() + 50, top() + 102, { face: 'Race Text', size: 23, max: right() - left() - 330 })
         menu.items.forEach((it, i) => {
           const r = rect(i), on = it === menu.selected
           if (!it.gun) return button(ctx, r, it.label, on, hovered === i, { size: 28 })

@@ -36,7 +36,7 @@ const GUN = [
  * Everything one car can wear. Made when it is first needed. top: what leans with the body; gun:
  * the first weapon's model. Returns { gun, wear(car), at(id) }: gun turns with the aim whatever level it is, at() is the piece last put on for an id.
  */
-export function createDress(top, gun) {
+function createDress(top, gun) {
   const made = {}, holder = new THREE.Group(), guns = [gun], put = (id) => {
     if (made[id]) return made[id]
     const g = new THREE.Group(), [solidParts, lit] = PARTS[id]()
@@ -74,6 +74,12 @@ export function createDress(top, gun) {
   }
 }
 
+/** Car n, ready to wear parts: what createCar gives, `gun` being the turret that turns with the aim, and `dress`. Every car drawn is one of these. */
+export function dressedCar(n) {
+  const c = createCar(n), dress = createDress(c.top, c.gun)
+  return { ...c, body: c.top.children[0], gun: dress.gun, dress }
+}
+
 /** The garage: your car on a turntable. show(parts, drop) puts parts on, the one named falling from above; step(dt) before each picture. */
 export function createGarage() {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, 1.6, 10, 2000), sun = new THREE.DirectionalLight('#fff0dc', 2.6)
@@ -84,7 +90,7 @@ export function createGarage() {
   const floor = new THREE.Mesh(new THREE.CircleGeometry(900, 40).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#2a2256' }))
   floor.receiveShadow = true
   floor.position.y = -6.3
-  const { group, top, gun, front } = createCar(0), dress = createDress(top, gun)
+  const { group, top, gun, front, dress } = dressedCar(0)
   scene.add(sun, new THREE.HemisphereLight('#cdc6ff', '#4a3a6a', 2), floor, mesh([[cyl(74, 80, 6, 40, 0, -3.2, 0), '#3b3272'], [cyl(68, 68, 0.8, 40, 0, 0, 0), '#50449a']]), group)
   for (const w of front) w.rotation.y = 0
   const sparks = [], shape = new THREE.IcosahedronGeometry(1.7, 0), paints = [GOLD, '#ffffff', '#ff7a1f'].map((color) => new THREE.MeshBasicMaterial({ color, toneMapped: false }))

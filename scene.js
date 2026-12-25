@@ -8,6 +8,8 @@ import { RAMP, rampAt } from './race.js'
 import { landmark, trimmings } from './landmarks.js'
 import { MAPS } from './tracks.js'
 import { HILLS, PAD, hillsHere } from './hills.js'
+import { arenaHere, room as roomIn } from './arenas.js'
+import { arenaCrowd, arenaGround, crownSpot } from './arenascene.js'
 import { SCENERY, THREE, box, painted, pick, rampSolid, reseed, rnd, solid, toGeometry } from './models.js'
 
 const TAU = Math.PI * 2
@@ -182,8 +184,11 @@ export function* layScene() {
 
   yield
   // --- The road and its edges ---
+  const arena = arenaHere()
   const { cut, traps, ways = [] } = course(), hills = hillsHere(), steep = hills ? hills.steep : () => 0, lie = hills ? hills.height : () => 0
   const R = HALF, bend = (i, w = 18) => wrap(dirAt(i + w) - dirAt(i - w))
+  if (arena) yield* arenaGround(arena, { heap, put, C })
+  else {
   // Only what shows either side of the road.
   strip('runoff', -R - 48, -R + 22, 0.8, 0.8, { sway: 10 })
   strip('runoff', R - 22, R + 48, 0.8, 0.8, { sway: 10 })
@@ -271,10 +276,11 @@ export function* layScene() {
         for (const j of [0, 1, 2, 1, 3, 2]) h.position.push(q[j][0], w === 34 ? 2.1 : 2.3, q[j][1])
       }
   } else for (const o of [-36, -20, 20, 38]) strip('ruts', o - 5, o + 5, 2.2, 2.2, { sway: 7 })
+  }
 
   yield
   // --- What stands around it ---
-  const MARGIN = 900, away = distanceGrid(MARGIN, ways), taken = new Map()
+  const MARGIN = 900, away = arena ? (x, z) => LIMIT - roomIn(arena, x, z) : distanceGrid(MARGIN, ways), taken = new Map()
   const near = (x, z, f) => {
     const a = Math.floor(x / 200), b = Math.floor(z / 200)
     for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const q of taken.get(`${a + i},${b + j}`) ?? []) if (f(q)) return true
@@ -302,16 +308,16 @@ export function* layScene() {
   const person = (x, y, z) => put(pick(crowdCache), x, y, z, rnd() * TAU, 0.9 + rnd() * 0.25)
 
   // The landmark goes down first, so everything else makes room for it.
-  const mark = MAPS.find((q) => q.id === trackId)?.landmark
-  const place = (m, x, z, turn = 0) => {
-    put(m.body, x, 0, z, turn)
-    if (m.light) put(m.light, x, 0, z, turn, 1, 1, 'glow')
+  const mark = arena?.landmark ?? MAPS.find((q) => q.id === trackId)?.landmark, big = mark?.size ?? 1
+  const place = (m, x, z, turn = 0, s = 1) => {
+    put(m.body, x, 0, z, turn, s)
+    if (m.light) put(m.light, x, 0, z, turn, s, s, 'glow')
   }
   if (mark) {
     const m = landmark(mark.name)
-    place(m, mark.x, mark.z)
+    place(m, mark.x, mark.z, 0, big)
     take(mark.x, mark.z, 180)
-    for (const [c, a, b, y, dx, dz] of m.ground ?? []) grounds.push([c, a, b, y, mark.x + dx, mark.z + dz])
+    for (const [c, a, b, y, dx, dz] of m.ground ?? []) grounds.push([c, a * big, b * big, y, mark.x + dx * big, mark.z + dz * big])
   }
   // Water down the tallest cliffs that are clear of the roads.
   const falls = []
@@ -327,7 +333,10 @@ export function* layScene() {
       for (const d of [-150, -60, 40, 110, 165]) take(x, z + d, Math.abs(d) > 100 ? 95 : 55)
     }
   }
-  const bits = mark ? trimmings(trackId) : []
+  let stands = [], shown = 0
+  const bits = mark ? trimmings(arena ? 'timber' : trackId) : []
+  if (arena) stands = { length: yield* arenaCrowd(arena, { put, person, take, C, bits: arena.setting === 'forest' ? bits : [], place, free: (x, z, r, h, clear) => room(x, z, r, h, LIMIT + 18 + clear + r * 0.45) }) }
+  else {
   for (let k = 20; bits.length && k < N; k += 26) {
     if (k % 240 < 30) yield
     const s = rnd() < 0.5 ? -1 : 1, m = pick(bits), [x, z] = side(k, s * (LIMIT + 30 + m.r))
@@ -337,7 +346,7 @@ export function* layScene() {
   }
 
   // Grandstands, each facing the road.
-  const stand = SCENERY.stand(C.roof), stands = []
+  const stand = SCENERY.stand(C.roof)
   for (let k = 40; k < N; k += 60)
     for (const s of [-1, 1]) {
       if (k % 180 !== 40 && rnd() < 0.4) continue
@@ -368,7 +377,6 @@ export function* layScene() {
     }))
   )
   const face = keep(new THREE.PlaneGeometry(132, 44)), frame = solid([[box(136, 48, 4, 0, 48, -3), '#4a3a55'], [box(5, 40, 5, -50, 16, -4), '#4a3a55'], [box(5, 40, 5, 50, 16, -4), '#4a3a55']])
-  let shown = 0
   for (let k = 0; k < N; k += 22) {
     const b = bend(k)
     if (Math.abs(b) < 0.4) continue
@@ -419,6 +427,7 @@ export function* layScene() {
     take(x, z, r)
     put(model, x, 0, z, t)
   }
+  }
   const trees = Object.fromEntries(['pine', 'oak', 'palm'].map((k) => [k, C.trees.includes(k) ? [1, 2, 3].map(() => SCENERY[k]()) : []]))
   for (let i = 0; i < (W + MARGIN * 2) * (H + MARGIN * 2) * C.density; i++) {
     if (i % 150 === 0) yield
@@ -437,7 +446,7 @@ export function* layScene() {
     const x = rnd() * W, z = rnd() * H
     if (room(x, z, 14, 14)) put(stone, x, 0, z, rnd() * TAU, 0.6 + rnd() * 1.1)
   }
-  if (C.kerb) for (let i = 0; i < 260; i++) {
+  if (C.kerb && !arena) for (let i = 0; i < 260; i++) {
     const from = Math.floor(rnd() * N), b = bend(from, 14)
     if (Math.abs(b) < 0.22) continue
     const o = (rnd() - 0.5) * 190, sweep = Math.sign(b) * (30 + rnd() * 70), n = 14 + Math.floor(rnd() * 18), edge = (v) => Math.max(8 - HALF, Math.min(HALF - 8, v))
@@ -529,6 +538,12 @@ export function* layScene() {
     flat(new THREE.PlaneGeometry(W + 5000, 1100), lit({ color: '#5fbcd0', emissive: '#0e3f58' }), W / 2, 1.1, H - 60 + 550)
     flat(new THREE.PlaneGeometry(W + 5000, 4000), lit({ color: '#3a9cc0', emissive: '#0e3f58' }), W / 2, 1.4, H + 30 + 2000)
   }
+  for (const [x, z, w, h] of arena?.water ?? []) {
+    const stream = lit({ color: '#4fa8cc', emissive: '#123a5a' }), wide = h * 2 + 260
+    flat(new THREE.PlaneGeometry(w * 2 + 6, wide), stream, x, 0.7, z + Math.sign(z - arena.cy) * 128)
+  }
+  if (arena) flat(crownSpot(), lit({ color: '#ffcf33', emissive: '#5a4300' }), arena.crown[0], 2.9, arena.crown[1])
+  else {
   const start = at(20), grid = keep(texture(90, 360, (g) => {
     for (let i = 0; i < 3; i++)
       for (let j = 0; j < 12; j++) {
@@ -537,6 +552,7 @@ export function* layScene() {
       }
   }, false))
   flat(new THREE.PlaneGeometry(45, HALF * 2 - 12), lit({ map: grid }), start[0] + Math.cos(dirAt(20)) * 56, 2.9, start[1] + Math.sin(dirAt(20)) * 56, -dirAt(20))
+  }
 
   return {
     scene,

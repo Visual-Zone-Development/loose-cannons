@@ -1,6 +1,7 @@
 // What a track carries besides road: perk signs, crates, the traps beside it, and the shortcut behind
 // its gates. Worked out once a track, from the road itself. The rules and the scenery both read it.
 import { WAY, findWays, inWays, waySide } from './ways.js'
+import { arenaHere } from './arenas.js'
 import { LIMIT, N, at, dirAt, near, targets, TRACKS, trackId, wrap } from './sim.js'
 
 /** The first track's signs in order: [perk, how far it slides to and fro]. */
@@ -53,6 +54,8 @@ let currentOf = null
 export function course() {
   if (currentOf === trackId) return current
   currentOf = trackId
+  // An arena has no road to leave, and nothing beside one.
+  if (arenaHere()) return (current = { signs: [], crates: [], shields: [], traps: [], ways: [], cut: null })
   CUT_HALF = TRACKS[trackId].race ? 115 : 80
   const { race, ramp = -999 } = TRACKS[trackId], ends = race ? findCut(ramp) : CUTS[trackId], [ka, kb] = ends ?? [0, 1], a = at(ka), b = at(kb), long = Math.hypot(b[0] - a[0], b[1] - a[1])
   const cut = { ka, kb, x: a[0], y: a[1], ux: (b[0] - a[0]) / long, uy: (b[1] - a[1]) / long, long, turn: Math.atan2(b[1] - a[1], b[0] - a[0]) }

@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.33.0*
+*Status: a test, not the game · Version: 0.34.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -211,6 +211,24 @@ time bubbles. Rules and numbers are in `events.js` (`EVENT`), the look in `event
   of road further back.
 - **Gone:** the giant wave. It punished whoever was already behind (the owner, 2026-12-24).
 
+## Battle: Keep the crown
+Chosen by the owner on 2026-12-25 from several modes, then two arenas from a page where each could be driven: **The ring** and **Split river**. Rules in
+`battle.js`, arenas in `arenas.js`, what stands in them in `arenascene.js`.
+- **The rule:** whoever has the crown gets a point a second; the first to 60 wins the round. **Wreck the carrier and it is yours** (whoever hit them last
+  within 4 s, if they finish themselves off). With nobody to thank for it, or in the river, it goes back to where it began.
+- **Carrying it changes nothing** about a car (the owner's choice). `test/battle.test.mjs` compares a drive with and without it.
+- **Rivals** go for the crown and shoot only at whoever has it. The longer someone keeps it the harder they come: from 10 s, as hard as they can from 25 s
+  (`BATTLE.heat`). Before that, 13 of 144 battles had someone sit on it for over 40 s; now 2 do. A battle takes about 2 to 3 minutes and the crown changes hands some 14 times.
+- **Wrecked** cars are back in a couple of seconds, on the nearest open ground at least 520 from the crown. Walls hurt half as much as in a race: they are everywhere.
+- **Three rounds**, like a cup: a weapon first, the garage before each round, and 10, 7, 4 and 2 points for the places. It always has guns, and three rivals if none are chosen.
+- **Setting it up** is the single race screen: arena (or both in turn), time, sky, difficulty, Surprise me. A storm or disaster builds up *within* each round, by the
+  points of whoever leads, and every sky works in every arena at either hour.
+- **On screen:** four points along the top, always in the same order, a gold edge round the carrier's; an arrow at the edge of the screen, in the carrier's colour, when
+  the crown is out of sight; the arena, its water and the crown on the small map. No place, lap or time. From 45 points the music speeds up.
+- **Split river** has one wide bridge and two pairs of ramps: 400 or faster flies over, slower gets wet.
+- **A new arena** is one entry in `DRAWN`: its size, blocks, water, jumps, strips and where the crown starts. To the rest of the game it is a track. Then run
+  `test/take-pictures.cjs <arena> skies:<arena>`; the tests ask for the pictures and play it out under every sky.
+
 ## Difficulty
 The owner beat the rivals every time (2026-12-24). Measured, a scripted driver won 16 races of 17: rivals gave away up to 12% of their speed whenever they were ahead.
 - **Three levels** (`LEVELS` in `race.js`; Garage → Difficulty): Easy is the game as it was, Hard is what it starts on, Brutal is for when Hard is won too often. The same scripted driver
@@ -223,7 +241,7 @@ The owner beat the rivals every time (2026-12-24). Measured, a scripted driver w
 The owner picked "Race day" from four looks, with "cards side by side" for the cups (2026-12-23): slanted panels, big italic Archivo, red, gold and dark
 violet, and pictures from the game. `menus.js` draws them; every one is still a `menu.js` menu, so any controls work.
 
-- **Title:** Quick race (straight into the last cup or track), Cups, Garage, Settings. The first item has to start play in one press, which is why
+- **Title:** Quick race (straight into the last cup, track or battle), Cups, Single race, Battle, Garage, Settings. The first item has to start play in one press, which is why
   Quick race is there. *Play online* joins them when there is something behind it.
 - **Cups → a cup's races → the map → the race.** A cup opens on *Race the cup*; its three maps beside it can be raced alone. The Surprise cup goes
   straight to the map screen, with the new track's outline. Practice holds Switchback and the four fighting tracks.
@@ -374,6 +392,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.34.0: Battle: Keep the crown, in two arenas, over three rounds. Since 0.31.0 a car's body had been drawn as part of its gun: it was missing until the start, turned with the aim, was too large and went away as the weapon grew. Fixed, and the pictures taken again.
 - 0.33.0: Single race: any map, by day or night, under any sky, chosen over a picture of it. Surprise me, and a cup of your own.
 - 0.32.0: Day and night, apart from the weather: every map in any storm or event at either hour. Some cups are at night.
 - 0.31.0: Five parts you can feel: nitro, slingshot, jump jets, twin guns and a big last shot. What the old parts did is built into every car, a little.

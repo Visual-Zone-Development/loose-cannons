@@ -5,6 +5,8 @@ import { harm } from './guns.js'
 import { side } from './course.js'
 import { TUNE } from './parts.js'
 import { WAY, waySide, wayAt } from './ways.js'
+import { anySpot, room, spotAhead, wet } from './arenas.js'
+import { lapsOf } from './battle.js'
 import { DT, HALF, N, START, clamp, lerp } from './sim.js'
 
 /**
@@ -50,6 +52,7 @@ export const placed = (way, j, off) => {
 /** A spot this many points of road ahead of a car, on the road it is on; null where that road is about to join another. */
 function aheadOf(w, car, more, off) {
   const s = car.s, on = s.on && wayAt([s.on], s, 40)
+  if (w.arena) return spotAhead(w.arena, s, more * 10.6, off)
   if (!on) return placed(null, s.k + more, off * HALF)
   return on.i + more < s.on.pts.length - 6 ? placed(s.on, on.i + more, off * WAY.half) : placed(null, s.on.kb + on.i + more - s.on.pts.length, off * HALF)
 }
@@ -64,7 +67,7 @@ const from = (q, s) => {
 export function moveEvent(w) {
   const st = w.event, R = w.race
   if (!st || R.count > 0) return
-  const laps = Math.max(...w.cars.map((c) => c.prog)) / N, much = CHAOS[st.kind][st.stage]
+  const laps = lapsOf(w), much = CHAOS[st.kind][st.stage]
   if (!st.told && (much || laps > EVENT.warn)) w.ev.push(['event', st.kind, much ? `${st.name}, ${['gentle', 'stronger', 'at their worst'][st.stage]}. ${st.tip}.` : `${st.name} coming. ${st.tip}.`, (st.told = 1)])
   st.on = much ? 1 : laps < 1 ? 0 : laps < R.laps - 1 ? 1 : 2
   if (!st.on) return
@@ -95,6 +98,7 @@ function quake(w, st, next) {
       const to = (j - s.k + N) % N
       return to < Q.clear || to > N - 8
     })
+    if (w.arena) return breakUp(w, st)
     for (const [way, n] of [[null, Q.each[0]], ...w.ways.map((q) => [q, Q.each[1]])]) for (let tries = 0, left = Math.max(way ? 0 : 1, Math.round(n * (CHAOS.quake[st.stage]?.share ?? 1))); left && tries < 30; tries++) {
       const j = way ? 40 + Math.floor(st.dice() * (way.pts.length - 80)) : Math.floor(st.dice() * N)
       if ((!way && !plain(w, j, 34)) || near(way, j) || st.cracks.some((q) => q.way === way && Math.abs((q.i ?? q.k) - j) < Q.apart)) continue
@@ -129,6 +133,18 @@ function quake(w, st, next) {
   }
 }
 
+/** Cracks across open ground, any way round: clear of walls, water, the crown's place and every car. */
+function breakUp(w, st) {
+  const A = w.arena, Q = EVENT.quake, ends = (q) => crackSpan(q).map((o) => [q.x - Math.sin(q.h) * o, q.y + Math.cos(q.h) * o]), free = (x, y) => room(A, x, y) > 26 && !wet(A, x, y, -40)
+  const most = Math.round(6 * (CHAOS.quake[st.stage]?.share ?? 1))
+  for (let tries = 0, n = 0; tries < 90 && n < most; tries++) {
+    const [x, y] = anySpot(A, st.dice), q = { way: null, k: 0, off: 0, x, y, h: st.dice() * Math.PI * 2, s: st.dice() < 0.5 ? -1 : 1, age: -Q.shake }
+    if (!free(x, y) || !ends(q).every(([a, b]) => free(a, b)) || Math.hypot(x - A.crown[0], y - A.crown[1]) < 230) continue
+    if (w.cars.some(({ s }) => Math.hypot(s.x + s.vx * 0.5 - x, s.y + s.vy * 0.5 - y) < 380) || st.cracks.some((c) => Math.hypot(c.x - x, c.y - y) < 400)) continue
+    st.cracks.push(q)
+    n++
+  }
+}
 /** The widest way past at a point of a road, with these craters on it. */
 export function roomPast(list, way, j) {
   const h = half(way), { crater } = EVENT.meteor
@@ -161,7 +177,9 @@ function meteor(w, st, next) {
       w.ev.push(['struck', car, 'rock'])
     }
     // A crater, unless that would leave too little road beside it.
-    if (st.craters.length < M.most && plain(w, q.k ?? -999, q.way ? 0 : 20) && [-6, 0, 6].every((d) => roomPast([...st.craters, q], q.way, (q.i ?? q.k) + d) >= M.room)) st.craters.push({ ...q, age: 0 })
+    if (w.arena) {
+      if (st.craters.length < 14 && room(w.arena, q.x, q.y) > 0 && st.craters.every((c) => Math.hypot(c.x - q.x, c.y - q.y) > M.crater * 2 + M.room)) st.craters.push({ ...q, age: 0 })
+    } else if (st.craters.length < M.most && plain(w, q.k ?? -999, q.way ? 0 : 20) && [-6, 0, 6].every((d) => roomPast([...st.craters, q], q.way, (q.i ?? q.k) + d) >= M.room)) st.craters.push({ ...q, age: 0 })
   }
   if (st.rocks.some((q) => q.t <= 0)) st.rocks = st.rocks.filter((q) => q.t > 0)
   for (const q of st.craters) q.age += DT
@@ -184,7 +202,7 @@ function ufo(w, st, next) {
   const U = EVENT.ufo
   if (st.wait <= 0 && st.saucers.length < (CHAOS.ufo[st.stage]?.most ?? U.most[st.on - 1])) {
     // Mostly in front of whoever leads, so that everyone comes past it.
-    const all = racing(w).sort((a, b) => b.prog - a.prog), car = all[st.dice() < 0.6 ? 0 : Math.floor(st.dice() * all.length)]
+    const all = racing(w).sort((a, b) => b.prog - a.prog), car = st.dice() < 0.6 ? w.crown?.by ?? all[0] : all[Math.floor(st.dice() * all.length)]
     next()
     if (car) {
       const q = aheadOf(w, car, U.ahead + Math.floor(st.dice() * 24), 0)
@@ -195,9 +213,10 @@ function ufo(w, st, next) {
   for (const q of st.saucers) {
     q.t += DT
     q.j += U.pace * DT
+    if (w.arena) drift(w, q)
     if (q.way && q.j > q.way.pts.length - 4) q.t = U.stays + 1
     if (q.t > U.stays) continue
-    Object.assign(q, placed(q.way, q.j, Math.sin(q.turn + q.t * U.swing) * U.reach * half(q.way)))
+    if (!w.arena) Object.assign(q, placed(q.way, q.j, Math.sin(q.turn + q.t * U.swing) * U.reach * half(q.way)))
     if (q.t < U.arrives) continue
     for (const car of w.cars) {
       if (car.time || car.held > 0 || car.spin > 0 || car.safe > 0 || car.height > 8 || Math.hypot(car.s.x - q.x, car.s.y - q.y) > U.size) continue
@@ -205,6 +224,12 @@ function ufo(w, st, next) {
     }
   }
   if (st.saucers.some((q) => q.t > U.stays)) st.saucers = st.saucers.filter((q) => q.t <= U.stays)
+}
+/** In an arena a saucer makes for the crown, no faster than along a road, swinging as it goes. */
+function drift(w, q) {
+  const U = EVENT.ufo, to = w.crown.by?.s ?? w.crown, a = Math.atan2(to.y - q.y, to.x - q.x), v = U.pace * 10.6, swing = Math.cos(q.turn + q.t * U.swing) * U.swing * 60
+  q.x += (Math.cos(a) * v - Math.sin(a) * swing) * DT
+  q.y += (Math.sin(a) * v + Math.cos(a) * swing) * DT
 }
 /** Knocked out of its stride: most of the speed gone at once, and none to be had for a while. deep: down in a hole. less: what its upgrades take off. */
 function stun(car, slow, time, less, deep = false) {
@@ -231,6 +256,13 @@ export function holdCar(w, car) {
   car.height = Math.sin(clamp(car.held / car.heldFor, 0, 1) * Math.PI) * U.high
   if (car.held > 0) return
   car.held = car.height = 0
+  if (w.arena) {
+    // Where it hung, going the way it went.
+    Object.assign(s, { vx: Math.cos(s.h) * U.after, vy: Math.sin(s.h) * U.after })
+    car.safe = Math.max(car.safe, U.safe * 0.5)
+    w.ev.push(['dropped', car])
+    return
+  }
   // Set down a little further back on the same road, but never behind the line it has crossed.
   const on = s.on && wayAt([s.on], s, 60), q = on ? placed(s.on, Math.max(1, on.i - back), on.off * 0.6) : placed(null, s.k - Math.round(Math.min(back, Math.max(0, ((s.k - START + N) % N) - 2))), 0)
   Object.assign(s, { x: q.x, y: q.y, px: q.x, py: q.y, h: q.h, ph: q.h, vx: Math.cos(q.h) * U.after, vy: Math.sin(q.h) * U.after })

@@ -7,6 +7,8 @@ import { waySide } from './ways.js'
 import { blind, hidden } from './storm.js'
 import { GROWN, OWN, TUNE, has, healthOf, powerOf } from './parts.js'
 import { toss } from './race.js'
+import { clear, room } from './arenas.js'
+import { comeBack, heatOf, loseCrown, targetOf } from './battle.js'
 import { DT, HALF, LIMIT, N, TAU, TUNING, clamp, lerp, near, wrap } from './sim.js'
 
 /** Every number worth tuning. Distances in world units (a car is 54 long), times in seconds, harm out of a car's health (parts.js). */
@@ -78,7 +80,10 @@ export function harm(w, car, n, by, knock = false) {
   if (car.id === 0) n *= w.level?.hurt ?? 1
   car.health -= n
   car.calm = 0
-  if (by && by !== car) by.hits++
+  if (by && by !== car) {
+    by.hits++
+    Object.assign(car, { hurtBy: by, hurtAt: w.t })
+  }
   if (car.health > 0) {
     w.ev.push(['hurt', car, by])
     return true
@@ -86,7 +91,8 @@ export function harm(w, car, n, by, knock = false) {
   Object.assign(car, { health: 0, spin: w.level?.wreck ?? GUNS.wreck, spinFor: w.level?.wreck ?? GUNS.wreck, stun: 0, gun: null, cold: 0, chill: 0, burn: 0, jolt: 0, charge: 0, lock: false, queue: 0, spot: null })
   Object.assign(car.s, { boost: 0, charge: 0, drift: false })
   w.ev.push(['out', car, by])
-  if (by && by !== car) w.ev.push(['credit', by, w.cars.every((c) => c === car || c.prog <= car.prog) ? 'leader' : 'wreck'])
+  if (w.crown) loseCrown(w, car, by)
+  if (by && by !== car) w.ev.push(['credit', by, !w.crown && w.cars.every((c) => c === car || c.prog <= car.prog) ? 'leader' : 'wreck'])
   return true
 }
 /** Set a car alight for this many more seconds. */
@@ -175,7 +181,7 @@ function aimed(w, car, X) {
     best = off / limit
     a = Math.atan2(dy, dx)
   }
-  for (const c of w.cars) if (c !== car && !(c.spin > 0) && !hidden(w, c)) look(c.s.x, c.s.y, c.s.vx, c.s.vy, GUNS.assist)
+  for (const c of w.cars) if (c !== car && !(c.spin > 0) && !hidden(w, c) && (!w.arena || clear(w.arena, s.x, s.y, c.s.x, c.s.y))) look(c.s.x, c.s.y, c.s.vx, c.s.vy, GUNS.assist)
   for (const q of w.traps) if (!(q.down > 0)) look(q.x, q.y, 0, 0, GUNS.thing)
   return a
 }
@@ -199,6 +205,8 @@ function release(w, car, power) {
     // Three across, with room to go round; twin guns drop a second row behind the first.
     for (const back of has(car, 'twin') ? [72, 136] : [72]) for (const o of [-X.apart, 0, X.apart]) {
       const x = s.x - Math.cos(s.h) * back - Math.sin(s.h) * o, y = s.y - Math.sin(s.h) * back + Math.cos(s.h) * o, [k] = near(x, y), [px, py, h] = side(k, 0)
+      // Not into a wall, nor the water.
+      if (w.arena && room(w.arena, x, y) < 16) continue
       w.mines.push({ kind, ammo, by: car, n: w.volley, way: s.on ?? undefined, k, off: (y - py) * Math.cos(h) - (x - px) * Math.sin(h), fx: s.x, fy: s.y, x, y, age: 0, big: big && !o && back === 72 })
     }
     w.volley = (w.volley ?? 0) + 1
@@ -329,6 +337,17 @@ function moveShots(w) {
         continue
       }
     }
+    // A wall stops anything but a boomerang, which turns back.
+    if (w.arena && room(w.arena, b.x, b.y) < 0) {
+      if (b.kind === 'boomerang') {
+        b.t = Math.min(b.t, X.life * X.turns)
+        continue
+      }
+      if (boom) blow(w, b)
+      else w.ev.push(['ping', b.x, b.y])
+      b.t = -1
+      continue
+    }
     // What stands beside the road comes first.
     const size = b.size ?? X.size, trap = w.traps.find((q) => !(q.down > 0) && Math.hypot(q.x - b.x, q.y - b.y) < GUNS.trap.size + (q.kind === 'gate' ? 24 : 0))
     if (trap) {
@@ -378,7 +397,10 @@ export function moveGun(w, car, I) {
   if (car.spin > 0) {
     car.spin = Math.max(0, car.spin - DT)
     car.turn = car.spin > 0 ? (1 - car.spin / car.spinFor) ** 0.7 * TAU * 2 : 0
-    if (!car.spin) Object.assign(car, { health: healthOf(car), safe: GUNS.safe })
+    if (!car.spin) {
+      Object.assign(car, { health: healthOf(car), safe: GUNS.safe })
+      if (w.crown) comeBack(w, car)
+    }
   } else car.safe = Math.max(0, car.safe - DT)
   car.calm += DT
   if (car.time) return void Object.assign(car, { gun: null, spot: null, charge: 0 })
@@ -419,7 +441,9 @@ const hunted = (w, foes) => (w.level.hunt && roll(w) < w.level.hunt ? foes.find(
  */
 export function gunplay(w, car, I) {
   const s = car.s, ai = car.ai, X = car.gun && GUNS[car.gun.kind]
-  ai.rest = (ai.rest ?? 2 + roll(w) * 2) - DT / w.level.rest
+  // In a battle, the longer someone keeps the crown the harder the others come for it.
+  const heat = heatOf(w, car)
+  ai.rest = (ai.rest ?? 2 + roll(w) * 2) - (DT / w.level.rest) * (1 + heat * 1.6)
   if (!X || car.air > 0 || car.load > 0) return I
   if (car.gun.kind === 'mines') {
     // For whoever is close behind, now and then.
@@ -440,16 +464,16 @@ export function gunplay(w, car, I) {
       return ahead(q.k) > 6 && ahead(q.k) < 60
     })
     // Whoever was hit a moment ago has had enough.
-    const foes = w.cars.filter((c) => c !== car && !(c.spin > 0) && !(c.safe > 0) && !c.time && c.calm > 1.5 && !hidden(w, c) && far(c.s) < range && far(c.s) > 90)
+    const foes = w.cars.filter((c) => c !== car && !(c.spin > 0) && !(c.safe > 0) && !c.time && c.calm > 1.5 * (1 - heat) && !hidden(w, c) && far(c.s) < range && far(c.s) > 90)
     const gate = things.find((q) => q.kind === 'gate'), pick = (list) => list[Math.floor(roll(w) * list.length)]
-    const q = gate && roll(w) < 0.85 ? gate : hunted(w, foes) ?? pick(foes)
-    if (q) Object.assign(ai, { mark: q, left: q.ai ? 2 + Math.floor(roll(w) * 2) : q.kind === 'gate' ? Math.ceil(q.left / worth(car.gun.kind)) : 1, miss: (roll(w) - 0.5) * (q.ai ? 0.34 * w.level.miss : 0.1) * (1 + blind(w, car)), until: w.t + 1.6 })
+    const q = w.crown ? targetOf(w, car, foes) : gate && roll(w) < 0.85 ? gate : hunted(w, foes) ?? pick(foes)
+    if (q) Object.assign(ai, { mark: q, left: q.ai ? 2 + Math.floor(roll(w) * 2) : q.kind === 'gate' ? Math.ceil(q.left / worth(car.gun.kind)) : 1, miss: (roll(w) - 0.5) * (q.ai ? 0.34 * w.level.miss : 0.1) * (1 + blind(w, car)) * (1 - heat * 0.5), until: w.t + 1.6 })
     else ai.rest = 0.4
   }
   const m = ai.mark
   if (!m) return I
   const at = m.ai ? m.s : m, lag = far(at) / X.speed
-  if (w.t > ai.until || far(at) > range * 1.15 || m.down > 0 || m.spin > 0 || (m.ai && hidden(w, m))) return (Object.assign(ai, { mark: null, rest: 0.8 + roll(w) }), I)
+  if (w.t > ai.until || far(at) > range * 1.15 || m.down > 0 || m.spin > 0 || (m.ai && hidden(w, m)) || (w.arena && !clear(w.arena, s.x, s.y, m.s.x, m.s.y))) return (Object.assign(ai, { mark: null, rest: 0.8 + roll(w) }), I)
   const to = Math.atan2(at.y + ((m.ai ? m.s.vy : 0) - s.vy) * lag - s.y, at.x + ((m.ai ? m.s.vx : 0) - s.vx) * lag - s.x) + ai.miss
   ai.aim += wrap(to - ai.aim) * Math.min(1, DT * 8)
   I.ax = Math.cos(ai.aim)

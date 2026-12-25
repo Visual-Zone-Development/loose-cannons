@@ -2,9 +2,10 @@
   "$schema": "https://raw.githubusercontent.com/Visual-Zone-Development/pushplay-kit/v1/schema/manifest.schema.json",
   "id": "top-down-racer",
   "name": "Top-Down Racer",
-  "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Pick your road at every fork, pick a weapon that grows as you hit people, bolt nitro, jump jets or twin guns on your car before each race, and shoot open the shortcut. Six hilly maps in two cups, with cliffs and waterfalls, each with its own landmark and its own storm, a Surprise cup with a different track every race, and a Chaos cup with earthquakes, meteors or flying saucers. Every cup starts gentle and ends wild. Or make your own: any map, by day or night, in any weather. On four more tracks you can fight as well. Duel with charged shots everyone sees coming, set off traps beside the track, or lob bombs where they are about to be. This is a test build: try it all and tune the car until it feels right.",
-  "version": "0.33.0",
+  "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Pick your road at every fork, pick a weapon that grows as you hit people, bolt nitro, jump jets or twin guns on your car before each race, and shoot open the shortcut. Six hilly maps in two cups, with cliffs and waterfalls, each with its own landmark and its own storm, a Surprise cup with a different track every race, and a Chaos cup with earthquakes, meteors or flying saucers. Every cup starts gentle and ends wild. Or make your own: any map, by day or night, in any weather. Or battle for the crown in two arenas: keep it to score, wreck the carrier to take it. On four more tracks you can fight as well. Duel with charged shots everyone sees coming, set off traps beside the track, or lob bombs where they are about to be. This is a test build: try it all and tune the car until it feels right.",
+  "version": "0.34.0",
   "whatsNew": {
+    "0.34.0": "Battle: keep the crown for 60 seconds in all to win, and wreck whoever has it to take it. Two new arenas, three rounds, any weather, day or night. Also fixed: cars had lost their bodies on the start line, and turned with your aim",
     "0.33.0": "Single race: pick any map, day or night, and any weather, disaster or clear skies, and see it before you start. Press Surprise me to leave it to chance, or make your own cup of three races",
     "0.32.0": "Night racing: any cup can now fall at night, with headlights on, in a blizzard, a sandstorm or under falling meteors",
     "0.31.0": "Five new parts you can feel at once. Hold for nitro and refill it by drifting, sling yourself out from behind a car, leap over everyone on jump jets, fire twin guns, or make the last shot of every clip a big one that throws cars into the air. What the old parts did is now built into every car",
@@ -23,8 +24,7 @@
     "0.19.0": "You always have a gun now: a blaster with six shots that reloads by itself. Crates hold upgrades instead: scatter, rockets, bouncer, a turbo, a shield that stops one hit, or faster reloading",
     "0.18.0": "A whole new look for the menus. Choose your cup or a single map from pictures, see the track and its weather before every race, and visit the garage. Quick race puts you straight back into the last one you played",
     "0.17.0": "Storms are much tougher: far less grip, slides that cost you speed, more puddles, stronger gusts, twice the lightning, and thicker fog and sand. Every race now goes round clockwise. Changing track on the title screen no longer freezes the game",
-    "0.16.0": "Every map now climbs into the hills: roads on ledges, cliffs between them and waterfalls down the rock. Uphill is a little slower, downhill a little quicker. Meadows, grass, stones and old skid marks fill in the rest",
-    "0.15.0": "Storms! Lap one is dry, then the weather turns, and by the last lap it is at full strength. Each map has its own: thunder and puddles, sand and gusts, mud, sea fog, a blizzard, and a night storm driven by headlights. Turn them off in Car setup if you like it dry"
+    "0.16.0": "Every map now climbs into the hills: roads on ledges, cliffs between them and waterfalls down the rock. Uphill is a little slower, downhill a little quicker. Meadows, grass, stones and old skid marks fill in the rest"
   },
   "entry": {
     "web": "index.html"
@@ -33,10 +33,10 @@
     "cover": "art/cover.html",
     "hero": "art/hero.html",
     "screenshots": [
+      "art/screenshots/battle.png",
       "art/screenshots/chaos.png",
       "art/screenshots/storm.png",
-      "art/screenshots/garage.png",
-      "art/screenshots/cups.png"
+      "art/screenshots/garage.png"
     ]
   },
   "howToPlay": [

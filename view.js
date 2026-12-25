@@ -8,14 +8,14 @@ import { U, applyWeather, createFall, layHills, sprayOf } from './land.js'
 import { hillsHere } from './hills.js'
 import { WEATHER } from './storm.js'
 import { createEventView } from './eventview.js'
-import { createDress, createGarage } from './carparts.js'
+import { createGarage, dressedCar } from './carparts.js'
 import { AMMO, GUNS } from './guns.js'
 import { COLOURS } from './gunmarks.js'
 import { healthOf } from './parts.js'
 import { WAY, waySide } from './ways.js'
 import { RACE } from './race.js'
 import { TOOLS } from './tools.js'
-import { PAINT, THREE, ballGeometry, boltGeometry, box, createBomb, createBumper, createBoomerang, createCar, createCrate, createFire, createFlames, createIce, createGate, createJet, createHealth, createMine, createOil, createPad, createRocket, createSign, createStrip, createTrap, createTyre, ringMaterial, shieldRings, solid, toGeometry } from './models.js'
+import { PAINT, THREE, ballGeometry, boltGeometry, box, createBomb, createBumper, createBoomerang, createCrate, createCrown, createFire, createFlames, createIce, createGate, createJet, createHealth, createMine, createOil, createPad, createRocket, createSign, createStrip, createTrap, createTyre, ringMaterial, shieldRings, solid, toGeometry } from './models.js'
 
 const TAU = Math.PI * 2
 const SPARK = ['#ffffff', '#4db8ff', '#ffb01f', '#e05cff']
@@ -126,14 +126,14 @@ export function createView(canvas, { quality = 'high' } = {}) {
 
   // --- What moves ---
   const cars = PAINT.map((_, i) => {
-    const c = createCar(i), ring = new THREE.Mesh(undefined, ringMaterial), bumper = createBumper()
+    const c = dressedCar(i), ring = new THREE.Mesh(undefined, ringMaterial), bumper = createBumper()
     c.group.visible = ring.visible = bumper.visible = false
-    const ice = createIce(), dress = createDress(c.group, c.top, c.gun)
+    const ice = createIce()
     c.group.add(ice)
     ice.visible = false
     ice.renderOrder = 4
     moving.add(c.group, ring, bumper)
-    return { ...c, gun: dress.gun, ring, bumper, dress, ice }
+    return { ...c, ring, bumper, ice }
   })
   const rings = shieldRings(FIGHT.shields), oneRing = shieldRings(1)
   const dashes = toGeometry(solid(Array.from({ length: 9 }, (_, i) => [box(13, 1.5, 4, 58 + i * 26, SHOT_Y, 0), '#ffffff']), true))
@@ -163,6 +163,10 @@ export function createView(canvas, { quality = 'high' } = {}) {
     return h
   })
   const [purple, teal, blue] = [['#a04be0', '#f6e6ff'], ['#2fd0c8', '#f0fffd'], ['#2f8dff', '#e6fbff']].map((ink) => pool(moving, () => createJet(...ink), away))
+  // The crown, and the ring of light under whoever has it.
+  const crown = createCrown(), halo = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffcf33', opacity: 0.95, transparent: true, depthWrite: false, toneMapped: false }))
+  halo.renderOrder = 3
+  moving.add(crown, halo)
   const wind = pool(moving, () => new THREE.Mesh(box(70, 1.5, 2.6, 0, 0, 0), flat('#ffffff', 0.5)), away)
   let gusts = []
   const signs = Object.fromEntries(['speed', 'shield', 'ammo'].map((perk) => [perk, pool(moving, () => {
@@ -342,6 +346,12 @@ export function createView(canvas, { quality = 'high' } = {}) {
       trauma = Math.max(trauma, clamp(0.75 - Math.hypot(a - cam.x, b - cam.y) / 900, 0, 0.6))
     }
     if (e === 'big') burst(10, a.s.x, a.s.y, 200, 0.35, 9, ['#ff6a1a', '#ffcf33'], 30)
+    if (e === 'crown') burst(22, a.s.x, a.s.y, 260, 0.6, 9, ['#ffcf33', '#ffffff', '#ff7a1f'], 40)
+    if (e === 'home') burst(16, a, b, 200, 0.6, 8, ['#ffcf33', '#ffffff'], 30)
+    if (e === 'sunk') {
+      if (a.id === 0) trauma = Math.min(1, trauma + 0.5)
+      burst(26, a.s.x, a.s.y, 230, 0.7, 13, ['#9fdcf2', '#ffffff', '#4fa8cc'], 6)
+    }
     if (e === 'nitro') {
       if (a.id === 0) trauma = Math.min(1, trauma + 0.45)
       burst(18, a.s.x, a.s.y, 260, 0.5, 9, ['#c98bff', '#ffffff', '#e05cff'], 14)
@@ -514,6 +524,16 @@ export function createView(canvas, { quality = 'high' } = {}) {
       m.rotation.y = i * 1.7 + world.t * 3
       m.scale.set(0.95, k, 0.95)
     })
+    const top = world.crown
+    crown.visible = halo.visible = Boolean(top)
+    if (top) {
+      const g = top.by && cars[top.by.id].group.position, x = g?.x ?? top.x, z = g?.z ?? top.y, up = g ? Math.max(0, g.y) + 62 : 34, land = Math.min(1, top.t * 3)
+      crown.position.set(x, up + Math.sin(clock * 3) * 4 + (1 - land) * 60, z)
+      crown.rotation.y = clock * 1.6
+      crown.scale.setScalar(1.25)
+      halo.position.set(x, 4.4, z)
+      halo.scale.setScalar(58 * (1 + 0.06 * Math.sin(clock * 6)))
+    }
     // What the speed parts burn: two flames behind a car, and under one the jets have lifted, four.
     const burns = (f) => world.cars.flatMap((c, i) => (c.parts && f(c) ? [[c, cars[i].group]] : [])), lick = (i) => 0.86 + 0.26 * Math.abs(Math.sin(clock * 31 + i * 1.9))
     const behind = (list) => (m, i) => {
@@ -847,6 +867,12 @@ export function createView(canvas, { quality = 'high' } = {}) {
       }
       const [x, y] = on(0)
       return { x, y, k: on(50)[0] - x }
+    },
+    /** Where a spot of the track is on the screen, and the way there from car 0: { x, y, way: [x, y], far }. far: too far off for x and y to mean anything. */
+    towards(px, py) {
+      const p = cars[0].group.position, dx = px - p.x, dy = (py - p.z) * Math.sin(PITCH), d = Math.hypot(dx, dy) || 1
+      ray.set(px, (hillsHere()?.height(px, py) ?? 0) + 30, py).project(camera)
+      return { x: rect.x + ((ray.x + 1) / 2) * rect.w, y: rect.y + ((1 - ray.y) / 2) * rect.h, way: [dx / d, dy / d], far: ray.z > 1 || d > 1600 }
     },
     /** The point of the track, at shot height, under a point of the screen. */
     toTrack(px, py) {

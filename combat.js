@@ -8,6 +8,8 @@ import { locateOn, railWay, wayAt } from './ways.js'
 import { moveStorm } from './storm.js'
 import { moveEvent } from './events.js'
 import { hourHere } from './storm.js'
+import { arenaHere } from './arenas.js'
+import { battler, hold, moveCrown, setBattle } from './battle.js'
 import { afterStep, beforeStep, isRace, lineUp, moveRace, placeCar, racer } from './race.js'
 import { moveTools, tactics, useTools } from './tools.js'
 import { DT, H, KART, LIMIT, N, PRESETS, S, START, TAU, TUNING, W, at, clamp, dirAt, lerp, near, newSim, noIn, setDetour, setLocate, step, targets, wrap } from './sim.js'
@@ -85,9 +87,11 @@ export function newWorld({ mode = 'guns', rivals = 0, reload = 'reload', aim = '
     w.cars.forEach((c, i) => (c.parts = (guns && parts[i]) || {}))
     w.hour = hour ?? hourHere()
     lineUp(w, round, guns, storm, event, level, stage)
+    if (arenaHere()) setBattle(w)
     setLocate(locateOn)
     setDetour((s, d) => {
-      if (s.on || wayAt(w.ways, s, 14)) return true
+      // In an arena the walls are battle.js's own.
+      if (w.crown || s.on || wayAt(w.ways, s, 14)) return true
       if (!guns || !cut) return false
       const [t, off] = along(cut, s.x, s.y)
       return t > 0 && t < cut.long && Math.abs(off) < CUT_HALF + 12 && (w.gate > 0 || d > LIMIT + 4)
@@ -545,9 +549,12 @@ function stepRace(w, I, style, tuning = KART) {
   moveRace(w)
   for (const car of w.cars) {
     const mine = car.id === 0 && I && !car.time
-    const [J, C] = beforeStep(w, car, mine ? I : racer(w, car), mine ? tuning : KART)
+    const [J, C] = beforeStep(w, car, mine ? I : w.crown ? battler(w, car) : racer(w, car), mine ? tuning : KART)
     if (!(w.race.count > 0)) step(car.s, { ...J, fire: false }, mine ? style : 'go', C)
-    if (!(w.race.count > 0)) railWay(w.ways, car.s, TUNING.radius)
+    if (w.crown) {
+      car.s.ev = car.s.ev.filter((e) => e[0] !== 'lap')
+      if (!(w.race.count > 0)) hold(w, car)
+    } else if (!(w.race.count > 0)) railWay(w.ways, car.s, TUNING.radius)
     if (w.guns && !(w.race.count > 0)) {
       railCut(w, car.s)
       moveGun(w, car, J)
@@ -560,6 +567,7 @@ function stepRace(w, I, style, tuning = KART) {
   if (w.storm) moveStorm(w)
   if (w.event) moveEvent(w)
   if (w.guns && !(w.race.count > 0)) moveArms(w)
+  if (w.crown) moveCrown(w)
 }
 
 /**

@@ -19,6 +19,8 @@ export const U = {
   uBeams: { value: 0 }, uCars: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },
   uLand: { value: blank }, uBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uTall: { value: 0 }, uRock: { value: rgb('#7d7580') },
   uHaze: { value: blank }, uHazeBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uBanks: { value: 0 }, uIn: { value: 0 }, uEye: { value: 1 }, uLamp: { value: new THREE.Vector3() }, uLampOn: { value: 0 },
+  // In an arena the mask is a plain picture of the ground from above, this big.
+  uPlan: { value: new THREE.Vector2(0, 0) },
   uMask: { value: blank }, uGrid: { value: new THREE.Vector4(1, LANES, 200, 1) }
 }
 /** How each storm looks at full strength: the light, the ground, how far you see, and what falls. */
@@ -40,7 +42,7 @@ float landAt(vec2 p) { if (uTall < .5) return 0.; vec2 q = texture2D(uLand, (p -
 vec2 landTilt(vec2 p) { return uTall < .5 ? vec2(0.) : vec2(landAt(p + vec2(20., 0.)) - landAt(p - vec2(20., 0.)), landAt(p + vec2(0., 20.)) - landAt(p - vec2(0., 20.))) / 40.; }
 `
 const COMMON = `
-uniform float uAmount, uSnow, uWet, uFog, uBeams, uDust, uTime; uniform vec3 uFogC, uSky, uDustC, uRock; uniform vec2 uSee, uMid; uniform vec4 uCars[4], uGrid; uniform sampler2D uMask, uHaze; uniform vec4 uHazeBox; uniform float uBanks, uIn, uLampOn, uEye; uniform vec3 uLamp;
+uniform float uAmount, uSnow, uWet, uFog, uBeams, uDust, uTime; uniform vec3 uFogC, uSky, uDustC, uRock; uniform vec2 uSee, uMid, uPlan; uniform vec4 uCars[4], uGrid; uniform sampler2D uMask, uHaze; uniform vec4 uHazeBox; uniform float uBanks, uIn, uLampOn, uEye; uniform vec3 uLamp;
 varying vec3 vAt; varying float vUp; varying vec2 vLand;
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float soft21(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y); }
@@ -66,6 +68,7 @@ if (uSnow + uWet + uDust > 0.) {
   ${lane ? `// Along the road by its texture's own measure; each way has a hundred to itself.
   float row = floor((vMapUv.y + 50.) / 100.), off = (vMapUv.y - row * 100.) * 160.;
   vec2 mask = texture2D(uMask, vec2((vMapUv.x * 15.094 + .5) / uGrid.x, (row * uGrid.y + clamp((off / uGrid.z * .5 + .5) * uGrid.y, .5, uGrid.y - .5)) / uGrid.w)).rg;
+  if (uPlan.x > 0.) mask = texture2D(uMask, vAt.xz / uPlan).rg;
   thick = 1. - mask.r * .92;` : ''}
   float snow = uSnow * ${kind === 'car' || kind === 'water' ? '0.' : kind === 'land' || lane ? 'smoothstep(.0, .3, blots(vAt.xz * .012) + thick * .3 + uSnow - 1.) * thick' : 'smoothstep(.2, .6, vUp) * (vAt.y < 5. ? .4 : .9)'};
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .9, 1.) * (.93 + .07 * soft21(vAt.xz * .05)), snow);
@@ -231,6 +234,7 @@ export function applyWeather(place, storm, { limit, flash = 0, me = null, far = 
     map.wrapS = THREE.RepeatWrapping
     map.unpackAlignment = 1
     masks = { of: m, map, version: -1 }
+    U.uPlan.value.set(m.wide ?? 0, m.deep ?? 0)
     U.uMask.value = map
     U.uGrid.value.set(m.w, LANES, limit, m.h)
   }

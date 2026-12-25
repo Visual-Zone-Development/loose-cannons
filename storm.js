@@ -6,6 +6,8 @@ import { TUNE } from './parts.js'
 import { side } from './course.js'
 import { WAY, waySide, wayAt } from './ways.js'
 import { DT, H, LIMIT, N, START, W, TRACKS, at, clamp, dirAt, lerp, trackId } from './sim.js'
+import { anySpot, arenaHere, spotAhead } from './arenas.js'
+import { lapsOf } from './battle.js'
 import { MAPS } from './tracks.js'
 
 /**
@@ -58,12 +60,13 @@ export function newStorm(w, kind, stage = null) {
   let seed = (w.seed * 31 + 17) % 2147483647
   const dice = () => (seed = (seed * 16807) % 2147483647) / 2147483647, from = ([a, b]) => a + dice() * (b - a)
   for (let i = 0; i < 5; i++) dice()
-  const rows = LANES * (1 + w.ways.length), st = {
+  const A = arenaHere(), rows = LANES * (1 + w.ways.length), st = {
     ...STORMS[kind], kind, stage, amt: 0, told: 0, dice, from, puddles: [], strikes: [], gust: 0, wait: 0,
     wind: dice() * Math.PI * 2, next: WEATHER.bolt.every[1],
     // Two bytes a cell: how far cars have cleared the snow, and how deep a puddle is.
-    mask: { w: N, h: rows, data: new Uint8Array(N * rows * 2), version: 0 }, fade: 0
+    mask: A ? plan(A) : { w: N, h: rows, data: new Uint8Array(N * rows * 2), version: 0 }, fade: 0
   }
+  if (A) return inArena(st, A)
   if (st.puddles && STORMS[kind].puddles) {
     const P = WEATHER.puddle, ramp = w.race.ramp
     const lay = (way, k, long) => {
@@ -81,18 +84,56 @@ export function newStorm(w, kind, stage = null) {
   if (st.banks) layBanks(st, w.ways)
   return st
 }
+/** An arena's mask is a plain picture of the ground from above, this many units to a cell. */
+const FINE = 22
+const plan = (A) => { const w = Math.ceil(A.W / FINE), h = Math.ceil(A.H / FINE); return { w, h, data: new Uint8Array(w * h * 2), version: 0, wide: w * FINE, deep: h * FINE } }
+/** A storm where there is no road: puddles and banks of fog on open ground. */
+function inArena(st, A) {
+  const P = WEATHER.puddle, B = WEATHER.bank, apart = (list, x, y, d) => list.every((q) => Math.hypot(q.x - x, q.y - y) > d)
+  const lots = STORMS[st.kind].puddles ? 11 : 0
+  st.puddles = []
+  for (let tries = 0; tries < 200 && st.puddles.length < lots; tries++) {
+    const [x, y] = anySpot(A, st.dice), r = st.from(P.wide)
+    if (!apart(st.puddles, x, y, 270) || Math.hypot(x - A.crown[0], y - A.crown[1]) < 150) continue
+    st.puddles.push({ way: null, k: 0, off: 0, x, y, long: 0, wide: r })
+    stamp(st, x, y, r * 2, 1, (d) => clamp(1 - d, 0, 1) * 255)
+  }
+  if (st.banks) {
+    const spots = []
+    for (let tries = 0; tries < 200 && spots.length < 8; tries++) {
+      const [x, y] = anySpot(A, st.dice)
+      if (apart(spots, x, y, 560)) spots.push({ x, y, r: st.from(B.r) * 0.85 })
+    }
+    st.haze = hazeOf(spots.map((q) => [q.x, q.y, q.r]), A.W, A.H)
+    st.lamp = null
+  }
+  return st
+}
+/** Mark a round patch of the plan: f(0 in the middle to 1 at the edge) is how much. */
+function stamp(st, x, y, r, which, f) {
+  const m = st.mask, n = Math.ceil(r / FINE), a0 = Math.floor(x / FINE), b0 = Math.floor(y / FINE)
+  for (let b = Math.max(0, b0 - n); b <= Math.min(m.h - 1, b0 + n); b++) for (let a = Math.max(0, a0 - n); a <= Math.min(m.w - 1, a0 + n); a++) {
+    const d = Math.hypot((a + 0.5) * FINE - x, (b + 0.5) * FINE - y) / r, i = (b * m.w + a) * 2 + which
+    if (d < 1) m.data[i] = Math.max(m.data[i], f(d))
+  }
+}
 /** Fog lies in banks with clear road between: a coarse picture of how thick it is everywhere, which land.js draws and the rules read. */
 function layBanks(st, ways) {
-  const B = WEATHER.bank, spots = [], pad = 500, nx = Math.ceil((W + pad * 2) / B.cell), nz = Math.ceil((H + pad * 2) / B.cell), data = new Uint8Array(nx * nz)
+  const B = WEATHER.bank, spots = []
   for (let k = START + 70; k < N + START - 50; k += Math.round(st.from(B.every))) spots.push([...at(k % N), st.from(B.r)])
   for (const way of ways) for (let i = 80; i < way.pts.length - 50; i += Math.round(st.from(B.every))) spots.push([...way.pts[i], st.from(B.r)])
+  const mark = MAPS.find((q) => q.id === trackId)?.landmark
+  st.haze = hazeOf(spots, W, H)
+  st.lamp = mark?.name === 'lighthouse' ? { x: mark.x, y: mark.z, a: st.dice() * Math.PI * 2 } : null
+}
+/** The coarse picture of these banks, [x, y, how big], over this much land. */
+function hazeOf(spots, W, H) {
+  const B = WEATHER.bank, pad = 500, nx = Math.ceil((W + pad * 2) / B.cell), nz = Math.ceil((H + pad * 2) / B.cell), data = new Uint8Array(nx * nz)
   for (const [x, y, r] of spots) for (let b = Math.max(0, Math.floor((y - r + pad) / B.cell)); b < Math.min(nz, (y + r + pad) / B.cell); b++) for (let a = Math.max(0, Math.floor((x - r + pad) / B.cell)); a < Math.min(nx, (x + r + pad) / B.cell); a++) {
     const d = Math.hypot((a + 0.5) * B.cell - pad - x, (b + 0.5) * B.cell - pad - y) / r
     data[b * nx + a] = Math.max(data[b * nx + a], 255 * clamp((1 - d) * 2.6, 0, 1))
   }
-  const mark = MAPS.find((q) => q.id === trackId)?.landmark
-  st.haze = { data, nx, nz, x: -pad, z: -pad, wide: nx * B.cell, deep: nz * B.cell }
-  st.lamp = mark?.name === 'lighthouse' ? { x: mark.x, y: mark.z, a: st.dice() * Math.PI * 2 } : null
+  return { data, nx, nz, x: -pad, z: -pad, wide: nx * B.cell, deep: nz * B.cell }
 }
 /** In the lighthouse's beam, where the fog is lit through. */
 const lit = ({ lamp }, x, y) => {
@@ -138,12 +179,17 @@ function paintPuddle(st, ways, q) {
 }
 /** Where a car is on the mask: { row, k, off }. */
 function spotOf(w, s) {
+  if (w.arena) return { x: s.x, y: s.y }
   const on = s.on && wayAt([s.on], s, 40)
   if (on) return { row: w.ways.indexOf(s.on) + 1, k: on.i, off: on.off }
   const p = at(s.k), h = dirAt(s.k)
   return { row: 0, k: s.k, off: (s.y - p[1]) * Math.cos(h) - (s.x - p[0]) * Math.sin(h) }
 }
 function maskAt(st, spot, which) {
+  if (spot.x !== undefined) {
+    const { w, h, data } = st.mask, a = clamp(spot.x / FINE - 0.5, 0, w - 1.001), b = clamp(spot.y / FINE - 0.5, 0, h - 1.001), i = Math.floor(a), j = Math.floor(b), D = (n, m) => data[(m * w + n) * 2 + which]
+    return lerp(lerp(D(i, j), D(i + 1, j), a - i), lerp(D(i, j + 1), D(i + 1, j + 1), a - i), b - j) / 255
+  }
   const l = laneOf(spot.off), a = Math.floor(l), b = Math.min(LANES - 1, a + 1), D = st.mask.data
   return lerp(D[cell(st, spot.row, a, spot.k) + which], D[cell(st, spot.row, b, spot.k) + which], l - a) / 255
 }
@@ -174,7 +220,7 @@ export function stormy(w, car, C) {
 export function moveStorm(w) {
   const st = w.storm, Q = WEATHER, R = w.race
   if (!st || R.count > 0) return
-  const laps = Math.max(...w.cars.map((c) => c.prog)) / N, a = Q.half
+  const laps = lapsOf(w), a = Q.half
   // In a cup it is there within a few seconds of the start, and stays as it is.
   if (st.stage !== null) st.amt = Math.min(STAGES[st.stage], st.amt + DT * 0.3)
   const goal = st.stage !== null ? 0 : laps < Q.starts ? 0 : laps < Q.again ? a[1] * clamp((laps - Q.starts) / (a[0] - Q.starts), 0, 1) : lerp(a[1], 1, clamp((laps - Q.again) / (Q.full - Q.again), 0, 1))
@@ -197,6 +243,10 @@ export function moveStorm(w) {
       s.vy += Math.sin(st.wind) * push
     }
     if (st.clears && st.fade % 6 === car.id) {
+      if (w.arena) {
+        stamp(st, s.x, s.y, 40, 0, (d) => (d < 0.65 ? 255 : 190))
+        continue
+      }
       const spot = spotOf(w, s), l = Math.round(laneOf(spot.off))
       // Two wheels' width and a little more, along what it covered since last time.
       for (let d = -3; d <= 3; d++) for (const [o, v] of [[-1, 190], [0, 255], [1, 190]]) if (l + o >= 0 && l + o < LANES) {
@@ -230,7 +280,8 @@ function bolts(w, st) {
     st.next = st.from(B.every) / st.amt
     // Ahead of one of the cars, about where it will be: time enough to go round.
     const racing = w.cars.filter((c) => !c.time), car = racing[Math.floor(st.dice() * racing.length)]
-    if (car) {
+    if (car && w.arena) st.strikes.push({ ...spotAhead(w.arena, car.s, Math.hypot(car.s.vx, car.s.vy) * B.warn * (0.5 + st.dice() * 0.5) + 60, (st.dice() - 0.5) * 1.6), t: B.warn })
+    else if (car) {
       const s = car.s, ahead = Math.round((Math.hypot(s.vx, s.vy) * B.warn) / 10.6 + 6 + st.dice() * 16), on = s.on && wayAt([s.on], s, 40), way = on && on.i + ahead < s.on.pts.length ? s.on : null
       const off = (st.dice() - 0.5) * 2 * (way ? 62 : 90), i = way ? on.i + ahead : 0, k = way ? 0 : ((on ? s.on.kb + on.i + ahead - s.on.pts.length : s.k + ahead) + N) % N
       const [x, y] = way ? waySide(way, i, off) : side(k, off)

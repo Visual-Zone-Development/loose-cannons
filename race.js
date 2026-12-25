@@ -54,7 +54,7 @@ export const POINTS = [10, 7, 4, 2]
 const GRID = [[-22, 42], [-4, -42], [-10, 42], [-16, -42]]
 export const isRace = (id = trackId) => Boolean(TRACKS[id].race)
 
-const roll = (w) => (w.seed = (w.seed * 16807) % 2147483647) / 2147483647
+export const roll = (w) => (w.seed = (w.seed * 16807) % 2147483647) / 2147483647
 function shuffled(w, list) {
   const out = [...list]
   for (let i = out.length - 1; i > 0; i--) {
@@ -109,7 +109,7 @@ export function placeCar(c) {
 }
 
 /** First to last: those who have finished, then by how far they have come. */
-export const standings = (w) => [...w.cars].sort((a, b) => (a.time || 1e9) - (b.time || 1e9) || b.prog - a.prog)
+export const standings = (w) => [...w.cars].sort((a, b) => (a.time || 1e9) - (b.time || 1e9) || (w.crown ? b.points - a.points || a.id - b.id : b.prog - a.prog))
 /** 1 for the leader. */
 export const placeOf = (w, car) => standings(w).indexOf(car) + 1
 
@@ -241,7 +241,7 @@ export function racer(w, car, skill = car.skill ?? SKILL[car.id], how = 'drift')
 }
 
 /** Whether another car is right ahead, between these distances and no further to the side than wide. fast: only one going at speed. */
-const inFront = (w, { s }, from, to, wide, fast = 0) => {
+export const inFront = (w, { s }, from, to, wide, fast = 0) => {
   const c = Math.cos(s.h), n = Math.sin(s.h)
   return w.cars.some(({ s: q }) => {
     const dx = q.x - s.x, dy = q.y - s.y, f = dx * c + dy * n
@@ -249,7 +249,7 @@ const inFront = (w, { s }, from, to, wide, fast = 0) => {
   })
 }
 /** Off the ground for this long. base: how high it was already. */
-const fly = (car, time, high, base = 0) => Object.assign(car, { air: time, airFor: time, airHigh: high, airBase: base })
+export const fly = (car, time, high, base = 0) => Object.assign(car, { air: time, airFor: time, airHigh: high, airBase: base })
 /** Throw a car into the air: no steering until it is down again, and no boost for landing. */
 export function toss(w, car) {
   const T = TUNE.last
@@ -319,7 +319,7 @@ export function beforeStep(w, car, I, C) {
   slingshot(w, car, behind)
   car.wake = clamp(car.wake + (behind ? DT / W.build : -DT / W.fade), 0, 1)
   let more = (car.id ? (car.skill ?? SKILL[car.id]).top - 1 + w.level.top : 0) + car.wake * W.top + (s.boost > 0 ? Math.max(0, car.chain - 1) * RACE.chain.each : 0) + (car.using ? TUNE.nitro.more : 0) + (car.slung > 0 && s.boost > 0 ? TUNE.sling.more : 0)
-  if (car.id && !car.time) {
+  if (car.id && !car.time && !w.crown) {
     const gap = w.cars[0].prog - car.prog
     more += gap > 0 ? clamp(gap / RACE.chase[0], 0, 1) * w.level.chase : -clamp(-gap / RACE.ease[0], 0, 1) * w.level.ease
   }
@@ -359,7 +359,7 @@ export function afterStep(w, car) {
     }
     if (e[0] === 'wall' && w.guns && w.level.wall && e[1] > 230) {
       w.ev.push(['crunch', car, e[1]])
-      harm(w, car, Math.min(30, (e[1] - 230) * w.level.wall), null, true)
+      harm(w, car, Math.min(30, (e[1] - 230) * w.level.wall * (w.crown ? 0.5 : 1)), null, true)
     }
     if (e[0] === 'lap') car.best = Math.min(car.best || 1e9, e[1])
   }
@@ -373,7 +373,7 @@ export function afterStep(w, car) {
     car.height = Math.sin(f * Math.PI) * car.airHigh + car.airBase * f
     if (car.air <= 0) {
       car.height = 0
-      const { jet, thrown } = car, clean = Boolean(s.on) || near(s.x, s.y)[1] < HALF + 12
+      const { jet, thrown } = car, clean = Boolean(s.on) || Boolean(w.crown) || near(s.x, s.y)[1] < HALF + 12
       Object.assign(car, { jet: false, thrown: false })
       if (jet) slam(w, car)
       if (clean && !thrown) Object.assign(s, { boost: Math.max(s.boost, J.land), boostN: Math.max(s.boost > 0 ? s.boostN : 0, 1) })
@@ -395,6 +395,8 @@ export function afterStep(w, car) {
     }
   }
   meet(w, car)
+  // No laps and no line in a battle: see battle.js.
+  if (w.crown) return
   if (s.laps > R.twisted && s.laps < R.laps && !car.time) twist(w)
   if (!car.time && s.laps >= R.laps) {
     car.time = R.t
