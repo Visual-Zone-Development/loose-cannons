@@ -1,6 +1,6 @@
 // Guns in a race. Every car has a gun with a small clip that reloads by itself, and can take a good many hits. It is a
 // blaster unless another was chosen for the cup, grows by hitting people, and any ammo goes with any gun (parts.js). The rest of
-// the fun stands beside the road: a gate that opens a shortcut after a few hits, and hay to drop across the road.
+// the fun stands beside the road: a gate that opens a shortcut after a few hits.
 // Like race.js it never changes how the car drives.
 import { CUT_HALF, along, side } from './course.js'
 import { waySide } from './ways.js'
@@ -24,10 +24,8 @@ export const GUNS = {
   burst: { name: 'Burst', shots: 4, gap: 0.75, speed: 1250, life: 0.52, harm: 6, size: 9, dose: 0.8, quick: [3, 0.07], reload: 2.2, idle: 1.6 },
   charge: { name: 'Charge cannon', shots: 2, gap: 0.3, speed: 1350, life: 0.62, harm: 40, size: 20, dose: 3, time: 0.9, least: 0.25, reload: 2.6, idle: 2 },
   assist: 0.05, thing: 0.13, // a near miss is bent this far on to a car; and on to something beside the road
-  repair: { back: 10, mend: 50 },
-  trap: { size: 46, back: 14, gate: 9, life: 9 },
+  trap: { size: 46, gate: 9 },
   open: 3, // hits the gate takes; a rocket is worth all of them
-  bale: { size: 34, slow: 0.4, harm: 8 },
   tyre: 4 // harm of driving into one
 }
 /** What ammo does, on top of the hit, for one blaster shot's worth (dose 1). harm: the share of the gun's own damage it keeps. */
@@ -277,24 +275,18 @@ function blow(w, b, hit) {
   }
 }
 
-/** Drop what stood beside the road at trap q on to it. */
+/** Open the gate q. */
 function spring(w, q, by) {
   const T = GUNS.trap
-  q.down = q.kind === 'gate' ? T.gate + 5 : T.back
+  q.down = T.gate + 5
   by.hits++
   w.ev.push(['trap', q.x, q.y, by, q.kind])
-  if (q.kind === 'gate') return (w.gate = T.gate)
-  // A wall of hay. On the road it leaves the far side open; it shuts a way altogether, because there is another.
-  for (let i = 0; i < (q.way ? 7 : 6); i++) {
-    const off = q.s * ((q.way ? 111 : HALF - 20) - i * 37), [x, y, h] = q.way ? waySide(q.way, q.i, off) : side(q.k, off)
-    w.hazards.push({ kind: 'bale', k: q.k, way: q.way, i: q.i, off, x, y, h, fx: q.x, fy: q.y, age: 0, life: T.life, by })
-  }
+  w.gate = T.gate
 }
 
 /** How many hits on the gate a shot counts for. */
 const worth = (kind, power = 1) => (kind === 'rocket' ? GUNS.open : kind === 'charge' ? Math.max(1, power * GUNS.open) : kind === 'scatter' || kind === 'burst' ? 0.5 : 1)
 function hitTrap(w, q, b) {
-  if (q.kind !== 'gate') return spring(w, q, b.by)
   q.left -= worth(b.kind, b.power)
   if (q.left <= 0) {
     q.left = GUNS.open
@@ -379,21 +371,11 @@ export function moveGun(w, car, I) {
   status(w, car)
   if (!car.gun) giveGun(car, gunOf(car))
   shoot(w, car, I)
-  if (car.spin > 0 || car.height > 8) return
-  for (const z of w.hazards) {
-    if (z.kind !== 'bale' || z.age < 0.45 || Math.hypot(s.x - z.x, s.y - z.y) > GUNS.bale.size) continue
-    z.life = 0
-    w.ev.push(['bale', car, z.x, z.y])
-    s.vx *= GUNS.bale.slow
-    s.vy *= GUNS.bale.slow
-    if (z.by && z.by !== car && !(car.safe > 0)) w.ev.push(['credit', z.by, 'hay'])
-    harm(w, car, GUNS.bale.harm, z.by, true)
-  }
 }
 /** Once a step for everything that flies or waits. */
 export function moveArms(w) {
   w.gate = Math.max(0, w.gate - DT)
-  for (const q of [...w.traps, ...w.pickups]) if (q.down > 0) q.down -= DT
+  for (const q of w.traps) if (q.down > 0) q.down -= DT
   moveShots(w)
   moveMines(w)
   for (const b of w.blasts) b.t -= DT
@@ -441,14 +423,12 @@ export function gunplay(w, car, I) {
   if (ai.rest <= 0 && !ai.mark) {
     const things = w.traps.filter((q) => {
       if (q.down > 0 || far(q) > range) return false
-      if (q.kind === 'gate') return ahead(q.k) > 6 && ahead(q.k) < 60
-      // Someone else is about to get there, and this car isn't.
-      return !(ahead(q.k) < 45) && w.cars.some((c) => c !== car && (q.k - c.s.k + N) % N < 40)
+      return ahead(q.k) > 6 && ahead(q.k) < 60
     })
     // Whoever was hit a moment ago has had enough.
     const foes = w.cars.filter((c) => c !== car && !(c.spin > 0) && !(c.safe > 0) && !c.time && c.calm > 1.5 && !hidden(w, c) && far(c.s) < range && far(c.s) > 90)
     const gate = things.find((q) => q.kind === 'gate'), pick = (list) => list[Math.floor(roll(w) * list.length)]
-    const q = gate && roll(w) < 0.85 ? gate : things.length && roll(w) < 0.5 ? pick(things) : hunted(w, foes) ?? pick(foes)
+    const q = gate && roll(w) < 0.85 ? gate : hunted(w, foes) ?? pick(foes)
     if (q) Object.assign(ai, { mark: q, left: q.ai ? 2 + Math.floor(roll(w) * 2) : q.kind === 'gate' ? Math.ceil(q.left / worth(car.gun.kind)) : 1, miss: (roll(w) - 0.5) * (q.ai ? 0.34 * w.level.miss : 0.1) * (1 + blind(w, car)), until: w.t + 1.6 })
     else ai.rest = 0.4
   }

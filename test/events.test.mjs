@@ -163,3 +163,15 @@ test('there is more than one saucer on the last lap, and no wave any more', () =
   assert.equal(most, 2)
   assert.ok(!EVENTS.wave)
 })
+test('in a cup every race has the same event, a little of it in the first and a lot in the last', () => {
+  const blows = { quake: (w) => w.ev.filter((e) => e[0] === 'quake').length * w.event.cracks.length, meteor: (w) => w.ev.filter((e) => e[0] === 'impact').length, ufo: (w) => w.ev.filter((e) => e[0] === 'saucer').length }
+  for (const kind of Object.keys(EVENTS)) {
+    const [few, some, many] = [0, 1, 2].map((stage) => {
+      let n = 0
+      const w = race(kind, 13, (w) => (n += blows[kind](w)), { stage })
+      assert.ok(w.cars.every((c) => c.time), kind)
+      return n / w.t
+    })
+    assert.ok(few > 0 && some > few * 1.5 && many > some * 1.2, `${kind}: ${[few, some, many].map((n) => n.toFixed(2))}`)
+  }
+})

@@ -7,7 +7,7 @@ import { newWorld, stepWorld } from '../combat.js'
 import { goodTrack } from '../maker.js'
 import { MAPS } from '../tracks.js'
 import { SKILL, racer } from '../race.js'
-import { LANES, STORMS, WEATHER, blind, clearLane, fogAt, hidden, moveStorm, stormHere, stormy, under, waterline } from '../storm.js'
+import { LANES, STAGES, STORMS, WEATHER, blind, clearLane, fogAt, hidden, moveStorm, stormHere, stormy, under, waterline } from '../storm.js'
 import { GUNS, giveGun } from '../guns.js'
 import { noIn } from '../sim.js'
 
@@ -221,4 +221,24 @@ test('rivals see less in fog and darkness, and it costs them time that it does n
   }
   const seeing = last(0), dim = last(STORMS.night.dim)
   assert.ok(dim > seeing + 0.4 && dim < seeing + 6, `${dim.toFixed(1)} against ${seeing.toFixed(1)}`)
+})
+test('in a cup the same storm is there all race long, gentle in the first race and at its worst in the last', () => {
+  const amts = [0, 1, 2].map((stage) => {
+    setTrack('picnic')
+    // Any storm goes with any map, so that a whole cup can have one.
+    const w = newWorld({ guns: true, rivals: 3, storm: 'snow', stage, seed: 5 })
+    assert.equal(w.storm.kind, 'snow')
+    const at = []
+    let told = 0
+    while (!w.cars[0].time && w.t < 200) {
+      stepWorld(w, racer(w, w.cars[0], SKILL[0]), 'go', KART)
+      told += w.ev.splice(0).filter((e) => e[0] === 'storm').length
+      if (w.race.t > 6) at.push(w.storm.amt)
+    }
+    assert.equal(told, 1)
+    assert.ok(at.every((a) => a === at[0]), 'it never changes once it is there')
+    return at[0]
+  })
+  assert.deepEqual(amts, STAGES)
+  assert.ok(amts[0] < 0.35 && amts[1] > amts[0] * 1.8 && amts[2] === 1)
 })

@@ -104,10 +104,15 @@ function placeTrack() {
   else if (cup.maps) setTrack(cup.maps[cup.race])
   else newTrack()
 }
+/** What a whole cup has, race after race and stronger each time: one event for the Chaos cup, one storm for the others, of those its maps have. */
+function themeOf(id) {
+  const one = (list) => list[Math.floor(Math.random() * list.length)]
+  return CUPS[id].events ? { event: one(Object.keys(EVENTS)), weather: null } : { event: null, weather: one(CUPS[id].maps?.map((q) => MAPS.find((m) => m.id === q).storm) ?? Object.keys(STORMS)) }
+}
 /** A cup starts afresh; a single track has none. */
 function startCup() {
   const id = save.data.track
-  cup = CUPS[id] ? { ...CUPS[id], id, race: 0, points: [0, 0, 0, 0], parts: [{}, {}, {}, {}], used: [0, 0, 0, 0], seen: [], armed: false, came: [], table: null, events: CUPS[id].events ? Object.keys(EVENTS).map((q) => [Math.random(), q]).sort((a, b) => a[0] - b[0]).slice(0, CUPS[id].events).map(([, q]) => q) : [] } : null
+  cup = CUPS[id] ? { ...CUPS[id], id, race: 0, points: [0, 0, 0, 0], parts: [{}, {}, {}, {}], used: [0, 0, 0, 0], seen: [], armed: false, came: [], table: null, ...themeOf(id) } : null
 }
 /** The cars of a cup as it begins, once the weapon for it is chosen. */
 function arm(gun = save.data.gun) {
@@ -337,7 +342,7 @@ function aboutRace() {
     ground: GROUNDS[id] ?? '#4b7a45',
     line: cup ? `Race ${cup.race + 1} of ${CUP_RACES} in the ${cup.name}, on ${LEVELS[save.data.level].name}.` : map ? `A single race, on ${LEVELS[save.data.level].name}.` : 'Practice',
     note: map ? map.note : cup ? 'A track nobody has seen before.' : noteOf(id),
-    storm: cup?.events.length ? `${brings().name} from lap two` : !save.data.storms ? (map ? 'Dry all the way' : '') : map ? `${STORMS[map.storm].name} from lap two` : cup ? 'Any weather' : '',
+    storm: cup ? strength() : !save.data.storms ? (map ? 'Dry all the way' : '') : map ? `${STORMS[map.storm].name} from lap two` : '',
     ...(cup ? { races: cupRaces(), table: cupTable() } : {}),
     ...road
   }
@@ -424,7 +429,7 @@ function restart() {
   if (cup && save.data.guns && !cup.armed) arm()
   // In a cup, what was picked; in a race on its own, what was chosen in the garage, and as many parts for each rival.
   const parts = cup ? cup.parts : dealParts(kitParts(), save.data.rivals)
-  world = newWorld({ parts, rivals: save.data.rivals, mode: save.data.mode, aim: save.data.aim, rush: save.data.rush, round: cup?.race ?? 2, guns: save.data.guns, storm: save.data.storms, event: cup?.events[cup.race] ?? null, level: save.data.level, seed: 1 + Math.floor(Math.random() * 1e9) })
+  world = newWorld({ parts, rivals: save.data.rivals, mode: save.data.mode, aim: save.data.aim, rush: save.data.rush, round: cup?.race ?? 2, guns: save.data.guns, storm: save.data.storms && (cup?.weather ?? true), event: cup?.event ?? null, stage: cup ? cup.race : null, level: save.data.level, seed: 1 + Math.floor(Math.random() * 1e9) })
   sim = world.cars[0].s
   view.reset(sim)
   acc = 0
@@ -499,17 +504,15 @@ function tryOn() {
   tried = id ?? null
   change = { parts: id ? take(shop, id) : cup.parts[0], drop: null }
 }
-/** What race i of the cup in hand brings: { kind, name }, kind being null while nobody knows, or in the dry. */
-function brings(i = cup.race) {
-  const event = cup.events[i], map = MAPS.find((q) => q.id === cup.maps?.[i])
-  if (event) return { kind: event, name: EVENTS[event].name }
-  if (!save.data.storms) return { kind: null, name: 'Dry all the way' }
-  return map ? { kind: map.storm, name: STORMS[map.storm].name } : { kind: null, name: 'Any weather' }
-}
+/** What the cup in hand brings: { kind, name }, kind being null in the dry. The same in all its races. */
+const brings = () => (cup.event ? { kind: cup.event, name: EVENTS[cup.event].name } : save.data.storms ? { kind: cup.weather, name: STORMS[cup.weather].name } : { kind: null, name: 'Dry all the way' })
+/** How strong it is in race i. */
+const MUCH = ['gentle', 'stronger', 'at its worst']
+const strength = (i = cup.race) => (brings().kind ? `${brings().name}, ${MUCH[i]}` : brings().name)
 /** The three races of the cup in hand, `next` being the one to come: what each is, or how it went. */
 const cupRaces = (next = cup.race) => Array.from({ length: CUP_RACES }, (_, i) => {
   const id = cup.maps?.[i], map = MAPS.find((q) => q.id === id), done = i < next
-  return { name: map ? map.name : done ? 'Track raced' : i === cup.race && coming() ? trackName() : 'Somewhere new', picture: map ? `${id}-mark` : null, now: i === next, done, line: done ? `You came ${ordinal(cup.came[i])}` : brings(i).name }
+  return { name: map ? map.name : done ? 'Track raced' : i === cup.race && coming() ? trackName() : 'Somewhere new', picture: map ? `${id}-mark` : null, now: i === next, done, line: done ? `You came ${ordinal(cup.came[i])}` : brings().kind ? ['Gentle', 'Stronger', 'At its worst'][i] : 'Dry' }
 })
 /** Everyone in the cup, first to last. Nobody has a place before the first race. */
 const cupTable = () => (cup.table ?? [0, 1, 2, 3].slice(0, save.data.rivals + 1).map((id) => [id, 0])).map(([id, points], i) => ({ place: cup.table ? ordinal(i + 1) : '–', name: CAR_NAMES[id], colour: PAINT[id][0], points, you: id === 0 }))
@@ -521,7 +524,7 @@ function aboutShop() {
     standing: cup.table ? `${ordinal(mine + 1)} in the cup, ${cup.points[0]} points` : '',
     say: fresh ? `${WARES[fresh.id].name}${levelOf(P, fresh.id) > 1 ? ' II' : ''} on` : picksOf(0) > 1 ? `Pick one part, then ${picksOf(0) > 2 ? 'two' : 'one'} more` : 'Pick one part',
     next: id ? TRACKS[id].name : 'Somewhere new',
-    storm: brings().name,
+    storm: strength(),
     gun,
     power,
     growth: power >= GROWN ? 1 : xp / TUNED.power.need[power - 1],
@@ -758,6 +761,7 @@ function playerEvent(e) {
   if (kind === 'storm') {
     twistAt = world.t
     sounds.event(['thunder'], 0.45)
+    if (typeof e[5] === 'number') return say(`${b}, ${MUCH[e[5]]}.${e[5] && e[4] ? ` ${e[4]}.` : ''}`, 4.5)
     return say(a === 1 ? `${b} coming${e[4] ? `. ${e[4]}.` : ''}` : `${b} at full strength`, e[4] ? 4.5 : 3)
   }
   if (kind === 'event') {
@@ -850,11 +854,7 @@ function playerEvent(e) {
   if (kind === 'dry' && world.mode !== 'guns') say(`Drift for a boost to earn a ${TOOL_NAMES[world.mode].toLowerCase()}`, 2)
   if (kind === 'ready') say(`${TOOL_NAMES[world.mode]} ready`, 1.2)
   if (kind === 'dent' && c === me) say(e[4] === 1 ? 'Gate: 1 more hit' : `Gate: ${e[4]} more hits`, 1.2)
-  if (kind === 'bale' && who === me) {
-    view.shake(0.4)
-    buzz(0.6, 0.4, 170)
-  }
-  if (kind === 'trap' && (c === me || e[4] === 'gate')) say({ bales: 'Hay down', tyres: 'Tyres on the track', oil: 'Oil on the track', gate: 'Shortcut open' }[e[4]])
+  if (kind === 'trap' && (c === me || e[4] === 'gate')) say({ tyres: 'Tyres on the track', oil: 'Oil on the track', gate: 'Shortcut open' }[e[4]])
   if (kind === 'slip' && who === me) {
     say('Oil', 1)
     buzz(0.15, 0.5, 260)

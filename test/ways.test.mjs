@@ -43,7 +43,7 @@ function past(f, take) {
   return { time: Infinity, on, jump }
 }
 
-test('every track forks twice: one way for speed, one for guns and repairs', () => {
+test('every track forks twice', () => {
   setTrack('switchback')
   assert.equal(course().ways.length, 2)
   each((n, ways) => {
@@ -61,7 +61,7 @@ test('a way leaves the road and joins it again, clear of every other piece of ro
     }
   })
 })
-test('both roads are quick: the choice is what lies on them', () => {
+test('both roads are quick, at every fork: neither is the wrong one', () => {
   const lost = { boost: [], supply: [] }
   each((n, ways) => ways.forEach((way, f) => {
     const road = past(f, false), round = past(f, true)
@@ -73,17 +73,7 @@ test('both roads are quick: the choice is what lies on them', () => {
   }))
   const mean = (a) => a.reduce((p, q) => p + q) / a.length
   assert.ok(Math.abs(mean(lost.boost)) < 0.7, `boost ${lost.boost}`)
-  assert.ok(mean(lost.supply) > 0 && mean(lost.supply) < 1.3, `supply ${lost.supply}`)
-})
-test('hay can shut a way, for a while', () => {
-  setTrack('switchback')
-  const w = newWorld({ guns: true }), me = w.cars[0], q = w.traps.find((t) => t.way)
-  w.race.count = 0
-  w.shots.push({ kind: 'blaster', by: me, x: q.x, y: q.y, vx: 0, vy: 0, t: 0.5, life: 0.5 })
-  for (let i = 0; i < 0.6 / DT; i++) stepWorld(w, null, 'go', KART)
-  const wall = w.hazards.filter((z) => z.kind === 'bale'), offs = wall.map((z) => onWay(q.way, z.x, z.y)[1]).sort((a, b) => a - b)
-  assert.equal(wall.length, 7)
-  assert.ok(offs[0] < -85 && offs[6] > 85 && offs.every((o, i) => !i || o - offs[i - 1] < 60), 'no gap to slip through')
+  assert.ok(Math.abs(mean(lost.supply)) < 0.7, `supply ${lost.supply}`)
 })
 test('whole races with rivals all finish, with every road in use', () => {
   let used = 0
@@ -105,14 +95,15 @@ test('there are six set maps, on the list, in two cups, and plenty of tracks for
   assert.ok(GOOD.length >= 100)
   assert.ok(!GOOD.some(([n]) => MAPS.some((q) => q.number === n)))
 })
-test('the roads join at a row of crates right across, with hay beside it; the forks themselves are quiet', () => {
+test('the forks are quiet, and nothing lies on the road or beside it but the gate of the shortcut and boost strips', () => {
   for (const { id } of MAPS) {
     setTrack(id)
-    const { ways, crates, traps } = course()
+    const { ways, crates, traps } = course(), w = newWorld({ guns: true, rivals: 3 })
+    assert.ok(traps.every((q) => q.kind === 'gate') && !w.pickups.length && !w.crates.length && !w.hazards.length, id)
+    assert.ok(w.ways.every((way) => w.race.strips.filter((q) => q.way === way).length >= 3), id)
     for (const way of ways) {
       const row = crates.filter(([k]) => (k - way.kb + N) % N < 40)
       assert.equal(row.length, 4, id)
-      assert.ok(traps.some((q) => q.kind === 'bales' && !q.way && (q.k - way.kb + N) % N < 130), `${id}: hay where they join`)
       assert.ok(!crates.some(([k]) => k > way.ka + 10 && k < way.kb - 10), `${id}: crates on the road in a fork`)
     }
   }

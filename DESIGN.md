@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.29.0*
+*Status: a test, not the game · Version: 0.30.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -72,14 +72,13 @@ On unless Car setup → Right stick says Nothing. Rules, numbers (`GUNS`) and th
 - **Health is 100** and a blaster hit takes 7. A hit does nothing to the driving. At nothing the car spins for 1.1 s and comes back whole,
   2.5 s untouchable. Yours always shows as a bar above the ring (under it, it could not be seen); a small bar shows over a rival that has lost some; under 35 it smokes. In scripted races the
   player takes about ten hits a race and is wrecked in one race of every five or six.
-- **Things to shoot**, each under its pink symbol: **hay**, which one shot brings down across the road for 9 s, and the **gate** of the
-  shortcut, which takes three hits (or one rocket), counted for everyone, and then stays open for 9 s. On the road the hay leaves a gap; at a fork it
-  shuts the way altogether, because there is another. Nothing shuts one road and opens another in one shot (asked for that way,
-  2026-12-23). Tyres, oil and perk signs were there to shoot in 0.11.0, went unnoticed, and are gone; hay was the one that was fun.
+- **Things to shoot**: only the **gate** of the shortcut, under its pink symbol. It takes three hits (or one rocket), counted for everyone, and then stays open for 9 s.
+  Nothing shuts one road and opens another in one shot (asked for that way, 2026-12-23).
+- **Nothing to pick up, nothing else to shoot** (the owner, 2026-12-25): hay and the repairs on the road were "too much mental load". Crates, tyres, oil and perk
+  signs went before them. A race asks you to drive, pick a road and hit people. Health comes back only with a wreck or the Heat shield.
 - **Shortcuts** are found by `findCut()` in `course.js`: a straight lane across a loop of the road, clear of other road, with no sharp turn at either end.
   About two made tracks in three have one.
-- **Rivals** shoot at whoever they pick at random, not at someone just hit, and go for the gate, hay that would land in front of
-  someone else, and signs. They take an open shortcut about two times in three, and sometimes miss the turning.
+- **Rivals** shoot at whoever they pick at random, not at someone just hit, and now and then at the gate. They take an open shortcut about two times in three, and sometimes miss the turning.
 
 ## The weapon and the garage
 What makes every cup play out differently. Three shops came before this one (shared with 46 parts, coins and prices, one pick of eight cards); the owner found each
@@ -112,9 +111,8 @@ The rhythm of a lap, after Mario Kart (asked for 2026-12-23): long forks to brea
 happens at once.
 - **Roads** are 310 wide, the other roads of a fork 240 (the older tracks are 190).
 - **Forks:** every race track splits twice, for 42 to 70% of the lap in all, 5 to 9 seconds each. The other road is a curve of its own across open ground
-  (`ways.js`), not a lane beside the first. One has boost strips, enough to make up for its extra length; the other has three repairs and costs
-  a scripted driver about half a second. A board where they part shows which.
-- **Joins:** hay on both sides.
+  (`ways.js`), not a lane beside the first. Each has boost strips for its extra length, so they take about the same time; choose by what is on them
+  (rivals, cracks, craters, puddles, tracks in the snow).
 - **Where a car is:** a car on another road remembers it (`s.on`) until it is back, and that road says how far round the lap it is. The nearest piece
   of track would be wrong, and once threw cars across the map.
 
@@ -141,7 +139,10 @@ They are scenery only: nothing to hit or shoot. `landmarks.js` holds the models,
 ## Storms
 Asked for by the owner after seeing No Plates (2026-12-23), which has seasons and weather; a storm arriving mid-race is our own. Picked from
 mock-ups: all six kinds, and "a real change" to the driving. Rules and every number are in `storm.js` (`STORMS`, `WEATHER`).
-- **Lap one is always dry**, driven to the hundredth as it would be without a storm. Near its end a message names what is coming. The storm
+- **In a cup, one storm for all three races**, picked by chance from the storms of its maps (the owner, 2026-12-25: chaos should build from race to race, not from lap to
+  lap). It is there from the start and stays the same all race: 25%, then 65%, then full strength (`STAGES`). The race chips say Gentle, Stronger, At its worst. The table below
+  is what each map brings on its own.
+- **In a race on its own, lap one is always dry**, driven to the hundredth as it would be without a storm. Near its end a message names what is coming. The storm
   builds to about half through lap two and to full strength early in lap three. It follows the leader's distance and never eases.
 - A storm takes the place of the oil, tyres or strips that land on other tracks: one surprise at a time.
 
@@ -168,16 +169,17 @@ mock-ups: all six kinds, and "a real change" to the driving. Rules and every num
 - Car setup → Storms turns them off. Best times with and without are kept apart.
 
 ## The Chaos cup
-Three made-up tracks with a different disaster on each. The owner asked for events that mix races up, "maybe earthquakes, meteor strikes, supernatural
+Three made-up tracks and one disaster for the whole cup, picked by chance, worse in every race (`CHAOS`). The owner asked for events that mix races up, "maybe earthquakes, meteor strikes, supernatural
 stuff" (2026-12-24), and picked these from twelve drawn over game pictures. Not yet built: volcano, tornado, stampede, ghost cars, low gravity, portals, sea monster,
 time bubbles. Rules and numbers are in `events.js` (`EVENT`), the look in `eventview.js`.
-- **The rules for any event:** lap one is untouched, to the step. It is announced before lap two, comes more often on the last lap, shows where it will be before it is there,
+- **A little, more, a lot:** over twelve races, a scripted driver fell into 3, 5 and 7 cracks a race, was hit by 1, 3 and 5 meteors, and was lifted 4, 7 and 10 times.
+- **The rules for any event:** it is announced at the start, five seconds before the first blow, shows where it will be before it is there,
   and never leaves a road without a way past. No storm at the same time. All tested.
 - **Earthquake:** the ground shakes for 1.3 s and grips badly while thin lines show where it will open. A crack takes well over half the road; the slab beside
   it is a ramp over it. Falling in costs most of the speed, a second to climb out and a quarter of your health. The next quake closes the old cracks.
 - **Meteor shower:** a shadow for 1.35 s, then the rock, which stops a car almost dead and takes a third of its health. Craters slow a car for 40 s, and are left out where they
   would make the road too narrow.
-- **Flying saucers:** one on lap two, two on the last lap, mostly ahead of the leader, swinging their light across the road. A car caught hangs in it, then is set down up to 42 points
+- **Flying saucers:** one now and then, then always one, then two, mostly ahead of the leader, swinging their light across the road. A car caught hangs in it, then is set down up to 42 points
   of road further back.
 - **Gone:** the giant wave. It punished whoever was already behind (the owner, 2026-12-24).
 
@@ -344,6 +346,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.30.0: One storm or disaster for a whole cup, gentle in the first race and at its worst in the last. No more hay, and no repairs on the road. A hard crash into a barrier broke off its own sound and that frame's picture (since 0.28.0): fixed.
 - 0.29.0: The garage: your car, three parts, pick one and see it bolted on. The weapon grows as you hit people instead of being upgraded in a shop.
 - 0.28.0: Difficulty (Easy, Hard, Brutal; Hard to begin with), walls that hurt, longer wrecks, tougher events, and no more giant waves.
 - 0.27.0: The Chaos cup: earthquakes, meteors, giant waves and a flying saucer. Suspension, Ballast, Big lights and Insulation in the shop, which shows four car upgrades at a time.

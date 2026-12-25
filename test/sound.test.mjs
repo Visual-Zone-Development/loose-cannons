@@ -7,13 +7,18 @@ import { CUTS, RATE } from '../sounds/cuts.js'
 import { createCarSounds, revs } from '../sound.js'
 import { createMusic, tuneFor } from '../music.js'
 import { GUNS } from '../guns.js'
+import { newWorld, stepWorld } from '../combat.js'
+import { KART, setTrack } from '../sim.js'
+import { racer } from '../race.js'
+import '../maker.js'
 
 const at = (file) => new URL(`../${file}`, import.meta.url)
 
 /** An audio system that keeps a list of what was started, and every gain it handed out. */
 function deaf() {
   const started = [], gains = []
-  const param = (value = 0) => ({ value, setValueAtTime(v) { this.value = v }, setTargetAtTime(v) { this.value = v }, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {} })
+  // As a browser does: anything but a number is refused.
+  const param = (value = 0) => ({ get value() { return value }, set value(v) { if (!Number.isFinite(v)) throw new TypeError(`not a number: ${v}`); value = v }, setValueAtTime(v) { this.value = v }, setTargetAtTime(v) { this.value = v }, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {} })
   const node = (more = {}) => ({ connect: (to) => to, ...more })
   const source = (type) => () => {
     const q = node({ type, playbackRate: param(1), frequency: param(), start(when, from) { started.push({ q, type, from }) }, stop() { q.stopped = true } })
@@ -46,9 +51,34 @@ test('everything that happens in a race can be heard', async () => {
   assert.ok(HAPPENS.size > 25)
   for (const e of [...HAPPENS, 'stage', 'thunder', 'move', 'pick', 'back', 'sold']) {
     const before = audio.started.length
-    sounds.event(e === 'shot' ? [e, {}, 'blaster'] : [e, 300, {}, 0, 'bales'])
+    sounds.event(e === 'shot' ? [e, {}, 'blaster'] : e === 'crunch' ? [e, {}, 300] : [e, 300, {}, 0, 'tyres'])
     assert.ok(audio.started.length > before, e)
   }
+})
+
+test('what whole races say, just as they say it, never trips the sound up', async () => {
+  const audio = deaf(), sounds = createCarSounds(audio), heard = new Set()
+  await sounds.ready
+  for (const event of ['quake', 'meteor', 'ufo']) {
+    setTrack('picnic')
+    const w = newWorld({ guns: true, rivals: 3, event, stage: 2, seed: 3, level: 'hard' })
+    while (!w.cars[0].time && w.t < 150) {
+      stepWorld(w, racer(w, w.cars[0]), 'go', KART)
+      audio.ctx.currentTime = 1 + w.t
+      for (const e of w.ev.splice(0)) (heard.add(e[0]), sounds.event(e))
+    }
+  }
+  for (const e of ['crunch', 'fell', 'lifted', 'impact', 'hurt', 'out']) assert.ok(heard.has(e), e)
+})
+test('a crash into a barrier is louder the harder it is', async () => {
+  const loudest = async (speed) => {
+    const audio = deaf(), sounds = createCarSounds(audio)
+    await sounds.ready
+    const from = audio.gains.length
+    sounds.event(['crunch', { id: 0 }, speed])
+    return Math.max(...audio.gains.slice(from).map((g) => g.gain.value))
+  }
+  assert.ok((await loudest(420)) > (await loudest(240)))
 })
 
 test('every gun has a shot of its own', async () => {

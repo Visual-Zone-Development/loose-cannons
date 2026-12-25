@@ -2,9 +2,10 @@
   "$schema": "https://raw.githubusercontent.com/Visual-Zone-Development/pushplay-kit/v1/schema/manifest.schema.json",
   "id": "top-down-racer",
   "name": "Top-Down Racer",
-  "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Pick your road at every fork, pick a weapon that grows as you hit people, bolt a new part on your car before each race, shoot open the shortcut and drop hay in front of your rivals. Six hilly maps in two cups, with cliffs and waterfalls, each with its own landmark and its own storm that blows in mid-race, a Surprise cup with a different track every race, and a Chaos cup with earthquakes, meteors and flying saucers. On four more tracks you can fight as well. Duel with charged shots everyone sees coming, set off traps beside the track, or lob bombs where they are about to be. This is a test build: try it all and tune the car until it feels right.",
-  "version": "0.29.0",
+  "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Pick your road at every fork, pick a weapon that grows as you hit people, bolt a new part on your car before each race, and shoot open the shortcut. Six hilly maps in two cups, with cliffs and waterfalls, each with its own landmark and its own storm, a Surprise cup with a different track every race, and a Chaos cup with earthquakes, meteors or flying saucers. Every cup starts gentle and ends wild. On four more tracks you can fight as well. Duel with charged shots everyone sees coming, set off traps beside the track, or lob bombs where they are about to be. This is a test build: try it all and tune the car until it feels right.",
+  "version": "0.30.0",
   "whatsNew": {
+    "0.30.0": "Every cup now has one storm or disaster from start to finish: gentle in the first race, stronger in the second and at its worst in the last. Hay and the repairs on the road are gone, so there is less to think about while you race. Crashing hard into a barrier can be heard again and no longer makes the picture skip",
     "0.29.0": "A new garage: your own car on a turntable and just three parts to choose from. Point at one to see it on the car, pick it and it bolts on. Your weapon now grows during the race as you hit people, and you can see what parts your rivals have",
     "0.28.0": "Pick a difficulty in the garage: Easy, Hard or Brutal. Rivals no longer wait for you on Hard, walls and wrecks hurt more, and earthquakes, meteors and saucers hit much harder. The giant wave is gone",
     "0.27.0": "The Chaos cup: earthquakes that crack the road, meteor showers, giant waves to ride and a flying saucer. Four new car upgrades to soften the blows: suspension, ballast, big lights and insulation",
@@ -23,8 +24,7 @@
     "0.15.0": "Storms! Lap one is dry, then the weather turns, and by the last lap it is at full strength. Each map has its own: thunder and puddles, sand and gusts, mud, sea fog, a blizzard, and a night storm driven by headlights. Turn them off in Car setup if you like it dry",
     "0.14.0": "Every map now has a landmark: hot-air balloons, a giant sandcastle, an axe stuck in a huge stump, a lighthouse, a steam train and a pagoda. The roadsides match, from picnic blankets to glowing lanterns",
     "0.13.0": "Six race maps that are always there, in two new cups. Forks are now long roads of their own that part and meet again, lanes are wider still, and where the roads join there is a full row of guns and hay on both sides. The Surprise cup still mixes things up",
-    "0.12.0": "More than one way round: every track now splits in two places, one road with boosts, the other with guns and repairs. Wider roads, a shortcut gate that takes three hits, and hay to drop across the road or into a fork behind you",
-    "0.11.0": "Guns in the races: pick one up, use its few shots well. Cars have plenty of health, so it takes many hits to wreck one. Better still, shoot the track: open a shortcut, block the road with bales, spill oil and tyres, or hit a sign for speed, repairs or shots"
+    "0.12.0": "More than one way round: every track now splits in two places, one road with boosts, the other with guns and repairs. Wider roads, a shortcut gate that takes three hits, and hay to drop across the road or into a fork behind you"
   },
   "entry": {
     "web": "index.html"
@@ -33,10 +33,10 @@
     "cover": "art/cover.html",
     "hero": "art/hero.html",
     "screenshots": [
+      "art/screenshots/chaos.png",
       "art/screenshots/storm.png",
-      "art/screenshots/cliffs.png",
-      "art/screenshots/cups.png",
-      "art/screenshots/landmark.png"
+      "art/screenshots/garage.png",
+      "art/screenshots/cups.png"
     ]
   },
   "howToPlay": [

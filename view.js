@@ -15,7 +15,7 @@ import { has, healthOf, levelOf } from './parts.js'
 import { WAY, waySide } from './ways.js'
 import { RACE } from './race.js'
 import { TOOLS } from './tools.js'
-import { PAINT, THREE, ballGeometry, boltGeometry, box, createBale, createBomb, createBumper, createBoomerang, createCar, createCrate, createFire, createFlames, createIce, createGate, createHealth, createMine, createOil, createPad, createRocket, createSign, createStrip, createTrap, createTyre, ringMaterial, shieldRings, solid, toGeometry } from './models.js'
+import { PAINT, THREE, ballGeometry, boltGeometry, box, createBomb, createBumper, createBoomerang, createCar, createCrate, createFire, createFlames, createIce, createGate, createHealth, createMine, createOil, createPad, createRocket, createSign, createStrip, createTrap, createTyre, ringMaterial, shieldRings, solid, toGeometry } from './models.js'
 
 const TAU = Math.PI * 2
 const SPARK = ['#ffffff', '#4db8ff', '#ffb01f', '#e05cff']
@@ -88,10 +88,6 @@ function trapCard(kind) {
     g.lineWidth = 15
     g.arc(64, 53, 22, 0, TAU)
     g.stroke()
-  } else if (kind === 'bales') {
-    g.fillRect(48, 24, 32, 23)
-    g.fillRect(29, 55, 32, 23)
-    g.fillRect(67, 55, 32, 23)
   } else if (kind === 'oil') {
     g.moveTo(64, 20)
     g.bezierCurveTo(74, 40, 88, 48, 86, 66)
@@ -158,22 +154,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
     g.userData = { board }
     return g
   }, away)
-  const offers = Object.fromEntries(['speed', 'shield'].map((k) => [k, pool(moving, () => {
-    const g = new THREE.Group(), { board, post } = createSign(k)
-    board.rotation.x = -(Math.PI / 2 - PITCH)
-    board.position.y = 62
-    post.scale.y = 1.5
-    g.add(board, post)
-    return g
-  }, away)]))
-  /** On the grass where the two roads part. */
-  const atFork = (g, way) => {
-    const [x, y] = waySide(way, way.tip + 4, -way.sign * (WAY.half + WAY.verge + 18))
-    g.position.set(x, 0, y)
-  }
   // Wind streaming past a car that is flying down a straight or sits in another's slipstream.
   const strips = pool(moving, () => createStrip(RACE.strip.long, RACE.strip.half), away)
-  const balers = pool(moving, createTrap.bales, away), bales = pool(moving, createBale, away)
   const health = PAINT.map(() => {
     const h = createHealth(-(Math.PI / 2 - PITCH))
     h.g.visible = false
@@ -212,7 +194,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     return g
   }, away)
   // Traps, what they leave, and bombs with the circle where each will land.
-  const cards = Object.fromEntries(['tyres', 'oil', 'gate', 'bales'].map((k) => [k, trapCard(k)]))
+  const cards = Object.fromEntries(['tyres', 'oil', 'gate'].map((k) => [k, trapCard(k)]))
   const symbols = pool(moving, () => {
     const m = new THREE.Sprite(cards.oil)
     m.scale.set(62, 62, 1)
@@ -306,10 +288,6 @@ export function createView(canvas, { quality = 'high' } = {}) {
     if (e === 'tyre') {
       if (a.id === 0) trauma = Math.min(1, trauma + 0.4)
       burst(12, b, c, 230, 0.4, 7, ['#f4efe6', '#e23a28'], 14)
-    }
-    if (e === 'bale') {
-      if (a.id === 0) trauma = Math.min(1, trauma + 0.5)
-      burst(16, b, c, 240, 0.5, 7, ['#e8bd5a', '#f7dd95', '#b98a35'], 14)
     }
     if (e === 'splash') burst(9, a.s.x, a.s.y, 210, 0.4, 7, [spray ?? '#cfdcf5', '#ffffff'], 5)
     if (e === 'bolt') {
@@ -515,10 +493,6 @@ export function createView(canvas, { quality = 'high' } = {}) {
       if (car.cold > 0 && Math.random() < dt * 30 * tier.puffs) puff(x + hop(), y + hop(), 0, 0, 0.5, 5, Math.random() < 0.5 ? '#dff8ff' : '#8fe4ff', 16, 20)
       if (car.jolt > 0 && Math.random() < dt * 45 * tier.puffs) puff(x + hop(), y + hop(), hop() * 6, hop() * 6, 0.18, 4, Math.random() < 0.5 ? '#c9a2ff' : '#ffffff', 26, 0)
     }
-    // What each way has to offer, on a board where the road splits.
-    const forks = world.ways ?? []
-    offers.speed(forks.filter((q) => q.kind === 'boost').length, (g, i) => atFork(g, forks.filter((q) => q.kind === 'boost')[i]))
-    offers.shield(forks.filter((q) => q.kind === 'supply').length * (world.guns ? 1 : 0), (g, i) => atFork(g, forks.filter((q) => q.kind === 'supply')[i]))
     const lying = world.pickups.filter((c) => !(c.down > 0))
     shieldsUp(lying.length, (g, i) => {
       g.position.set(lying[i].x, 2.6, lying[i].y)
@@ -603,7 +577,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     for (const c of charges.slice(world.cars.length)) c.g.visible = false
 
     const set = world.mode === 'traps' || world.guns ? world.traps.filter((q) => !(q.down > 0)) : [], of = (k) => set.filter((q) => q.kind === k)
-    for (const [show, list] of [[stacks, of('tyres')], [barrels, of('oil')], [balers, of('bales')]]) show(list.length, (m, i) => {
+    for (const [show, list] of [[stacks, of('tyres')], [barrels, of('oil')]]) show(list.length, (m, i) => {
       m.position.set(list[i].x, 0, list[i].y)
       m.scale.setScalar(1.05)
     })
@@ -618,13 +592,6 @@ export function createView(canvas, { quality = 'high' } = {}) {
       m.position.set(lerp(z.fx, z.x, f), 9 + Math.sin(f * Math.PI) * 60, lerp(z.fy, z.y, f))
       m.rotation.set(f * TAU, i, 0)
       m.scale.setScalar(1.15 * out)
-    })
-    const straw = lying('bale')
-    bales(straw.length, (m, i) => {
-      const z = straw[i], f = Math.min(1, z.age / 0.45), out = Math.min(1, (z.life - z.age) * 3)
-      m.position.set(lerp(z.fx, z.x, f), 2 + Math.sin(f * Math.PI) * 70, lerp(z.fy, z.y, f))
-      m.rotation.set(0, -z.h + Math.PI / 2 + (i % 2 ? 0.12 : -0.1), (1 - f) * TAU)
-      m.scale.setScalar(1.12 * out)
     })
     // Health shows over whoever has lost some (your own is drawn with the ring, see gunmarks.js), and a car near the end of its health smokes.
     health.forEach(({ g, left, low }, i) => {

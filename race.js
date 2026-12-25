@@ -72,8 +72,9 @@ export function rampAt() {
   return { k, x, y, h }
 }
 
-/** Set the cars of a fresh world on the grid, the player last. round: 0 to 2, how far into a cup; rivals warm up. guns: see guns.js. storm: whether one may come, see storm.js. event: which of events.js comes instead, if any. level: one of LEVELS. */
-export function lineUp(w, round = 2, guns = false, storm = false, event = null, level = 'easy') {
+/** Set the cars of a fresh world on the grid, the player last. round: 0 to 2, how far into a cup; rivals warm up. guns: see guns.js. storm: whether one may come, see storm.js. event: which of events.js comes instead, if any. level: one of LEVELS. stage: which race of a cup, 0 to 2, for how strong
+ * the storm or event is; storm may then be the kind of storm the whole cup has. */
+export function lineUp(w, round = 2, guns = false, storm = false, event = null, level = 'easy', stage = null) {
   w.level = LEVELS[level]
   w.guns = guns
   w.pickups = []
@@ -81,7 +82,7 @@ export function lineUp(w, round = 2, guns = false, storm = false, event = null, 
   if (!guns) w.traps = []
   // Seeds close together start alike; a few turns set them apart.
   for (let i = 0; i < 6; i++) roll(w)
-  // What lies on the ways: strips on one, repairs on the other.
+  // Boost strips on the ways, enough of them that either road is worth taking.
   const strips = []
   for (const way of w.ways) {
     const put = (f, off) => {
@@ -89,19 +90,16 @@ export function lineUp(w, round = 2, guns = false, storm = false, event = null, 
       return { way, i, off, x, y, h, k: near(x, y)[0], down: 0 }
     }
     // A strip makes up for about 18 points of road: enough of them that the longer way round is worth it.
-    const n = clamp(Math.round(way.extra / 18) + (way.kind === 'boost' ? 3 : -1), way.kind === 'boost' ? 4 : 0, 9)
+    const n = clamp(Math.round(way.extra / 18) + 2, 3, 9)
     for (let i = 0; i < n; i++) strips.push(put(0.24 + (0.6 * i) / Math.max(1, n - 1), [44, -44, 0][i % 3]))
-    if (guns && way.kind === 'supply') {
-      w.pickups.push(put(0.3, 34), put(0.55, -38), put(0.8, 34))
-    }
   }
   // Who is quick today: the three rivals' skills, dealt out afresh each race.
   const deal = shuffled(w, SKILL.slice(1)), made = TRACKS[trackId].made
   for (const c of w.cars) c.skill = c.id ? { ...deal[c.id - 1], top: deal[c.id - 1].top + (roll(w) - 0.5) * 2 * FORM - (made ? NEW.slower + (2 - round) * NEW.warming : 0), fluff: made ? NEW.fluff : 0 } : SKILL[0]
   w.race = { count: RACE.count, laps: TRACKS[trackId].race, t: 0, order: [], ramp: rampAt(), twists: shuffled(w, Object.keys(TWISTS)), strips, twisted: 0 }
-  w.event = event ? newEvent(w, event) : null
-  const kind = storm && !event && stormHere(w.seed)
-  w.storm = kind ? newStorm(w, kind) : null
+  w.event = event ? newEvent(w, event, stage) : null
+  const kind = storm && !event && (typeof storm === 'string' ? storm : stormHere(w.seed))
+  w.storm = kind ? newStorm(w, kind, stage) : null
   for (const c of w.cars) placeCar(c)
 }
 export function placeCar(c) {
@@ -141,8 +139,7 @@ function chooseWay(w, car, k) {
     }
     if (ai.asked === way) continue
     ai.asked = way
-    // More likely for whoever needs what is on it.
-    ai.way = roll(w) < (way.kind === 'supply' && w.guns ? 0.6 : 0.5) ? way : null
+    ai.way = roll(w) < 0.5 ? way : null
   }
   // Bumped on to the other road: carry on along that one.
   if (car.s.on) ai.way = car.s.on
@@ -188,7 +185,6 @@ export function racer(w, car, skill = car.skill ?? SKILL[car.id], how = 'drift')
   if (w.event && how === 'drift') lane = pastCracks(w, way?.way ?? null, from, lane)
   // Round most of the mines it can see.
   for (const q of w.mines) if (how === 'drift' && q.by !== car && (car.id + q.n) % 2 && !q.way === !way && !way && ahead(q) > 0 && ahead(q) < 34 && Math.abs(q.off - lane) < 60) lane = q.off > 0 ? q.off - 70 : q.off + 70
-  if (how === 'drift' && car.health < 60) for (const q of w.pickups) if (!(q.down > 0) && on(q) && ahead(q) > 0 && ahead(q) < 34) lane = q.off
   // Round whoever is just ahead, on the side with more room, rather than into the back of them.
   const c = Math.cos(s.h), n = Math.sin(s.h)
   for (const { s: q } of w.cars) {
@@ -348,13 +344,6 @@ export function afterStep(w, car) {
     car.trail = TUNE.trail.every
     if (w.hazards.length < TUNE.trail.most) drop(w, car, 'fire', TUNE.trail.life)
   }
-  if (w.guns && car.height < 8)
-    for (const q of w.pickups)
-      if (!(q.down > 0) && car.health < healthOf(car) && Math.hypot(q.x - s.x, q.y - s.y) < 46) {
-        q.down = GUNS.repair.back
-        car.health = Math.min(healthOf(car), car.health + GUNS.repair.mend)
-        w.ev.push(['shield', car])
-      }
   if (s.laps > R.twisted && s.laps < R.laps && !car.time) twist(w)
   if (!car.time && s.laps >= R.laps) {
     car.time = R.t
@@ -406,7 +395,7 @@ function meet(w, car) {
       if (z.by !== car && Math.hypot(s.x - z.x, s.y - z.y) < TUNE.trail.size + 12) ignite(w, car, TUNE.trail.burn * DT * 8, z.by)
       continue
     }
-    if (z.age < RACE.twist.land || z.kind === 'bale' || (z.by === car && z.age < 1.5)) continue
+    if (z.age < RACE.twist.land || (z.by === car && z.age < 1.5)) continue
     const dx = s.x - z.x, dy = s.y - z.y
     if (z.kind === 'tyre') {
       if (Math.hypot(dx, dy) > RACE.tyre.size) continue

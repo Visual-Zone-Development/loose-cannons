@@ -15,8 +15,7 @@ export const BADGES = {
   jolt: { text: 'Shocked', icon: 'shock', colour: COLOURS.shock },
   primed: { text: 'Nitro ready', icon: 'nitro', colour: '#c98bff' },
   wreck: { text: 'Wreck', icon: 'damage', colour: COLOURS.blaster },
-  leader: { text: 'Leader down', icon: 'damage', colour: COLOURS.blaster },
-  hay: { text: 'Hay hit', icon: 'damage', colour: COLOURS.blaster }
+  leader: { text: 'Leader down', icon: 'damage', colour: COLOURS.blaster }
 }
 /** Seconds the badge stays over the car, and then takes to drop into the ring. */
 export const BADGE = { stay: 1.6, drop: 0.3 }

@@ -160,7 +160,7 @@ export function bestWays(draw, tries) {
     }
   return best
 }
-/** The ways of the current race track, from the numbers it carries. One has boost strips on it, the other guns and repairs, so there is a reason to take either. The longer way round gets the boosts. */
+/** The ways of the current race track, from the numbers it carries. Both have boost strips, more on the longer one. kind: 'boost' for the longer, 'supply' for the other. */
 export function findWays(ramp, clearOf) {
   const { ways = [] } = TRACKS[trackId], draw = ways.length ? wayDrawer(ramp, clearOf) : null, best = ways.map((n) => draw(n)).filter(Boolean), longest = Math.max(...best.map((w) => w.extra))
   return best.sort((a, b) => a.ka - b.ka).map((way) => ({ ...way, kind: way.extra === longest ? 'boost' : 'supply' }))

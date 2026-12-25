@@ -21,6 +21,8 @@ export const STORMS = {
   snow: { name: 'Blizzard', tip: 'Follow the tracks', dim: 0.2, grip: 0.26, drift: 0.42, accel: 0.5, top: 0.78, carry: 0.68, clears: true },
   night: { name: 'Night storm', dim: 0.55, grip: 0.42, drift: 0.57, accel: 0.78, top: 0.92, carry: 0.74, puddles: true, lightning: true }
 }
+/** How strong a storm is in each race of a cup, from start to finish: the same one all through, and worse every race. */
+export const STAGES = [0.25, 0.65, 1]
 /** Tuning. Laps are counted as the leader's distance; seconds and world units otherwise. */
 export const WEATHER = {
   warn: 0.88, starts: 1, half: [1.25, 0.7], again: 2, full: 2.25,
@@ -48,12 +50,13 @@ export function stormHere(seed) {
   return n < 2 ? list[n % list.length] : null
 }
 
-export function newStorm(w, kind) {
+/** stage: which race of a cup this is, 0 to 2; null for a race on its own, where the storm builds from lap to lap instead. */
+export function newStorm(w, kind, stage = null) {
   let seed = (w.seed * 31 + 17) % 2147483647
   const dice = () => (seed = (seed * 16807) % 2147483647) / 2147483647, from = ([a, b]) => a + dice() * (b - a)
   for (let i = 0; i < 5; i++) dice()
   const rows = LANES * (1 + w.ways.length), st = {
-    ...STORMS[kind], kind, amt: 0, told: 0, dice, from, puddles: [], strikes: [], gust: 0, wait: 0,
+    ...STORMS[kind], kind, stage, amt: 0, told: 0, dice, from, puddles: [], strikes: [], gust: 0, wait: 0,
     wind: dice() * Math.PI * 2, next: WEATHER.bolt.every[1],
     // Two bytes a cell: how far cars have cleared the snow, and how deep a puddle is.
     mask: { w: N, h: rows, data: new Uint8Array(N * rows * 2), version: 0 }, fade: 0
@@ -166,10 +169,12 @@ export function moveStorm(w) {
   const st = w.storm, Q = WEATHER, R = w.race
   if (!st || R.count > 0) return
   const laps = Math.max(...w.cars.map((c) => c.prog)) / N, a = Q.half
-  const goal = laps < Q.starts ? 0 : laps < Q.again ? a[1] * clamp((laps - Q.starts) / (a[0] - Q.starts), 0, 1) : lerp(a[1], 1, clamp((laps - Q.again) / (Q.full - Q.again), 0, 1))
+  // In a cup it is there within a few seconds of the start, and stays as it is.
+  if (st.stage !== null) st.amt = Math.min(STAGES[st.stage], st.amt + DT * 0.3)
+  const goal = st.stage !== null ? 0 : laps < Q.starts ? 0 : laps < Q.again ? a[1] * clamp((laps - Q.starts) / (a[0] - Q.starts), 0, 1) : lerp(a[1], 1, clamp((laps - Q.again) / (Q.full - Q.again), 0, 1))
   st.amt = Math.max(st.amt, goal)
-  if (st.told < 1 && laps > Q.warn) w.ev.push(['storm', 1, st.name, (st.told = 1), STORMS[st.kind].tip])
-  if (st.told < 2 && laps > Q.again) w.ev.push(['storm', 2, st.name, (st.told = 2)])
+  if (st.told < 1 && (st.stage !== null || laps > Q.warn)) w.ev.push(['storm', 1, st.name, (st.told = 1), STORMS[st.kind].tip, st.stage])
+  if (st.stage === null && st.told < 2 && laps > Q.again) w.ev.push(['storm', 2, st.name, (st.told = 2)])
   if (!st.amt) return
 
   for (const car of w.cars) {

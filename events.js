@@ -1,5 +1,5 @@
-// The Chaos cup's events: an earthquake, a meteor shower and flying saucers. Lap one is calm; from lap two on they
-// come, more often on the last. Each shows where it will be before it is there, and none ever leaves a road with no way past.
+// The Chaos cup's events: an earthquake, a meteor shower and flying saucers. In a cup it is the same one in all
+// three races, a little in the first and a lot in the last; in a race on its own lap one is calm and it builds from there. Each shows where it will be before it is there, and none ever leaves a road with no way past.
 // Nothing here draws; eventview.js shows it. What a car's upgrades take off is in parts.js.
 import { harm } from './guns.js'
 import { side } from './course.js'
@@ -7,9 +7,18 @@ import { ease, has } from './parts.js'
 import { WAY, waySide, wayAt } from './ways.js'
 import { DT, HALF, N, START, clamp, lerp } from './sim.js'
 
+/**
+ * How much of its event each race of a cup has: again: seconds between two blows, share: of the cracks there would be,
+ * most: saucers at a time. Cracks never open close ahead of a car, so quakes too close together would hurt less, not more.
+ */
+export const CHAOS = {
+  quake: [{ again: 20, share: 0.35 }, { again: 9, share: 0.75 }, { again: 7.5, share: 1.9 }],
+  meteor: [{ again: 1.95 }, { again: 0.86 }, { again: 0.38 }],
+  ufo: [{ again: 11, most: 1 }, { again: 4.8, most: 1 }, { again: 1.6, most: 2 }]
+}
 export const EVENTS = {
-  quake: { name: 'Earthquake', tip: 'Go round the cracks, or up a slab' },
-  meteor: { name: 'Meteor shower', tip: 'Keep out of the shadows' },
+  quake: { name: 'Earthquakes', tip: 'Go round the cracks, or up a slab' },
+  meteor: { name: 'Meteor showers', tip: 'Keep out of the shadows' },
   ufo: { name: 'Flying saucers', tip: 'Keep out of the light' }
 }
 /** Tuning. Seconds, world units, and points of road (10.6 units) where it says so. again: between two of them, on lap two and on the last. */
@@ -24,11 +33,12 @@ export const EVENT = {
   ufo: { again: [1.6, 0.9], stays: 7, arrives: 1.1, ahead: 62, pace: 7, swing: 2.3, reach: 0.6, size: 74, most: [1, 2], hold: 1.6, high: 120, back: 42, after: 250, safe: 1.2, harm: 10 }
 }
 
-export function newEvent(w, kind) {
+/** stage: which race of a cup this is, 0 to 2; null for one on its own, which builds from lap to lap instead. */
+export function newEvent(w, kind, stage = null) {
   let seed = (w.seed * 47 + 29) % 2147483647
   const dice = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   for (let i = 0; i < 5; i++) dice()
-  return { kind, ...EVENTS[kind], dice, on: 0, told: 0, wait: 0.4, turn: 1, shake: 0, cracks: [], rocks: [], craters: [], saucers: [] }
+  return { kind, ...EVENTS[kind], dice, stage, on: 0, told: 0, wait: stage === null ? 0.4 : 5, turn: 1, shake: 0, cracks: [], rocks: [], craters: [], saucers: [] }
 }
 const half = (way) => (way ? WAY.half : HALF)
 /** A spot on the track, or on a way: { way, i or k, off, x, y, h }. j may lie between two points. */
@@ -54,12 +64,12 @@ const from = (q, s) => {
 export function moveEvent(w) {
   const st = w.event, R = w.race
   if (!st || R.count > 0) return
-  const laps = Math.max(...w.cars.map((c) => c.prog)) / N
-  if (!st.told && laps > EVENT.warn) w.ev.push(['event', st.kind, `${st.name} coming. ${st.tip}.`, (st.told = 1)])
-  st.on = laps < 1 ? 0 : laps < R.laps - 1 ? 1 : 2
+  const laps = Math.max(...w.cars.map((c) => c.prog)) / N, much = CHAOS[st.kind][st.stage]
+  if (!st.told && (much || laps > EVENT.warn)) w.ev.push(['event', st.kind, much ? `${st.name}, ${['gentle', 'stronger', 'at their worst'][st.stage]}. ${st.tip}.` : `${st.name} coming. ${st.tip}.`, (st.told = 1)])
+  st.on = much ? 1 : laps < 1 ? 0 : laps < R.laps - 1 ? 1 : 2
   if (!st.on) return
   st.wait -= DT
-  const next = () => (st.wait = EVENT[st.kind].again[st.on - 1] * (0.85 + st.dice() * 0.3) * w.level.calm)
+  const next = () => (st.wait = (much?.again ?? EVENT[st.kind].again[st.on - 1]) * (0.85 + st.dice() * 0.3) * w.level.calm)
   ;({ quake, meteor, ufo })[st.kind](w, st, next)
 }
 
@@ -85,7 +95,7 @@ function quake(w, st, next) {
       const to = (j - s.k + N) % N
       return to < Q.clear || to > N - 8
     })
-    for (const [way, n] of [[null, Q.each[0]], ...w.ways.map((q) => [q, Q.each[1]])]) for (let tries = 0, left = n; left && tries < 30; tries++) {
+    for (const [way, n] of [[null, Q.each[0]], ...w.ways.map((q) => [q, Q.each[1]])]) for (let tries = 0, left = Math.max(way ? 0 : 1, Math.round(n * (CHAOS.quake[st.stage]?.share ?? 1))); left && tries < 30; tries++) {
       const j = way ? 40 + Math.floor(st.dice() * (way.pts.length - 80)) : Math.floor(st.dice() * N)
       if ((!way && !plain(w, j, 34)) || near(way, j) || st.cracks.some((q) => q.way === way && Math.abs((q.i ?? q.k) - j) < Q.apart)) continue
       st.cracks.push({ ...placed(way, j, 0), s: st.dice() < 0.5 ? -1 : 1, age: -Q.shake })
@@ -172,7 +182,7 @@ function meteor(w, st, next) {
 
 function ufo(w, st, next) {
   const U = EVENT.ufo
-  if (st.wait <= 0 && st.saucers.length < U.most[st.on - 1]) {
+  if (st.wait <= 0 && st.saucers.length < (CHAOS.ufo[st.stage]?.most ?? U.most[st.on - 1])) {
     // Mostly in front of whoever leads, so that everyone comes past it.
     const all = racing(w).sort((a, b) => b.prog - a.prog), car = all[st.dice() < 0.6 ? 0 : Math.floor(st.dice() * all.length)]
     next()

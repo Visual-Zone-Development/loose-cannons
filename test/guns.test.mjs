@@ -95,26 +95,6 @@ test('pointing at a car that drives along with you hits it, with every gun', () 
   }
 })
 
-test('one shot brings the hay down across the road', () => {
-  const shootAt = (kind) => {
-    const { w, me } = world(), q = w.traps.find((t) => t.kind === kind && !t.way)
-    w.shots.push({ kind: 'blaster', by: me, x: q.x, y: q.y, vx: 0, vy: 0, t: 0.5, life: 0.5 })
-    put(me, (q.k + 300) % N)
-    const ev = go(w, 0.6)
-    assert.equal(kinds(ev, 'trap')[0][4], kind)
-    assert.ok(q.down > 0)
-    return w
-  }
-  const w = shootAt('bales'), wall = w.hazards.filter((z) => z.kind === 'bale'), open = 155 - Math.max(...wall.map((z) => -Math.sign(wall[0].off) * z.off))
-  assert.equal(wall.length, 6)
-  assert.ok(open > 50, 'there is always a way past on the road')
-  const me = w.cars[0]
-  put(me, wall[1].k, wall[1].off, 500)
-  assert.equal(kinds(go(w, DT), 'bale').length, 1)
-  assert.ok(Math.hypot(me.s.vx, me.s.vy) < 260)
-  go(w, GUNS.trap.life + 0.5)
-  assert.equal(w.hazards.length, 0)
-})
 test('the gate takes three hits, or one rocket, and then opens the shortcut', () => {
   for (const [kind, hits] of [['blaster', 3], ['rocket', 1]]) {
     const { w, me } = world(), q = w.traps.find((t) => t.kind === 'gate')
@@ -129,27 +109,13 @@ test('the gate takes three hits, or one rocket, and then opens the shortcut', ()
     assert.equal(shots, hits, kind)
   }
 })
-test('a repair on a way mends a hurt car and is left alone by a whole one', () => {
-  const { w, me } = world(), q = w.pickups[0]
-  assert.ok(q)
-  const over = () => {
-    Object.assign(me.s, { x: q.x, y: q.y, vx: 0, vy: 0, k: q.k, on: q.way })
-    return kinds(go(w, DT), 'shield').length
-  }
-  assert.equal(over(), 0)
-  me.health = 20
-  assert.equal(over(), 1)
-  assert.equal(me.health, 70)
-})
 test('made tracks fork twice, and most have a shortcut that saves real time', () => {
   let some = 0, forks = 0
   for (const n of MADE) {
     setTrack(goodTrack(n))
     const { cut, traps, ways } = course()
     forks += ways.length
-    assert.ok(traps.filter((q) => q.kind === 'bales').length >= 4, `${n}: hay`)
-    assert.ok(traps.every((q) => q.kind === 'bales' || q.kind === 'gate'))
-    for (const q of traps) if (q.kind !== 'gate') assert.ok(near(q.x, q.y)[1] > LIMIT + 20)
+    assert.ok(traps.every((q) => q.kind === 'gate'))
     assert.equal(targets.length, 0)
     if (!cut) continue
     some++
@@ -196,7 +162,7 @@ test('an open shortcut can be driven and the lap still counts; shut, it is a wal
   assert.ok(driven >= 3, `${driven} got through`)
   setTrack('switchback')
 })
-test('races with guns finish, rivals shoot at cars and at the track, and nobody is wrecked over and over', () => {
+test('races with guns finish, rivals shoot and hit, and nobody is wrecked over and over', () => {
   const seen = new Set()
   let wrecks = 0
   for (const n of MADE.slice(0, 4)) {
@@ -211,7 +177,7 @@ test('races with guns finish, rivals shoot at cars and at the track, and nobody 
     }
     assert.ok(me.time > 0, `${n} never finished`)
   }
-  for (const kind of ['credit', 'shot', 'hurt', 'trap']) assert.ok(seen.has(kind), kind)
+  for (const kind of ['credit', 'shot', 'hurt']) assert.ok(seen.has(kind), kind)
   assert.ok(wrecks <= 9, `${wrecks} wrecks in four races`)
   setTrack('switchback')
 })
