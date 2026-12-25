@@ -11,11 +11,11 @@ import { createEventView } from './eventview.js'
 import { createDress, createGarage } from './carparts.js'
 import { AMMO, GUNS } from './guns.js'
 import { COLOURS } from './gunmarks.js'
-import { has, healthOf, levelOf } from './parts.js'
+import { healthOf } from './parts.js'
 import { WAY, waySide } from './ways.js'
 import { RACE } from './race.js'
 import { TOOLS } from './tools.js'
-import { PAINT, THREE, ballGeometry, boltGeometry, box, createBomb, createBumper, createBoomerang, createCar, createCrate, createFire, createFlames, createIce, createGate, createHealth, createMine, createOil, createPad, createRocket, createSign, createStrip, createTrap, createTyre, ringMaterial, shieldRings, solid, toGeometry } from './models.js'
+import { PAINT, THREE, ballGeometry, boltGeometry, box, createBomb, createBumper, createBoomerang, createCar, createCrate, createFire, createFlames, createIce, createGate, createJet, createHealth, createMine, createOil, createPad, createRocket, createSign, createStrip, createTrap, createTyre, ringMaterial, shieldRings, solid, toGeometry } from './models.js'
 
 const TAU = Math.PI * 2
 const SPARK = ['#ffffff', '#4db8ff', '#ffb01f', '#e05cff']
@@ -162,6 +162,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     moving.add(h.g)
     return h
   })
+  const [purple, teal, blue] = [['#a04be0', '#f6e6ff'], ['#2fd0c8', '#f0fffd'], ['#2f8dff', '#e6fbff']].map((ink) => pool(moving, () => createJet(...ink), away))
   const wind = pool(moving, () => new THREE.Mesh(box(70, 1.5, 2.6, 0, 0, 0), flat('#ffffff', 0.5)), away)
   let gusts = []
   const signs = Object.fromEntries(['speed', 'shield', 'ammo'].map((perk) => [perk, pool(moving, () => {
@@ -324,6 +325,23 @@ export function createView(canvas, { quality = 'high' } = {}) {
     if (e === 'boom') burst(24, a, b, 260, 0.65, 15, ['#ffb01f', '#ff5a2a', '#fff1d0', '#5a5068'])
     if (e === 'pop') burst(12, a, b, 210, 0.4, 10, ['#ffb347', '#ff5a2a', '#fff1d0'])
     if (e === 'frozen') burst(12, a.s.x, a.s.y, 170, 0.5, 6, ['#dff8ff', '#8fe4ff', '#ffffff'], 18)
+    if (e === 'jet' || e === 'slam') {
+      if (a.id === 0) trauma = Math.min(1, trauma + (e === 'jet' ? 0.25 : 0.6))
+      burst(e === 'jet' ? 16 : 26, a.s.x, a.s.y, e === 'jet' ? 220 : 420, 0.5, e === 'jet' ? 9 : 13, e === 'jet' ? ['#5fd0ff', '#ffffff', '#ff7a1f'] : ['#ffffff', '#e8dfe6', '#5fd0ff'], 8)
+      if (e === 'slam') for (let i = 0; i < 26; i++) {
+        const q = (i / 26) * Math.PI * 2
+        puff(a.s.x + Math.cos(q) * 34, a.s.y + Math.sin(q) * 34, Math.cos(q) * 420, Math.sin(q) * 420, 0.36, 13, i % 3 ? '#ffffff' : '#5fd0ff', 10, 10)
+      }
+    }
+    if (e === 'sling') {
+      if (a.id === 0) trauma = Math.min(1, trauma + 0.35)
+      burst(18, a.s.x, a.s.y, 260, 0.5, 9, ['#2fd0c8', '#ffffff', '#b6fff6'], 14)
+    }
+    if (e === 'bang') {
+      burst(30, a, b, 380, 0.7, 16, ['#ff6a1a', '#ffcf33', '#ffffff', '#5a5068'], 14)
+      trauma = Math.max(trauma, clamp(0.75 - Math.hypot(a - cam.x, b - cam.y) / 900, 0, 0.6))
+    }
+    if (e === 'big') burst(10, a.s.x, a.s.y, 200, 0.35, 9, ['#ff6a1a', '#ffcf33'], 30)
     if (e === 'nitro') {
       if (a.id === 0) trauma = Math.min(1, trauma + 0.45)
       burst(18, a.s.x, a.s.y, 260, 0.5, 9, ['#c98bff', '#ffffff', '#e05cff'], 14)
@@ -383,7 +401,11 @@ export function createView(canvas, { quality = 'high' } = {}) {
     markGeometry.setDrawRange(0, Math.min(markCount, MOST_MARKS) * 6)
   }
   /** One car's tyre marks, dust, drift sparks and boost flame. */
-  function trail(s, x, y, h, id, dt, { feel = TUNING, height = 0 } = {}) {
+  function trail(s, x, y, h, id, dt, { feel = TUNING, height = 0, jet = false, using = false, slung = false } = {}) {
+    if (jet && Math.random() < dt * 90 * tier.puffs) {
+      const c = Math.cos(h), n = Math.sin(h), f = Math.random() < 0.5 ? 17 : -23, q = Math.random() < 0.5 ? 21 : -21
+      puff(x + c * f - n * q, y + n * f + c * q, s.vx * 0.8, s.vy * 0.8, 0.28, 11, Math.random() < 0.6 ? '#5fd0ff' : '#ffffff', Math.max(4, height - 12), -160)
+    }
     if (height > 0) return (lastMark[id] = null)
     const sp = Math.hypot(s.vx, s.vy), last = lastMark[id], c = Math.cos(h), n = Math.sin(h), rx = x - c * 17, ry = y - n * 17
     const marking = !s.grass && sp > 90 && (s.drift || s.slip > 0.22)
@@ -405,7 +427,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     }
     // Spray, snow or sand off the back wheels.
     if (spray && sp > 200) for (const q of [-15, 15]) puff(rx - n * q, ry + c * q, -s.vx * 0.12 - n * q * 3.5, -s.vy * 0.12 + c * q * 3.5, 0.45, 7, spray, 5, 40)
-    if (s.boost > 0) puff(rx - c * 14, ry - n * 14, -s.vx * 0.25, -s.vy * 0.25, 0.34, 11, SPARK[s.boostN], 9, 5)
+    if (s.boost > 0) puff(rx - c * 14, ry - n * 14, -s.vx * 0.25, -s.vy * 0.25, 0.34, using ? 15 : 11, using ? (Math.random() < 0.6 ? '#c98bff' : '#ffffff') : slung ? '#2fd0c8' : SPARK[s.boostN], 9, 5)
   }
 
   function drawCar(k, car, x, y, h, world) {
@@ -417,9 +439,11 @@ export function createView(canvas, { quality = 'high' } = {}) {
     group.visible = !away(group.position)
     gun.visible = world?.mode !== 'race' || Boolean(car.gun)
     group.rotation.y = -(h + turn)
+    // Thrown, it goes once right over.
+    group.rotation.x = car.thrown ? (1 - car.air / car.airFor) * Math.PI * 2 : 0
     // The body leans out of a turn, and squats under a boost.
     top.rotation.x = clamp(-s.yaw * 0.035, -0.13, 0.13)
-    top.rotation.z = (s.boost > 0 ? 0.05 : 0) + (car.air > 0 ? (car.air / RACE.jump.time - 0.45) * 0.35 : 0)
+    top.rotation.z = (s.boost > 0 ? 0.05 : 0) + (car.air > 0 && !car.thrown ? (car.air / car.airFor - 0.45) * 0.35 : 0)
     gun.rotation.y = -(s.aim - h)
     for (const w of front) w.rotation.y = -clamp(s.yaw * 0.16, -0.5, 0.5)
     ring.visible = world && !(car.spin > 0)
@@ -445,7 +469,10 @@ export function createView(canvas, { quality = 'high' } = {}) {
     const fly = (m, b) => {
       m.position.set(b.x, SHOT_Y, b.y)
       m.rotation.y = -Math.atan2(b.vy, b.vx)
+      m.scale.setScalar(b.big ? 2.7 : 1)
     }
+    // A big one trails fire.
+    if (dt > 0) for (const b of world.shots) if (b.big && Math.random() < dt * 110) puff(b.x, b.y, 0, 0, 0.45, 13, Math.random() < 0.5 ? '#ff6a1a' : '#ffcf33', SHOT_Y, 0)
     bolts(shots.blaster.length, (m, i) => {
       m.material = hue(shots.blaster[i], boltPaint[shots.blaster[i].by.id])
       fly(m, shots.blaster[i])
@@ -466,7 +493,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     mines(world.mines.length, (m, i) => {
       const q = world.mines[i], f = Math.min(1, q.age / FIGHT.mine.flight)
       m.position.set(lerp(q.fx, q.x, f), 2 + Math.sin(f * Math.PI) * 45, lerp(q.fy, q.y, f))
-      m.scale.setScalar(q.age > FIGHT.mine.arm && q.age % 0.6 < 0.3 ? 1.12 : 1)
+      m.scale.setScalar((q.age > FIGHT.mine.arm && q.age % 0.6 < 0.3 ? 1.12 : 1) * (q.big ? 1.7 : 1))
     })
     const full = world.crates.filter((c) => !(c.down > 0))
     crates(full.length, (m, i) => {
@@ -487,6 +514,23 @@ export function createView(canvas, { quality = 'high' } = {}) {
       m.rotation.y = i * 1.7 + world.t * 3
       m.scale.set(0.95, k, 0.95)
     })
+    // What the speed parts burn: two flames behind a car, and under one the jets have lifted, four.
+    const burns = (f) => world.cars.flatMap((c, i) => (c.parts && f(c) ? [[c, cars[i].group]] : [])), lick = (i) => 0.86 + 0.26 * Math.abs(Math.sin(clock * 31 + i * 1.9))
+    const behind = (list) => (m, i) => {
+      const [c, g] = list[i >> 1], h = c.s.h, side = i % 2 ? 9 : -9
+      m.position.set(g.position.x - Math.cos(h) * 31 - Math.sin(h) * side, g.position.y + 12, g.position.z - Math.sin(h) * 31 + Math.cos(h) * side)
+      m.rotation.y = -h
+      m.scale.set(1.5 * lick(i), 1.1, 1.1)
+    }
+    const nitro = burns((c) => c.using), slung = burns((c) => c.slung > 0 && c.s.boost > 0), jets = burns((c) => c.jet)
+    purple(nitro.length * 2, behind(nitro))
+    teal(slung.length * 2, behind(slung))
+    blue(jets.length * 4, (m, i) => {
+      const [c, g] = jets[i >> 2], h = c.s.h, f = i & 1 ? 17 : -23, side = i & 2 ? 21 : -21
+      m.position.set(g.position.x + Math.cos(h) * f - Math.sin(h) * side, g.position.y + 6, g.position.z + Math.sin(h) * f + Math.cos(h) * side)
+      m.rotation.set(0, -h, Math.PI / 2)
+      m.scale.set(0.75 * lick(i), 0.8, 0.8)
+    })
     if (dt > 0) for (const car of world.cars) {
       const { x, y } = car.s, hop = () => (Math.random() - 0.5) * 34
       if (car.burn > 0 && Math.random() < dt * 60 * tier.puffs) puff(x + hop(), y + hop(), car.s.vx * 0.2, car.s.vy * 0.2, 0.4, 8, Math.random() < 0.5 ? '#ff7a1f' : '#ffcf33', 20, 70)
@@ -498,8 +542,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
       g.position.set(lying[i].x, 2.6, lying[i].y)
       g.userData.board.position.set(0, 34 + Math.sin(world.t * 3 + i) * 3, 0)
     })
-    for (const { s, rush, tow, wake = 0 } of world.cars) {
-      const push = Math.max(rush, tow, wake, world.race && s.boost > 0 ? 1 : 0)
+    for (const { s, rush, tow, wake = 0, sling = 0 } of world.cars) {
+      const push = Math.max(rush, tow, wake, sling * 1.6, world.race && s.boost > 0 ? 1 : 0)
       if (!(dt > 0) || push < 0.35 || gusts.length > 40 || Math.random() > dt * 26 * push * tier.puffs) continue
       const o = (Math.random() < 0.5 ? -1 : 1) * (22 + Math.random() * 34), f = 40 - Math.random() * 60, c = Math.cos(s.h), n = Math.sin(s.h)
       gusts.push({ x: s.x + c * f - n * o, y: s.y + n * f + c * o, h: s.h, v: Math.hypot(s.vx, s.vy) * 0.35, t: 0.3 })
@@ -520,13 +564,14 @@ export function createView(canvas, { quality = 'high' } = {}) {
       const b = shots.boomerang[i]
       m.position.set(b.x, SHOT_Y + 4, b.y)
       m.rotation.y = world.t * 22
+      m.scale.setScalar(b.big ? 1.9 : 1)
       if (b.ammo && dt > 0 && Math.random() < dt * 40) puff(b.x, b.y, 0, 0, 0.3, 5, COLOURS[b.ammo], SHOT_Y, 0)
     })
     const big = [...shots.power, ...shots.charge]
     powers(big.length, (m, i) => {
       const b = big[i]
       fly(m, b)
-      m.scale.setScalar((b.size ?? 14) / 14)
+      m.scale.setScalar((b.size ?? 14) / (b.big ? 10 : 14))
       if (dt > 0 && Math.random() < dt * 90) puff(b.x, b.y, 0, 0, 0.35, 9, Math.random() < 0.5 ? COLOURS[b.ammo] ?? '#ffc21f' : '#fff3c0', SHOT_Y, 0)
     })
     drawTools(world, dt)
@@ -712,7 +757,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     list.forEach((car, i) => {
       const [cx, cy, ch] = pose(car.s)
       drawCar(car.id, car, cx, cy, ch, world)
-      if (dt > 0) trail(car.s, cx, cy, ch, i, dt, world?.race ? { feel: KART.feel, height: car.height } : {})
+      if (dt > 0) trail(car.s, cx, cy, ch, i, dt, world?.race ? { feel: KART.feel, height: car.height, jet: car.jet, using: car.using, slung: car.slung > 0 } : {})
     })
     // The charge line or the landing ring says it better, when there is one.
     const me = world?.cars[0]
@@ -720,7 +765,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     aimLine.position.set(x, 0, y)
     aimLine.rotation.y = -s.aim
     if (world) drawWorld(world, dt)
-    events(world, dt, { puff, lights: levelOf(me?.parts, 'lights') })
+    events(world, dt, { puff })
     // The ground shaking, without the shake for anyone who asked for calm.
     if (world?.event?.shake > 0) trauma = Math.max(trauma, 0.45)
     clock += dt
@@ -732,7 +777,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     U.uMid.value.set(cam.x, cam.y)
     list.forEach((c, i) => U.uCars.value[i].set(...pose(c.s).slice(0, 2), Math.cos(c.s.h), Math.sin(c.s.h)))
     // Less of a flash for anyone who asked for calm.
-    applyWeather(place, world?.storm, { limit: LIMIT, flash: flash * flash * (calm ? 0.15 : 0.6), me: [x, y], far: 1 + 0.3 * levelOf(me?.parts, 'lights') })
+    applyWeather(place, world?.storm, { limit: LIMIT, flash: flash * flash * (calm ? 0.15 : 0.6), me: [x, y], far: 1.12 })
     fall.draw(world?.storm, cam, lift, dt, tier.puffs)
     drawPuffs(dt)
 

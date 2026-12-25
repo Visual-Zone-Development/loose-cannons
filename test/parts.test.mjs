@@ -1,12 +1,12 @@
 // What the shop sells: a car without any of it is untouched, and each thing does what the shop says it does.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DT, KART, N, near, noIn, setTrack } from '../sim.js'
+import { DT, KART, N, noIn, setTrack } from '../sim.js'
 import { side } from '../course.js'
 import { newWorld, stepWorld } from '../combat.js'
 import { AMMO, GUNS, giveGun, harm, loadTime } from '../guns.js'
 import { PART_ICONS } from '../icons.js'
-import { AMMO_IDS, CAR_IDS, GUN_IDS, MOST, TUNE, WARES, ease, has, healthOf, inStorm, tuned } from '../parts.js'
+import { AMMO_IDS, CAR_IDS, GUN_IDS, TUNE, WARES, fitted, has, healthOf, inStorm, lineOf } from '../parts.js'
 import { SKILL, racer } from '../race.js'
 import { goodTrack } from '../maker.js'
 
@@ -31,50 +31,122 @@ const put = (car, k, off = 0, speed = 0) => {
   const [x, y, h] = side(k, off)
   Object.assign(car.s, { x, y, h, vx: Math.cos(h) * speed, vy: Math.sin(h) * speed, k, yaw: 0, on: null })
 }
+const aim = (car, a, more = {}) => ({ ...noIn(), ax: Math.cos(a), ay: Math.sin(a), ...more })
 const shotAt = (w, by, car, kind = 'blaster') => w.shots.push({ kind, ammo: by.parts.ammo, by, x: car.s.x, y: car.s.y, vx: 0, vy: 0, a: 0, t: 0.5, life: 0.5 })
 
-test('everything there is has short words and a symbol, and every full car part a bonus', () => {
+test('everything there is has short words and a symbol, and there are parts for speed and for the weapon', () => {
   assert.equal(GUN_IDS.length, 8)
-  assert.equal(CAR_IDS.length, 8)
+  assert.deepEqual([lineOf('speed'), lineOf('weapon')], [['nitro', 'sling', 'jets'], ['twin', 'last']])
+  assert.deepEqual([...lineOf('speed'), ...lineOf('weapon')], CAR_IDS)
   for (const [id, q] of Object.entries(WARES)) {
-    assert.ok([q.good].flat().every((line) => line.length <= 36) && q.name.length <= 15, id)
+    assert.ok(q.good.length <= 36 && q.name.length <= 15, id)
     assert.ok(PART_ICONS[id], `${id}: symbol`)
     if (q.group === 'gun') assert.ok(GUNS[id], id)
     if (q.group === 'ammo') assert.ok(AMMO[id], id)
-    if (q.group === 'car') assert.ok(q.good.length === MOST && PART_ICONS[q.bonus] && has({ parts: { [id]: 2 } }, q.bonus) && !has({ parts: { [id]: 1 } }, q.bonus), id)
   }
 })
-test('with nothing bought the handling is the very same object, and guns and armour never touch it', () => {
-  assert.equal(tuned({ parts: {} }, KART), KART)
-  assert.equal(tuned({}, KART), KART)
-  assert.equal(tuned({ parts: { gun: 'rocket', ammo: 'ice', power: 3, armour: 2 } }, KART), KART)
-  const before = JSON.stringify(KART), full = tuned({ parts: { speed: 2, boost: 2, grip: 2 } }, KART)
-  assert.equal(JSON.stringify(KART), before, 'the tuning itself is left alone')
-  assert.ok(full.top > KART.top && full.grip > KART.grip && full.feel.stages[0] < KART.feel.stages[0])
-})
-test('every car upgrade is worth having, and none makes a car more than a tenth faster round a track', () => {
-  const lap = (parts) => {
-    let t = 0
-    for (const n of [0, 28]) {
-      setTrack(goodTrack(n))
-      const w = newWorld({ guns: true, rivals: 0, parts: [parts], seed: 3 }), me = w.cars[0]
-      while (!me.time && w.t < 150) stepWorld(w, racer(w, me, SKILL[0]), 'go', KART), (w.ev.length = 0)
-      assert.ok(me.time, `${JSON.stringify(parts)} never finished`)
-      t += me.time
-    }
-    return t
+test('no part changes how a car drives until it is used', () => {
+  const drive = (parts) => {
+    const w = newWorld({ guns: true, rivals: 0, parts: [parts], seed: 3 }), me = w.cars[0]
+    for (let i = 0; i < 14 / DT; i++) stepWorld(w, { ...racer(w, me, SKILL[0]), extra: false }, 'go', KART)
+    return [me.s.x, me.s.y, me.s.vx, me.prog]
   }
-  const plain = lap({})
-  for (const id of ['speed', 'boost', 'grip']) {
-    const f = lap({ [id]: MOST }) / plain
-    assert.ok(f > 0.9 && f < 0.995, `${id}: ${f.toFixed(3)}`)
-  }
-  setTrack('switchback')
+  const plain = drive({})
+  for (const id of CAR_IDS) assert.deepEqual(drive({ [id]: 1 }), plain, id)
 })
-test('grip takes away part of what a storm costs', () => {
-  const wet = { ...KART, grip: 3, driftGrip: 2, accel: 400, top: 500, feel: { ...KART.feel, carry: 0.5 } }
-  assert.ok(inStorm({ parts: { grip: 2 } }, KART, wet).grip > 4)
-  assert.equal(inStorm({ parts: {} }, KART, wet), wet)
+test('the button has room for one part: nitro and jump jets take each other\'s place', () => {
+  assert.deepEqual(fitted({ gun: 'long', nitro: 1, twin: 1 }, 'jets'), { gun: 'long', jets: 1, twin: 1 })
+  assert.deepEqual(fitted({ jets: 1 }, 'nitro'), { nitro: 1 })
+  assert.deepEqual(fitted({ nitro: 1 }, 'sling'), { nitro: 1, sling: 1 })
+})
+test('nitro makes a car clearly faster for as long as it is held, down to an empty tank, and drifting fills it', () => {
+  const run = (parts, seconds) => {
+    const { w, me } = world(parts), ev = []
+    put(me, 200, 0, 600)
+    me.seenK = 200
+    const at = me.prog
+    let fast = 0
+    for (let i = 0; i < seconds / DT; i++) stepWorld(w, { ...racer(w, me, SKILL[0], 'hold'), extra: true }, 'go', KART), ev.push(...w.ev.splice(0)), (fast = Math.max(fast, Math.hypot(me.s.vx, me.s.vy)))
+    return { me, w, ev, fast, far: me.prog - at }
+  }
+  const plain = run({}, 2), fast = run({ nitro: 1 }, 2)
+  // Over two seconds with a bend in them.
+  assert.ok(fast.far > plain.far * 1.12 && fast.fast > plain.fast * 1.3, `${fast.far} against ${plain.far}, ${fast.fast} against ${plain.fast}`)
+  assert.equal(kinds(fast.ev, 'nitro').length, 1)
+  assert.ok(run({ nitro: 1 }, TUNE.nitro.lasts + 0.1).me.tank < TUNE.nitro.least)
+  // An ordinary drive, drifting through the bends, fills an empty one a few times a lap.
+  const { w, me } = world({ nitro: 1 }), full = []
+  me.tank = 0
+  for (let i = 0; i < 25 / DT; i++) {
+    stepWorld(w, { ...racer(w, me, SKILL[0]), extra: false }, 'go', KART)
+    if (kinds(w.ev.splice(0), 'primed').length) (full.push(w.t), (me.tank = 0))
+  }
+  assert.ok(full.length >= 2, `${full}`)
+})
+test('the slingshot winds up behind a car and flings you past when you pull out, and only then', () => {
+  const { w, me, foe } = world({ sling: 1 }), a = 0
+  const stay = (side) => () => {
+    for (const [c, x, y] of [[me, 1000, 2740 + side], [foe, 1160, 2740]]) Object.assign(c.s, { x, y, h: a, vx: 500, vy: 0, on: null })
+  }
+  assert.equal(kinds(go(w, 0.5, noIn(), stay(0)), 'wound').length, 0)
+  assert.equal(kinds(go(w, TUNE.sling.wind, noIn(), stay(0)), 'wound').length, 1)
+  assert.equal(me.slung, 0)
+  assert.equal(kinds(go(w, 0.1, noIn(), stay(90)), 'sling').length, 1)
+  assert.ok(me.s.boost > 1 && me.slung > 1)
+  assert.equal(kinds(go(w, 1, noIn(), stay(90)), 'sling').length, 0)
+})
+test('jump jets carry a car over everything, once a tank, and the landing shoves and hurts whoever is near', () => {
+  const { w, me, foe } = world({ jets: 1 })
+  put(me, 200, 0, 400)
+  let high = 0
+  const ev = go(w, TUNE.jets.time - 0.05, { ...noIn(), mx: Math.cos(me.s.h), my: Math.sin(me.s.h), extra: true }, () => (high = Math.max(high, me.height)))
+  assert.ok(high > 90 && kinds(ev, 'jet').length === 1 && !(me.tank > 0.1))
+  Object.assign(foe.s, { x: me.s.x + 60, y: me.s.y + 60, vx: 0, vy: 0 })
+  assert.equal(foe.health, healthOf())
+  assert.equal(kinds(go(w, 0.1), 'slam').length, 1)
+  assert.ok(Math.hypot(foe.s.vx, foe.s.vy) > 150 && foe.health < healthOf())
+  assert.equal(kinds(go(w, 0.5, { ...noIn(), extra: true }), 'jet').length, 0, 'the tank is empty')
+})
+test('twin guns fire two for every one, with any weapon, from the same clip', () => {
+  for (const gun of GUN_IDS) {
+    const seen = [{}, { twin: 1 }].map((parts) => {
+      const { w, me } = world({ gun, ...parts }), all = new Set()
+      put(me, 200)
+      const look = () => [...w.shots, ...w.mines].forEach((b) => all.add(b))
+      go(w, GUNS.charge.time + 0.1, aim(me, 1, { fire: true }), () => (look(), all.size && (me.gap = 9)))
+      go(w, 0.3, aim(me, 1), () => (look(), all.size && (me.gap = 9)))
+      return [all.size, me.gun.n]
+    })
+    assert.equal(seen[1][0], seen[0][0] * 2, gun)
+    assert.equal(seen[1][1], seen[0][1], gun)
+  }
+})
+test('the last shot of a clip is a big one: it waits for you, throws the car it hits into the air, and not again at once', () => {
+  const { w, me, foe } = world({ last: 1 })
+  put(me, 200)
+  go(w, DT)
+  me.gun.n = 1
+  go(w, GUNS.blaster.idle + 1)
+  assert.equal(me.gun.n, 1, 'not reloaded while it waits')
+  const a = me.s.h, stay = { x: me.s.x, y: me.s.y }, hold = () => {
+    Object.assign(me.s, { ...stay, vx: 0, vy: 0 })
+    if (!(foe.air > 0)) Object.assign(foe.s, { x: stay.x + Math.cos(a) * 200, y: stay.y + Math.sin(a) * 200, vx: 0, vy: 0, h: a })
+  }
+  let ev = go(w, DT, aim(me, a, { fire: true }), hold), high = 0
+  ev = [...ev, ...go(w, 0.7, noIn(), () => (hold(), (high = Math.max(high, foe.height))))]
+  assert.equal(kinds(ev, 'big').length, 1)
+  assert.equal(kinds(ev, 'bang').length, 1)
+  assert.ok(high > 50 && healthOf() - foe.health > GUNS.blaster.harm + 20)
+  go(w, 0.8)
+  assert.ok(!(foe.air > 0) && !foe.thrown && !(foe.s.boost > 0), 'down again, and no boost for it')
+  w.shots.push({ kind: 'blaster', big: true, by: me, x: foe.s.x, y: foe.s.y, vx: 0, vy: 0, a: 0, t: 0.5, life: 0.5 })
+  go(w, DT)
+  assert.ok(!(foe.air > 0))
+})
+test('every car makes up for a little of what a storm costs', () => {
+  const wet = { ...KART, grip: 3, driftGrip: 2, accel: 400, top: 500, feel: { ...KART.feel, carry: 0.5 } }, got = inStorm(KART, wet)
+  assert.ok(got.grip > wet.grip && got.grip < 4 && got.top > wet.top && got.top < 515)
+  assert.equal(inStorm(KART, KART), KART, 'and nothing in the dry')
 })
 test('ice slows a car right down, for a moment, and then leaves it alone for a while', () => {
   const { w, me, foe } = world({ ammo: 'ice' }), ahead = () => ({ ...noIn(), mx: 1 }), speed = (c) => Math.hypot(c.s.vx, c.s.vy)
@@ -99,7 +171,7 @@ test('ice slows a car right down, for a moment, and then leaves it alone for a w
   let longest = 0
   for (let i = 0; i < 40; i++) {
     shotAt(w, me, foe)
-    foe.health = 100
+    foe.health = healthOf()
     go(w, 0.1)
     longest = foe.cold > 0 ? longest + 0.1 : 0
     assert.ok(longest <= AMMO.ice.most + 0.2, 'however many hits')
@@ -150,8 +222,8 @@ test('an explosive shell hurts whoever is beside the car it hits, but never who 
   put(me, 196, -30)
   shotAt(w, me, a)
   assert.equal(kinds(go(w, DT), 'pop').length, 1)
-  assert.ok(a.health < 100 && b.health < 100 && a.health < b.health)
-  assert.equal(me.health, 100)
+  assert.ok(a.health < healthOf() && b.health < healthOf() && a.health < b.health)
+  assert.equal(me.health, healthOf())
 })
 test('any ammo goes with any gun', () => {
   for (const gun of GUN_IDS) for (const ammo of AMMO_IDS) {
@@ -162,10 +234,9 @@ test('any ammo goes with any gun', () => {
     if (gun === 'mines') w.mines.push(lies)
     else shotAt(w, me, foe, gun)
     go(w, 0.1)
-    assert.ok(foe.health < 100, `${gun} with ${ammo}`)
+    assert.ok(foe.health < healthOf(), `${gun} with ${ammo}`)
   }
 })
-const aim = (car, a, more = {}) => ({ ...noIn(), ax: Math.cos(a), ay: Math.sin(a), ...more })
 test('a mine waits behind the car that dropped it, for anyone else', () => {
   const { w, me, foe } = world({ gun: 'mines' })
   put(foe, 400)
@@ -181,7 +252,7 @@ test('a mine waits behind the car that dropped it, for anyone else', () => {
   put(me, 300)
   Object.assign(foe.s, spot)
   go(w, 0.1)
-  assert.ok(foe.health < 80 && w.mines.length < 3)
+  assert.ok(foe.health < 100 && w.mines.length < 3)
 })
 test('a boomerang can hit on the way out and on the way back, and is caught ready to throw', () => {
   const { w, me, foe } = world({ gun: 'boomerang' })
@@ -217,7 +288,7 @@ test('a charge cannon fires when it is let go, harder the longer it was held, an
     const early = go(w, held, aim(me, a, { fire: true }), hold)
     assert.equal(kinds(early, 'shot').length, 0)
     go(w, 0.4, aim(me, a), hold)
-    return [100 - foe.health, me.gun.n]
+    return [healthOf() - foe.health, me.gun.n]
   }
   const [half] = hit(0.45), [full, left] = hit(1.2), [none, kept] = hit(0.1)
   assert.ok(full > 35 && half > 12 && half < full * 0.75)
@@ -233,7 +304,7 @@ test('piercing shots go through cars and shields; heavy slugs knock a car aside'
   a.shield = 1
   go(w, DT, aim(me, h, { fire: true }), hold)
   go(w, 0.4, noIn(), hold)
-  assert.ok(a.health < 100 && b.health < 100)
+  assert.ok(a.health < healthOf() && b.health < healthOf())
   assert.equal(a.shield, 1)
   const other = world({ ammo: 'slug' })
   put(other.foe, 200)
@@ -241,55 +312,12 @@ test('piercing shots go through cars and shields; heavy slugs knock a car aside'
   go(other.w, DT)
   assert.ok(Math.hypot(other.foe.s.vx, other.foe.s.vy) > 60)
 })
-test('full grip keeps a car its speed along a barrier', () => {
-  const scrape = (grip) => {
-    const { w, me } = world({ grip })
-    put(me, 620, 0, 0)
-    const out = me.s.h + 0.75
-    Object.assign(me.s, { h: out, vx: Math.cos(out) * 650, vy: Math.sin(out) * 650 })
-    let ev = [], v = 0
-    for (let i = 0; i < 90 && !ev.length; i++) {
-      ev = kinds(go(w, DT, { ...noIn(), mx: Math.cos(out), my: Math.sin(out) }), 'wall')
-      v = Math.hypot(me.s.vx, me.s.vy)
-    }
-    assert.ok(ev.length)
-    return v
-  }
-  assert.ok(scrape(2) > scrape(0) * 1.1)
-})
-test('full speed gives one nitro a lap, at the press of a button', () => {
-  const { w, me } = world({ speed: 2 })
-  put(me, 200, 0, 300)
-  assert.ok(me.nitro)
-  assert.equal(kinds(go(w, 0.1, { ...noIn(), extra: true }), 'nitro').length, 1)
-  assert.ok(me.s.boost > 1.5 && !me.nitro)
-  go(w, 0.1)
-  assert.equal(kinds(go(w, 0.1, { ...noIn(), extra: true }), 'nitro').length, 0)
-})
-
-const meet = (mine, theirs, v = 300) => {
-  const { w, me, foe } = world(mine, theirs)
-  put(foe, 200, 0)
-  put(me, 200, 0)
-  me.s.x -= Math.cos(me.s.h) * 38
-  me.s.y -= Math.sin(me.s.h) * 38
-  me.s.vx = Math.cos(me.s.h) * v
-  me.s.vy = Math.sin(me.s.h) * v
-  go(w, 0.05)
-  return { me, foe, thrown: Math.hypot(foe.s.vx, foe.s.vy) }
-}
-test('full armour has spikes, which hurt a car that drives into you, once a touch', () => {
-  assert.equal(meet({}, {}).me.health, 100)
-  assert.equal(meet({}, { armour: 1 }).me.health, 100)
-  assert.equal(meet({}, { armour: 2 }).me.health, 100 - TUNE.spikes.harm)
-})
-test('armour adds health, and a grown weapon adds harm and takes loading time off, level by level', () => {
-  assert.deepEqual([0, 1, 2].map((armour) => healthOf({ parts: { armour } })), [100, 140, 180])
+test('a grown weapon adds harm and takes loading time off, level by level', () => {
   const hit = (power) => {
     const { w, me, foe } = world({ power })
     shotAt(w, me, foe)
     go(w, DT)
-    return 100 - foe.health
+    return healthOf() - foe.health
   }
   assert.ok(Math.abs(hit(3) / hit(1) - 1.44) < 1e-6)
   const wait = (level) => {
@@ -299,49 +327,10 @@ test('armour adds health, and a grown weapon adds harm and takes loading time of
   }
   assert.ok(wait(3) < wait(1) * 0.65 && wait(2) < wait(1))
 })
-test('full boost leaves flames behind, never for the car that left them', () => {
-  const { w, me, foe } = world({ boost: 2 })
-  put(me, 200, 0, 500)
-  Object.assign(me.s, { boost: 1, boostN: 2 })
-  go(w, 0.4, { ...noIn(), mx: Math.cos(me.s.h), my: Math.sin(me.s.h) })
-  const left = w.hazards.filter((z) => z.kind === 'fire'), z = left.at(-1)
-  assert.ok(left.length && near(left[0].x, left[0].y)[1] < 60)
-  Object.assign(foe.s, { x: z.x, y: z.y, vx: 60, vy: 0, on: null })
-  go(w, DT)
-  assert.ok(foe.burn > 0 && !(me.burn > 0))
-})
-test('ballast, insulation and lights each take part of the sting out, and never all of it', () => {
-  for (const id of ['susp', 'weight', 'lights', 'seal']) assert.ok([1, 2].every((n) => ease({ parts: { [id]: n } }, id) > 0.2 * n && ease({ parts: { [id]: n } }, id) < 0.75), id)
-  const thrown = (weight) => {
-    const { w, me, foe } = world({ ammo: 'slug' }, { weight })
-    put(foe, 200)
-    w.shots.push({ kind: 'blaster', ammo: 'slug', by: me, x: foe.s.x, y: foe.s.y, vx: 0, vy: 0, a: foe.s.h + Math.PI / 2, t: 0.5, life: 0.5 })
-    go(w, DT)
-    return Math.hypot(foe.s.vx, foe.s.vy)
-  }
-  assert.ok(thrown(2) < thrown(0) * 0.5 && thrown(2) > 0)
-  const burns = (seal) => {
-    const { w, me, foe } = world({ ammo: 'fire' }, { seal })
-    shotAt(w, me, foe)
-    let t = 0
-    for (; t < 5 && (t < 0.05 || foe.burn > 0); t += DT) go(w, DT)
-    return t
-  }
-  assert.ok(burns(2) < burns(0) * 0.5 && burns(2) > 0)
-})
-test('a full set of ballast throws whoever it touches, and full insulation mends a car left alone', () => {
-  assert.ok(meet({ weight: 2 }, {}).thrown > meet({}, {}).thrown + 80)
-  const { w, me } = world({ seal: 2 })
-  Object.assign(me, { health: 50, calm: 0 })
-  go(w, 2)
-  assert.equal(me.health, 50)
-  go(w, 4)
-  assert.ok(me.health > 54 && me.health < 65)
-})
 test('races with everything on every car all finish, with every gun', () => {
   for (const n of [0, 1, 2, 3]) {
     setTrack(goodTrack(n * 14))
-    const levels = Object.fromEntries(CAR_IDS.map((id) => [id, MOST])), parts = [0, 1, 2, 3].map((c) => ({ ...levels, power: 3, gun: GUN_IDS[(c + n * 4) % 8], ammo: AMMO_IDS[(c * 3 + n) % 7] }))
+    const parts = [0, 1, 2, 3].map((c) => ({ [c % 2 ? 'jets' : 'nitro']: 1, sling: 1, twin: 1, last: 1, power: 3, gun: GUN_IDS[(c + n * 4) % 8], ammo: AMMO_IDS[(c * 3 + n) % 7] }))
     const w = newWorld({ guns: true, rivals: 3, storm: true, seed: 31 + n, parts })
     while (w.cars.some((c) => !c.time) && w.t < 170) stepWorld(w, null, 'go', KART), (w.ev.length = 0)
     assert.ok(w.cars.every((c) => c.time > 0), JSON.stringify(parts))

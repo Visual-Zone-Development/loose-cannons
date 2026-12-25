@@ -1,7 +1,8 @@
 // Run with: node --test
-// The Chaos cup's events: calm at first, always a warning, always a way past, and softer with the right upgrades.
+// The Chaos cup's events: calm at first, always a warning, always a way past, and a little softer for what every car has built in.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { TUNE, healthOf } from '../parts.js'
 import { DT, HALF, KART, N, noIn, setTrack } from '../sim.js'
 import { side } from '../course.js'
 import { newWorld, stepWorld } from '../combat.js'
@@ -36,6 +37,17 @@ const ready = (kind, more) => {
   w.event.on = 1
   for (const c of w.cars) c.prog = N * 1.2 + c.id
   return w
+}
+
+/** What f gives without one of the things every car has built in. */
+function bare(id, f) {
+  const was = TUNE.ease[id]
+  TUNE.ease[id] = 0
+  try {
+    return f()
+  } finally {
+    TUNE.ease[id] = was
+  }
 }
 
 test('every event: the first lap is just as without it, it is announced once, and everybody finishes', () => {
@@ -80,9 +92,9 @@ test('cracks show before they open, never close ahead of anyone, and always leav
   }
   assert.ok(opened > 20)
 })
-test('driving into a crack costs speed, the slab carries a car over it, and suspension softens the fall', () => {
-  const run = (off, parts = {}) => {
-    const w = ready('quake', { rivals: 0, parts: [parts] }), me = w.cars[0], q = { way: null, k: 300, s: 1, age: 5 }
+test('driving into a crack costs speed, the slab carries a car over it, and the springs of every car soften the fall a little', () => {
+  const run = (off) => {
+    const w = ready('quake', { rivals: 0 }), me = w.cars[0], q = { way: null, k: 300, s: 1, age: 5 }
     ;[q.x, q.y, q.h] = side(300, 0)
     w.event.cracks = [q]
     w.event.wait = 99
@@ -97,11 +109,11 @@ test('driving into a crack costs speed, the slab carries a car over it, and susp
     }
     return { ev, least, stunned, health: me.health }
   }
-  const over = run(null), past = run(-HALF * 0.5), fall = run(HALF * 0.85), soft = run(HALF * 0.85, { susp: 2 })
+  const over = run(null), past = run(-HALF * 0.5), fall = run(HALF * 0.85), hard = bare('susp', () => run(HALF * 0.85))
   assert.ok(over.ev.includes('jump') && !over.ev.includes('fell'))
   assert.ok(!past.ev.includes('fell') && !past.ev.includes('jump'))
-  assert.ok(fall.ev.includes('fell') && fall.least < 100 && fall.health < 100)
-  assert.ok(soft.ev.includes('fell') && soft.stunned < fall.stunned * 0.5 && soft.health > fall.health)
+  assert.ok(fall.ev.includes('fell') && fall.least < 100 && fall.health < healthOf())
+  assert.ok(hard.ev.includes('fell') && fall.stunned < hard.stunned * 0.95 && fall.stunned > hard.stunned * 0.6 && fall.health > hard.health)
 })
 test('a meteor shows its shadow long enough, and craters never fill the road', () => {
   let landed = 0
@@ -118,18 +130,16 @@ test('a meteor shows its shadow long enough, and craters never fill the road', (
   }
   assert.ok(landed > 60)
 })
-test('a crater slows a car, and much less with suspension', () => {
+test('a crater slows a car, a little less than it would without its springs', () => {
   const w = ready('meteor', { rivals: 0 }), car = w.cars[0]
   assert.equal(eventful(w, car, KART), KART)
   car.rough = true
-  const plain = eventful(w, car, KART).top
-  car.parts = { susp: 2 }
-  const soft = eventful(w, car, KART).top
-  assert.ok(plain < KART.top * 0.75 && soft > plain * 1.2 && soft < KART.top)
+  const slow = eventful(w, car, KART).top, bad = bare('susp', () => eventful(w, car, KART).top)
+  assert.ok(slow < KART.top * 0.8 && slow > bad)
 })
 test('the saucer hovers before its light can take anyone, then sets them down a little further back', () => {
-  const lift = (weight) => {
-    const w = ready('ufo', { rivals: 0, parts: [{ weight }] }), car = w.cars[0], q = { k: 300 }
+  const lift = () => {
+    const w = ready('ufo', { rivals: 0 }), car = w.cars[0], q = { k: 300 }
     put(w, car, q, 0, 0, 0)
     const [x, y, h] = side(300, 0)
     w.event.saucers = [{ way: null, k: 300, j: 300, off: 0, x, y, h, t: 0, turn: 0 }]
@@ -150,9 +160,9 @@ test('the saucer hovers before its light can take anyone, then sets them down a 
     assert.ok(!(car.held > 0) && car.safe > 0 && Math.hypot(car.s.vx, car.s.vy) > 200)
     return [from - car.prog, held]
   }
-  const [back, held] = lift(0), [less, shorter] = lift(2)
+  const [back, held] = bare('weight', lift), [less, shorter] = lift()
   assert.ok(back > 30 && back < 50 && held > 1.3)
-  assert.ok(less > 3 && less < back * 0.6 && shorter < held * 0.6)
+  assert.ok(less > 20 && less < back && shorter < held)
 })
 test('the last lap has more of it than the second', () => {
   for (const kind of Object.keys(EVENTS)) assert.ok(EVENT[kind].again[1] < EVENT[kind].again[0], kind)

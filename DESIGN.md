@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.30.0*
+*Status: a test, not the game · Version: 0.31.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -69,13 +69,13 @@ On unless Car setup → Right stick says Nothing. Rules, numbers (`GUNS`) and th
 - **The gun shows at the car, not in a corner** (the owner, 2026-12-23: ring and badge chosen from three of each, played over real footage). A ring round
   your car has one piece for each shot, in the gun's own colour, and fills in white as it reloads (`gunmarks.js`). With ammo in, the ring has the ammo's colour. A badge jumps out
   over the car for what matters: frozen, on fire, shocked, a wreck that pays. The shield's thin circle lies inside the ring.
-- **Health is 100** and a blaster hit takes 7. A hit does nothing to the driving. At nothing the car spins for 1.1 s and comes back whole,
+- **Health is 120** (100 before 0.31.0) and a blaster hit takes 7. A hit does nothing to the driving. At nothing the car spins for 1.1 s and comes back whole,
   2.5 s untouchable. Yours always shows as a bar above the ring (under it, it could not be seen); a small bar shows over a rival that has lost some; under 35 it smokes. In scripted races the
   player takes about ten hits a race and is wrecked in one race of every five or six.
 - **Things to shoot**: only the **gate** of the shortcut, under its pink symbol. It takes three hits (or one rocket), counted for everyone, and then stays open for 9 s.
   Nothing shuts one road and opens another in one shot (asked for that way, 2026-12-23).
 - **Nothing to pick up, nothing else to shoot** (the owner, 2026-12-25): hay and the repairs on the road were "too much mental load". Crates, tyres, oil and perk
-  signs went before them. A race asks you to drive, pick a road and hit people. Health comes back only with a wreck or the Heat shield.
+  signs went before them. A race asks you to drive, pick a road and hit people. Health comes back only with a wreck.
 - **Shortcuts** are found by `findCut()` in `course.js`: a straight lane across a loop of the road, clear of other road, with no sharp turn at either end.
   About two made tracks in three have one.
 - **Rivals** shoot at whoever they pick at random, not at someone just hit, and now and then at the gate. They take an open shortcut about two times in three, and sometimes miss the turning.
@@ -87,15 +87,24 @@ overwhelming, and mostly picked weapon upgrades (2026-12-24). This one is the ow
 - **The weapon grows by hitting people**, there and then, mid-race (`grow` in `guns.js`, `TUNE.power`): 150 damage done to others for the second level, 260 more for the
   third. Each level hits harder and loads quicker; the last brings ammo of the weapon's own (`OWN`). It carries over to the next race. A thin gold bar over your health shows how
   near it is, and the model on the roof grows with it. Rivals' weapons grow too.
-- **The garage** (`shop.js` for what is on offer, `carparts.js` for the car): before each race, your car on a turntable and **three parts, never more**. One helps in the next race
-  (it says so), one finishes what you have begun, the rest is by chance, and what was just offered comes up last. The part you point at shows on the car at once; the one you pick drops on
+- **The garage** (`shop.js` for what is on offer, `carparts.js` for the car): before each race, your car on a turntable and **three parts, never more**. one for speed, one for the
+  weapon and a wild card, on tabs that say so; what was just offered comes up last. The part you point at shows on the car at once; the one you pick drops on
   with a thud. Back takes it off again. Picks not used, as after Quick race, wait for the next visit.
-- **Eight parts of two levels** (`WARES`): Bigger engine (then nitro once a lap, R1 or E), Rocket pack (a trail of fire), Fat tyres (walls barely slow you), Armour plates (spikes), Lift kit
-  (bigger landings), Bull bar (a plough that rams), Roof lights (dangers on the map), Heat shield (slow repairs). What they do is in `TUNE` and `ease`.
+- **Five parts, each at full strength at once** (`WARES`, `TUNE`; the owner's picks of ten played out as little races, 2026-12-25). The eight before them, of two levels, "don't have a
+  noticeable improvement": the first level of the engine was 1.6% more top speed. **A new part must be felt within ten seconds and be something to do**, for speed or for the weapon.
+  - **Nitro** (speed): hold R1 or E. A full tank is 2 s at up to 1.6 times the car's top speed; 1.8 s of drifting fills it.
+  - **Slingshot** (speed): 1.2 s behind a car winds it up, "Pull out!" says so, and leaving its wake flings you past for 1.4 s.
+  - **Jump jets** (speed): R1 or E on a full tank. Almost a second over cars, cracks and craters, and the landing shoves and hurts everyone near.
+  - **Twin guns** (weapon): two shots for every one, from the same clip, with any weapon.
+  - **Big last shot** (weapon): the last of a clip is a big one that throws the car it hits into the air (not again for 4 s). That shot never reloads by itself, so you can wait for the moment. Its
+    piece of the ring is fat and orange.
+- **One button**: nitro and jets share R1, so one takes the other's place, and the card says so. The tank is an arc under the ring.
+- **Built into every car**, and off the list (the owner, same day): 120 health in place of 100, and 10 to 18% off what storms, wind, holes, fire and shock do (`TUNE.ease`). Never the dry handling, and
+  not ice, whose whole point is to slow.
 - **Every car wears its parts in the race**, so you can see what a rival has.
-- **Never an item for one thing only** (the owner, 2026-12-24): parts soften, they don't cancel, and each helps with several storms and events (`HELPS`, with tests).
+- **Never an item for one thing only** (the owner, 2026-12-24): no part is for one storm or event.
 - **What is coming and how you stand** (asked for 2026-12-24): the garage says what is next and your place; the map before a race and the result have the cup's three races and the standings.
-- No part may make a car more than a tenth quicker round a track (a test). **A car with nothing on drives exactly as before**: `tuned` hands back the very same handling.
+- **No part changes how a car drives until it is used** (a test). The old limit of a tenth on how much quicker a part may make a car went with the old parts: it was why nobody noticed them.
 - **Guns that are more than a shot:** mines drop three across behind you, with room to go round; a boomerang may hit going and coming, and is ready again
   when caught; a burst is three shots from one pull; the charge cannon fires when let go, and its line shows everyone.
 - **Gone:** the mortar (hard to use, then with lock-on no skill at all), Long clip, Gold ammo, Bouncer, Tail gun; choosing ammo, except for races on their own.
@@ -346,6 +355,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.31.0: Five parts you can feel: nitro, slingshot, jump jets, twin guns and a big last shot. What the old parts did is built into every car, a little.
 - 0.30.0: One storm or disaster for a whole cup, gentle in the first race and at its worst in the last. No more hay, and no repairs on the road. A hard crash into a barrier broke off its own sound and that frame's picture (since 0.28.0): fixed.
 - 0.29.0: The garage: your car, three parts, pick one and see it bolted on. The weapon grows as you hit people instead of being upgraded in a shop.
 - 0.28.0: Difficulty (Easy, Hard, Brutal; Hard to begin with), walls that hurt, longer wrecks, tougher events, and no more giant waves.

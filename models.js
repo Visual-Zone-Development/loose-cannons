@@ -141,6 +141,8 @@ const flames = (k) => [[new THREE.ConeGeometry(15 * k, 34 * k, 6).translate(0, 1
 /** Burning road: flames on a bright patch as wide as what it burns, with a dark edge that shows on any ground. */
 export const createFire = () => mesh([[cyl(43, 43, 1, 18, 0, 0.5, 0), '#3a1022'], [cyl(38, 38, 1.4, 18, 0, 1, 0), '#ff5a14'], [cyl(27, 27, 1.8, 14, 0, 1.4, 0), '#ffb01f'], [cyl(14, 14, 2.2, 10, 0, 1.8, 0), '#fff0a0'], ...flames(1.35)], { material: glow })
 /** The flames on a car that is on fire. */
+/** A long flame out of the back of a car, pointing along -x from where it starts: outside, and the hot middle. */
+export const createJet = (outer, inner) => mesh([[new THREE.ConeGeometry(8, 58, 9).rotateZ(Math.PI / 2).translate(-29, 0, 0), outer], [new THREE.ConeGeometry(5, 36, 9).rotateZ(Math.PI / 2).translate(-17, 5, 0), inner]], { material: glow, shadow: false })
 export const createFlames = () => mesh(flames(0.62), { material: glow })
 
 /** Just outside the car's corners: close enough that cars side by side keep their rings apart. */

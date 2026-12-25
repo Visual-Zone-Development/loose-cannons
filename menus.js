@@ -368,7 +368,7 @@ export function createRaceDay({ ui, fit }) {
   /**
    * The garage: your car, which view.js draws behind this, three parts to pick from under it, and nothing else to choose.
    * Items are { id, part } and, once a part is on, the button `done`. about(): { race, standing, say, next, storm, gun, power, growth, ammo,
-   * tell(id) }, tell giving { level, line, helps }.
+   * tell(id) }, tell giving { kind, line, takes }: what it is there for, what it does, and the part it would take the place of.
    */
   function garage(about) {
     const cards = () => {
@@ -413,14 +413,17 @@ export function createRaceDay({ ui, fit }) {
         menu.items.forEach((it, i) => {
           const r = rect(i), on = it === menu.selected
           if (!it.part) return button(ctx, r, it.label, on, hovered === i, { size: 34, dark: '#352c60' })
-          const { level, line, helps } = m.tell(it.part), side_ = Math.min(104, r.w * 0.27), x = r.x + side_ + 18, w = r.w - side_ - 34
+          const { kind, line, takes } = m.tell(it.part), side_ = Math.min(104, r.w * 0.27), x = r.x + side_ + 18, w = r.w - side_ - 34, paint = { Speed: BLUE, Weapon: GOLD }[kind] ?? '#ff8ac4', tab = ui.px(20) + 14
+          // What it is for stands on a tab over the card.
           box(ctx, r, on, hovered === i)
-          ctx.fillStyle = BLUE
+          ctx.fillStyle = paint
           ctx.fillRect(r.x, r.y, side_, r.h)
+          slab(ctx, r.x, r.y - tab, 74 + ui.px(20) * 3.4, tab, paint)
+          write(ctx, kind, r.x + 18, r.y - tab / 2, { size: 20, colour: INK, max: 60 + ui.px(20) * 3 })
           drawPart(ctx, it.part, r.x + side_ / 2, r.y + r.h / 2, side_ - 40, INK)
-          write(ctx, `${WARES[it.part].name}${level ? ' II' : ''}`, x, r.y + r.h * 0.24, { face: 'Race Black', size: 27, max: w })
-          const y = lines(ctx, line, x, r.y + r.h * 0.4, w, { size: 22, colour: '#ddd6f0', tall: r.h * (helps ? 0.36 : 0.52) })
-          if (helps) write(ctx, 'Helps in the next race', x, Math.min(r.y + r.h - 18, y + ui.px(20) / 2 + 4), { size: 20, colour: '#ffc069', max: w })
+          write(ctx, WARES[it.part].name, x, r.y + r.h * 0.24, { face: 'Race Black', size: 27, max: w })
+          const y = lines(ctx, line, x, r.y + r.h * 0.4, w, { size: 22, colour: '#ddd6f0', tall: r.h * (takes ? 0.36 : 0.52) })
+          if (takes) write(ctx, `Takes the place of ${takes}`, x, Math.min(r.y + r.h - 18, y + ui.px(20) / 2 + 4), { size: 20, colour: '#ffc069', max: w })
         })
       }
     }

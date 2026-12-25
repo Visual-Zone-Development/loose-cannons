@@ -58,7 +58,7 @@ test('a cup is raced with one press, and its maps, and Back, are each a few dire
   assert.equal(press(menu, 'b'), 'back')
 }))
 test('the garage fits every shape and text size: three parts, and then one button, clear of the car', () => each((look, fit, name) => {
-  const parts = createMenu(openShop({ parts: { gun: 'blaster' } }).offers.map((id) => ({ id, label: WARES[id].name, part: id })), { style: 'console' })
+  const parts = createMenu(openShop({ parts: { gun: 'blaster' } }).offers.map(([id]) => ({ id, label: WARES[id].name, part: id })), { style: 'console' })
   parts.place({ look: look.garage(() => ({})) })
   sound(parts, fit, `garage, ${name}`)
   assert.ok(all(parts).every((r) => r.y > fit.h * 0.6), name)

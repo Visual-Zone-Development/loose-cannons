@@ -2,7 +2,7 @@
 // where the puddles lie, the tracks cars clear in snow, gusts and lightning. Nothing here draws; view.js and
 // land.js show the same puddles and tracks, from the same `mask`, that the cars feel.
 import { harm } from './guns.js'
-import { ease } from './parts.js'
+import { TUNE } from './parts.js'
 import { side } from './course.js'
 import { WAY, waySide, wayAt } from './ways.js'
 import { DT, H, LIMIT, N, START, W, TRACKS, at, clamp, dirAt, lerp, trackId } from './sim.js'
@@ -107,7 +107,7 @@ export function fogAt(st, x, y) {
 /** Whether a car is out of sight in a bank of fog: no gun can lock on to it there. */
 export const hidden = (w, car) => fogAt(w.storm, car.s.x, car.s.y) > WEATHER.bank.deep
 /** How little a computer driver sees of the road, 0 to 1. */
-export const blind = (w, car) => (w.storm ? Math.max((w.storm.dim ?? 0) * w.storm.amt, fogAt(w.storm, car.s.x, car.s.y)) * (1 - ease(car, 'lights')) : 0)
+export const blind = (w, car) => (w.storm ? Math.max((w.storm.dim ?? 0) * w.storm.amt, fogAt(w.storm, car.s.x, car.s.y)) * (1 - TUNE.ease.lights) : 0)
 /** The best line through snow near this one: where cars have been, unless it is far to go for. at: a point of the way, or of the track. */
 export function clearLane(w, way, at, lane, wide) {
   const st = w.storm, row = way ? w.ways.indexOf(way) + 1 : 0
@@ -157,10 +157,10 @@ export function stormy(w, car, C) {
   if (wet !== car.wet && (car.wet = wet)) w.ev.push(['splash', car])
   if (st.feelAt !== st.amt || st.feelOf !== T) Object.assign(st, { feelAt: st.amt, feelOf: T, feel: { ...T, carry: T.carry * lerp(1, st.carry, st.amt) } })
   // Suspension takes some of the sting out of puddles and deep snow, ballast out of the wind.
-  const e = ease(car, 'susp'), g = wet ? lerp(Q.puddle.grip, 1, e) : 1, deep = (v) => (st.clears ? lerp(v, 1, e * 0.6) : v)
+  const e = TUNE.ease.susp, g = wet ? lerp(Q.puddle.grip, 1, e) : 1, deep = (v) => (st.clears ? lerp(v, 1, e * 0.6) : v)
   // Wind from behind carries a car along, wind in its face holds it.
   const blow = 1 + (st.gust > 0 ? Q.gust.along * st.gust * st.amt * Math.cos(st.wind - Math.atan2(car.s.vy, car.s.vx)) : 0)
-  const held = blow < 1 ? lerp(blow, 1, ease(car, 'weight')) : blow
+  const held = blow < 1 ? lerp(blow, 1, TUNE.ease.weight) : blow
   return { ...C, grip: C.grip * part(st.grip) * g, driftGrip: C.driftGrip * part(st.drift) * (wet ? 0.8 : 1), accel: C.accel * deep(part(st.accel)), top: C.top * deep(part(st.top)) * held, feel: st.feel }
 }
 
@@ -181,12 +181,12 @@ export function moveStorm(w) {
     const s = car.s
     if (car.height > 8) continue
     if (car.wet) {
-      const drag = Math.exp(-Q.puddle.drag * st.amt * (1 - ease(car, 'susp')) * DT)
+      const drag = Math.exp(-Q.puddle.drag * st.amt * (1 - TUNE.ease.susp) * DT)
       s.vx *= drag
       s.vy *= drag
     }
     if (st.gust > 0) {
-      const push = Q.gust.push * st.gust * st.amt * (1 - ease(car, 'weight')) * DT
+      const push = Q.gust.push * st.gust * st.amt * (1 - TUNE.ease.weight) * DT
       s.vx += Math.cos(st.wind) * push
       s.vy += Math.sin(st.wind) * push
     }
@@ -240,7 +240,7 @@ function bolts(w, st) {
       c.s.vy *= B.slow
       c.s.boost = 0
       w.ev.push(['struck', c])
-      if (w.guns) harm(w, c, B.harm * (1 - ease(c, 'seal')))
+      if (w.guns) harm(w, c, B.harm * (1 - TUNE.ease.seal))
     }
   }
   if (st.strikes.some((q) => q.t <= 0)) st.strikes = st.strikes.filter((q) => q.t > 0)

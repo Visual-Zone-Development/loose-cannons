@@ -5,48 +5,45 @@ import { KART, setTrack } from '../sim.js'
 import { newWorld, stepWorld } from '../combat.js'
 import { AMMO, GUNS, giveGun, growth, harm, loadTime } from '../guns.js'
 import '../maker.js'
-import { AMMO_IDS, CAR_IDS, GUN_IDS, MOST, OWN, TUNE, levelOf, powerOf } from '../parts.js'
-import { EVENTS } from '../events.js'
-import { STORMS } from '../storm.js'
-import { HELPS, OFFER, dealParts, openShop, rivalPick, startCars, take } from '../shop.js'
+import { AMMO_IDS, CAR_IDS, GUN_IDS, OWN, TUNE, WARES, lineOf, powerOf } from '../parts.js'
+import { OFFER, dealParts, openShop, rivalPick, startCars, take } from '../shop.js'
 
 const dice = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
 
-test('there are three parts to pick from, all for the car, and none that is already full', () => {
+const ids = (shop) => shop.offers.map(([id]) => id)
+test('there are three parts to pick from: one for speed, one for the weapon and a wild card, none that is already on', () => {
   assert.equal(OFFER, 3)
-  const seen = new Set()
-  for (const next of [null, ...Object.keys(HELPS)]) for (let i = 1; i < 40; i++) {
-    const { offers } = openShop({ parts: { gun: 'rocket', boost: 2 }, next, dice: dice(i * 71) })
-    assert.equal(new Set(offers).size, 3)
-    assert.ok(offers.every((id) => CAR_IDS.includes(id) && id !== 'boost'))
-    offers.forEach((id) => seen.add(id))
+  const seen = new Set(), wild = new Set()
+  for (const has of [{}, { nitro: 1 }, { sling: 1 }, { twin: 1 }, { jets: 1, last: 1 }]) for (let i = 1; i < 40; i++) {
+    const shop = openShop({ parts: { gun: 'rocket', ...has }, dice: dice(i * 71) }), [speed, weapon] = ids(shop)
+    assert.equal(new Set(ids(shop)).size, 3)
+    assert.ok(lineOf('speed').includes(speed) && lineOf('weapon').includes(weapon) && ids(shop).every((id) => !has[id]))
+    assert.deepEqual(shop.offers.map(([, kind]) => kind), ['speed', 'weapon', 'wild'])
+    ids(shop).forEach((id) => seen.add(id))
+    wild.add(WARES[ids(shop)[2]].line)
   }
-  assert.equal(seen.size, CAR_IDS.length - 1)
+  assert.deepEqual([...seen].sort(), [...CAR_IDS].sort())
+  assert.equal(wild.size, 2)
 })
-test('one of the three always helps in the next race, and one finishes what you have begun', () => {
-  for (const next of Object.keys(HELPS)) for (let i = 1; i < 40; i++) {
-    const { offers, helps } = openShop({ parts: { speed: 1 }, next, dice: dice(i * 53) })
-    assert.ok(offers.some((id) => helps.includes(id)), next)
-    assert.ok(offers.includes('speed') || offers.some((id) => id === 'speed'), next)
+test('there are always three, however the first picks went, and what would take a part away comes last', () => {
+  for (const a of CAR_IDS) for (const b of CAR_IDS) for (let i = 1; i < 12; i++) {
+    const parts = { [a]: 1, [b]: 1 }
+    if (parts.nitro && parts.jets) continue
+    assert.equal(openShop({ parts, dice: dice(i * 91) }).offers.length, 3, `${a} ${b}`)
   }
+  for (let i = 1; i < 30; i++) assert.equal(ids(openShop({ parts: { nitro: 1 }, dice: dice(i * 7) }))[0], 'sling')
 })
 test('what was offered a moment ago comes up last', () => {
   for (let i = 1; i < 40; i++) {
-    const first = openShop({ parts: {}, dice: dice(i * 31) }).offers, then = openShop({ parts: {}, seen: first, dice: dice(i * 37) }).offers
-    assert.ok(then.every((id) => !first.includes(id)))
+    const first = ids(openShop({ parts: {}, dice: dice(i * 31) })), then = ids(openShop({ parts: {}, seen: first, dice: dice(i * 37) }))
+    assert.ok(CAR_IDS.filter((id) => !first.includes(id)).every((id) => then.includes(id)))
   }
 })
-test('no part is for one storm or event alone, and each of those has at least one that helps', () => {
-  assert.deepEqual(Object.keys(HELPS).sort(), [...Object.keys(STORMS), ...Object.keys(EVENTS)].sort())
-  for (const id of ['susp', 'weight', 'lights', 'grip', 'armour']) assert.ok(Object.values(HELPS).filter((q) => q.includes(id)).length > 1, id)
-  assert.ok(Object.values(HELPS).every((q) => q.length && q.every((id) => CAR_IDS.includes(id))))
-})
 test('picking puts one part on, leaves the old build alone, and takes nothing that is not on offer', () => {
-  const parts = { gun: 'rocket', grip: 1 }, shop = openShop({ parts, dice: dice(5) }), id = shop.offers[0]
-  const after = take(shop, id)
-  assert.equal(levelOf(after, id), levelOf(parts, id) + 1)
-  assert.deepEqual(parts, { gun: 'rocket', grip: 1 })
-  assert.equal(take(shop, CAR_IDS.find((q) => !shop.offers.includes(q))), null)
+  const parts = { gun: 'rocket', nitro: 1 }, shop = openShop({ parts, dice: dice(5) }), [id] = ids(shop)
+  assert.deepEqual(take(shop, id), { ...parts, [id]: 1 })
+  assert.deepEqual(parts, { gun: 'rocket', nitro: 1 })
+  assert.equal(take(shop, 'nitro'), null)
   assert.equal(take(shop, 'scatter'), null)
 })
 test('a cup starts everyone with a weapon of their own and a bare car', () => {
@@ -57,7 +54,6 @@ test('a cup starts everyone with a weapon of their own and a bare car', () => {
 })
 test('rivals pick one part a visit, keep their weapon, and build different cars', () => {
   const builds = new Set()
-  let full = 0
   for (let i = 1; i <= 20; i++) for (const who of [1, 2, 3]) {
     let parts = { gun: 'long' }
     for (let visit = 0; visit < 3; visit++) {
@@ -65,12 +61,11 @@ test('rivals pick one part a visit, keep their weapon, and build different cars'
       parts = rivalPick(openShop({ parts, dice: d }), who, d)
     }
     assert.equal(parts.gun, 'long')
-    assert.equal(CAR_IDS.reduce((n, id) => n + levelOf(parts, id), 0), 3)
-    full += CAR_IDS.some((id) => levelOf(parts, id) === MOST)
-    builds.add(JSON.stringify(parts))
+    assert.equal(CAR_IDS.filter((id) => parts[id]).length, 3)
+    builds.add(CAR_IDS.filter((id) => parts[id]).join())
   }
-  assert.ok(builds.size > 30, `${builds.size} of 60 different`)
-  assert.ok(full > 15, `${full} of 60 finished something`)
+  // There are seven sets of three that go together.
+  assert.ok(builds.size >= 5, [...builds].join(' '))
 })
 const duel = (parts) => {
   setTrack('picnic')
@@ -120,10 +115,10 @@ test('every weapon has ammo of its own for the end', () => {
   assert.ok(Object.values(OWN).every((id) => AMMO_IDS.includes(id) && AMMO[id]) && GUN_IDS.every((id) => GUNS[id]))
 })
 test('in a race on its own each rival gets as much as you', () => {
-  const mine = { gun: 'rocket', power: 3, ammo: 'blast', speed: 2, armour: 2 }, all = dealParts(mine, 3, dice(3))
+  const mine = { gun: 'rocket', power: 3, ammo: 'blast', jets: 1, twin: 1 }, all = dealParts(mine, 3, dice(3))
   for (const q of all) {
     assert.ok(GUN_IDS.includes(q.gun) && q.power === 3 && q.ammo === OWN[q.gun])
-    assert.equal(CAR_IDS.reduce((n, id) => n + levelOf(q, id), 0), 4)
+    assert.equal(CAR_IDS.filter((id) => q[id]).length, 2)
   }
   assert.deepEqual(dealParts({}, 3), [{}, {}, {}, {}])
 })

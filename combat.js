@@ -3,7 +3,7 @@
 // It wraps the driving in sim.js without changing it: every car is still moved by step(). Nothing
 // here draws or reads a controller, and all chance comes from the world's own seed.
 import { CUT_HALF, along, course, side } from './course.js'
-import { crash, GUNS, moveArms, moveGun, railCut } from './guns.js'
+import { GUNS, moveArms, moveGun, railCut } from './guns.js'
 import { locateOn, railWay, wayAt } from './ways.js'
 import { moveStorm } from './storm.js'
 import { moveEvent } from './events.js'
@@ -383,7 +383,6 @@ function bump(w) {
       b.vx += nx * q
       b.vy += ny * q
       if (v > 90) w.ev.push(['bump', v, (a.x + b.x) / 2, (a.y + b.y) / 2, w.cars[i], w.cars[j]])
-      if (w.race && w.guns) crash(w, w.cars[i], w.cars[j])
     }
 }
 

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { DT, KART, LIMIT, N, TRACKS, at, near, noIn, setTrack, targets } from '../sim.js'
 import { along, course, inCut, side } from '../course.js'
 import { newWorld, stepWorld } from '../combat.js'
+import { healthOf } from '../parts.js'
 import { GUNS, giveGun, harm } from '../guns.js'
 import { goodTrack } from '../maker.js'
 import { SKILL, racer } from '../race.js'
@@ -76,7 +77,7 @@ test('a hit costs health and nothing else; it takes many to wreck a car, which t
   const wrecks = kinds(w.ev, 'out').length
   assert.equal(wrecks, 1)
   go(w, GUNS.wreck + 0.1)
-  assert.equal(foe.health, GUNS.health)
+  assert.equal(foe.health, healthOf())
   assert.ok(foe.safe > 1)
   assert.equal(harm(w, foe, 50, me), false)
 })
@@ -91,7 +92,7 @@ test('pointing at a car that drives along with you hits it, with every gun', () 
       if (i === 1) giveGun(me, kind)
     }
     go(w, 1.1, firing(Math.atan2(-60, 190)), hold)
-    assert.ok(foe.health < GUNS.health, kind)
+    assert.ok(foe.health < healthOf(), kind)
   }
 })
 

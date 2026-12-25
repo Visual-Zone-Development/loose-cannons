@@ -1,8 +1,8 @@
 // The drift race: grid, countdown, positions, finish, the jump, boost chains, and the drivers who race you.
 // No shooting. Like combat.js it only wraps the driving in sim.js; stepWorld() there calls in here.
 import { side } from './course.js'
-import { AMMO, GUNS, gunplay, harm, ignite, throughCut } from './guns.js'
-import { TUNE, has, healthOf, inStorm, tuned } from './parts.js'
+import { AMMO, GUNS, gunplay, harm, throughCut } from './guns.js'
+import { TUNE, has, healthOf, inStorm } from './parts.js'
 import { WAY, waySide, wayAt } from './ways.js'
 import { eventful, eventHazards, holdBack, holdCar, newEvent, pastCracks } from './events.js'
 import { climbing } from './hills.js'
@@ -105,7 +105,7 @@ export function lineUp(w, round = 2, guns = false, storm = false, event = null, 
 export function placeCar(c) {
   const [back, off] = GRID[c.id], k = START + back, [x, y, h] = side(k, off)
   Object.assign(c.s, { on: null, x, y, h, px: x, py: y, ph: h, aim: h, k: (k + N) % N })
-  Object.assign(c, { safe: 0, shield: 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, wet: false, parts: c.parts ?? {}, health: healthOf(c), xp: c.parts?.xp ?? 0, gun: null, load: 0, still: 0, charge: 0, lock: false, queue: 0, queueT: 0, spot: null, nitro: has(c, 'nitro'), held: 0, leap: false, fell: 0, stun: 0, deep: false, rough: false, rammed: 0, extraHeld: false, wasFast: 0, cold: 0, chill: 0, thaw: 0, burn: 0, jolt: 0, tick: 0, pricked: 0, trail: 0, gap: 0, spin: 0, turn: 0, calm: 9, time: 0, best: 0, place: c.id ? c.id : 4 })
+  Object.assign(c, { safe: 0, shield: 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, wet: false, parts: c.parts ?? {}, health: healthOf(c), xp: c.parts?.xp ?? 0, gun: null, load: 0, still: 0, charge: 0, lock: false, queue: 0, queueT: 0, spot: null, tank: 1, using: false, sling: 0, slung: 0, jet: false, thrown: false, tossed: 0, airFor: RACE.jump.time, airHigh: RACE.jump.high, airBase: RAMP.high, held: 0, leap: false, fell: 0, stun: 0, deep: false, rough: false, extraHeld: false, wasFast: 0, cold: 0, chill: 0, thaw: 0, burn: 0, jolt: 0, tick: 0, gap: 0, spin: 0, turn: 0, calm: 9, time: 0, best: 0, place: c.id ? c.id : 4 })
 }
 
 /** First to last: those who have finished, then by how far they have come. */
@@ -180,7 +180,7 @@ export function racer(w, car, skill = car.skill ?? SKILL[car.id], how = 'drift')
   // Round what lies on the road, and over a boost strip.
   if (how === 'drift') {
     for (const q of w.race.strips) if (on(q) && ahead(q) > 0 && ahead(q) < 34) lane = q.off
-    for (const q of [...w.hazards, ...stormHazards(w), ...eventHazards(w)]) if (q.kind !== 'fire' && on(q) && ahead(q) > 0 && ahead(q) < 38 && Math.abs(q.off - lane) < 56) lane = q.off > 0 ? q.off - 64 : q.off + 64
+    for (const q of [...w.hazards, ...stormHazards(w), ...eventHazards(w)]) if (on(q) && ahead(q) > 0 && ahead(q) < 38 && Math.abs(q.off - lane) < 56) lane = q.off > 0 ? q.off - 64 : q.off + 64
   }
   if (w.event && how === 'drift') lane = pastCracks(w, way?.way ?? null, from, lane)
   // Round most of the mines it can see.
@@ -229,35 +229,96 @@ export function racer(w, car, skill = car.skill ?? SKILL[car.id], how = 'drift')
       if (Math.abs(wrap(to - s.h)) > 0.5 && v > 430) pace = 0.6
     }
     if (car.id) gunplay(w, car, I)
-    // The tank on a straight, where it goes furthest.
-    I.extra = Boolean(car.nitro) && !(s.boost > 0) && !s.drift && v > 420 && Math.abs(most) < 0.0011 && !(car.air > 0)
+    const straight = !s.drift && v > 420 && Math.abs(most) < 0.0011 && !(car.air > 0)
+    // The tank on a straight, where it goes furthest, and down to the last drop.
+    if (has(car, 'nitro')) I.extra = car.using ? !s.drift && Math.abs(most) < 0.002 : straight && car.tank > 0.55 && !(s.boost > 0)
+    // Over whoever is just ahead, or a hole.
+    if (has(car, 'jets')) I.extra = straight && !lining && car.tank >= 1 && (inFront(w, car, 40, 200, 60) || (w.event?.cracks ?? []).some((q) => on(q) && ahead(q) > 8 && ahead(q) < 26))
   }
   I.mx = Math.cos(to) * pace
   I.my = Math.sin(to) * pace
   return I
 }
 
+/** Whether another car is right ahead, between these distances and no further to the side than wide. fast: only one going at speed. */
+const inFront = (w, { s }, from, to, wide, fast = 0) => {
+  const c = Math.cos(s.h), n = Math.sin(s.h)
+  return w.cars.some(({ s: q }) => {
+    const dx = q.x - s.x, dy = q.y - s.y, f = dx * c + dy * n
+    return q !== s && f > from && f < to && Math.abs(dy * c - dx * n) < wide && q.vx * c + q.vy * n >= fast
+  })
+}
+/** Off the ground for this long. base: how high it was already. */
+const fly = (car, time, high, base = 0) => Object.assign(car, { air: time, airFor: time, airHigh: high, airBase: base })
+/** Throw a car into the air: no steering until it is down again, and no boost for landing. */
+export function toss(w, car) {
+  const T = TUNE.last
+  if (car.tossed > w.t || car.air > 0 || car.held > 0 || car.spin > 0 || car.time) return
+  car.tossed = w.t + T.again
+  fly(car, T.time, T.high)
+  car.thrown = true
+  Object.assign(car.s, { boost: 0, charge: 0, drift: false, vx: car.s.vx * 0.55, vy: car.s.vy * 0.55 })
+}
+/** The parts on the one button: nitro for as long as it is held, or one leap from a full tank. */
+function press(w, car, I) {
+  const s = car.s, free = !(car.spin > 0) && !(car.air > 0) && !(car.held > 0) && !(car.stun > 0), T = TUNE.nitro
+  const was = car.using
+  car.using = false
+  if (!w.guns || !I.extra || !free) return
+  if (has(car, 'nitro') && (was ? car.tank > 0 : car.tank > T.least)) {
+    car.using = true
+    car.tank = Math.max(0, car.tank - DT / T.lasts)
+    Object.assign(s, { boost: Math.max(s.boost, DT * 3), boostN: 3 })
+    if (!was) w.ev.push(['nitro', car])
+  }
+  if (has(car, 'jets') && !car.extraHeld && car.tank >= 1) {
+    car.tank = 0
+    car.jet = true
+    fly(car, TUNE.jets.time, TUNE.jets.high)
+    w.ev.push(['jet', car])
+  }
+}
+/** The slingshot: wound up behind another car, let go by pulling out from behind it. */
+function slingshot(w, car, behind) {
+  const T = TUNE.sling, s = car.s
+  car.slung = Math.max(0, car.slung - DT)
+  if (!w.guns || !has(car, 'sling')) return
+  const was = car.sling
+  if (behind) {
+    car.sling = Math.min(1, was + DT / T.wind)
+    if (was < 1 && car.sling >= 1) w.ev.push(['wound', car])
+  } else if (was >= 1 && !(car.air > 0) && inFront(w, car, -40, RACE.wake.far + 60, 200)) {
+    Object.assign(car, { sling: 0, slung: T.boost })
+    Object.assign(s, { boost: Math.max(s.boost, T.boost), boostN: 3 })
+    w.ev.push(['sling', car])
+  } else car.sling = Math.max(0, was >= 1 ? 0 : was - DT / T.fade)
+}
+/** Coming down from the jets: everyone near is shoved aside. */
+function slam(w, car) {
+  const J = TUNE.jets
+  w.ev.push(['slam', car])
+  for (const c of w.cars) {
+    const dx = c.s.x - car.s.x, dy = c.s.y - car.s.y, d = Math.hypot(dx, dy) || 1
+    if (c === car || d > J.reach || c.height > 24 || c.safe > 0 || c.time) continue
+    c.s.vx += (dx / d) * J.push * (1 - TUNE.ease.weight)
+    c.s.vy += (dy / d) * J.push * (1 - TUNE.ease.weight)
+    harm(w, c, J.harm, car, true)
+  }
+}
+
 /** Before a car's step: what it may do now, and its handling this moment. Returns [I, C]. */
 export function beforeStep(w, car, I, C) {
   const R = w.race, s = car.s
-  C = tuned(car, C)
   if (R.count > 0) return [noIn(), C]
   car.wasFast = Math.hypot(s.vx, s.vy)
-  if (I.extra && !car.extraHeld && car.nitro && !(car.spin > 0) && !(car.air > 0)) {
-    car.nitro = false
-    Object.assign(s, { boost: TUNE.nitro.boost, boostN: 3 })
-    w.ev.push(['nitro', car])
-  }
+  press(w, car, I)
   car.extraHeld = Boolean(I.extra)
   if (car.held > 0) return [noIn(), C]
   if (car.spin > 0) return [{ ...noIn(), brake: 0.3 }, C]
-  const W = RACE.wake, c = Math.cos(s.h), n = Math.sin(s.h)
-  const behind = !(car.air > 0) && w.cars.some(({ s: q }) => {
-    const dx = q.x - s.x, dy = q.y - s.y, f = dx * c + dy * n
-    return q !== s && f > W.near && f < W.far && Math.abs(dy * c - dx * n) < W.wide && q.vx * c + q.vy * n > 300
-  })
+  const W = RACE.wake, behind = !(car.air > 0) && inFront(w, car, W.near, W.far, W.wide, 300)
+  slingshot(w, car, behind)
   car.wake = clamp(car.wake + (behind ? DT / W.build : -DT / W.fade), 0, 1)
-  let more = (car.id ? (car.skill ?? SKILL[car.id]).top - 1 + w.level.top : 0) + car.wake * W.top + (s.boost > 0 ? Math.max(0, car.chain - 1) * RACE.chain.each : 0)
+  let more = (car.id ? (car.skill ?? SKILL[car.id]).top - 1 + w.level.top : 0) + car.wake * W.top + (s.boost > 0 ? Math.max(0, car.chain - 1) * RACE.chain.each : 0) + (car.using ? TUNE.nitro.more : 0) + (car.slung > 0 && s.boost > 0 ? TUNE.sling.more : 0)
   if (car.id && !car.time) {
     const gap = w.cars[0].prog - car.prog
     more += gap > 0 ? clamp(gap / RACE.chase[0], 0, 1) * w.level.chase : -clamp(-gap / RACE.ease[0], 0, 1) * w.level.ease
@@ -265,7 +326,7 @@ export function beforeStep(w, car, I, C) {
   if (more) C = { ...C, top: C.top * (1 + more) }
   // Oil takes most of the grip for a moment, whatever you do with the stick.
   if (!(car.air > 0) && Math.abs(s.vx) + Math.abs(s.vy) > 30) C = climbing(s, C)
-  if (w.storm) C = inStorm(car, C, stormy(w, car, C))
+  if (w.storm) C = inStorm(C, stormy(w, car, C))
   if (w.event) C = eventful(w, car, C)
   if (car.cold > 0) C = { ...C, grip: C.grip * AMMO.ice.grip, driftGrip: C.driftGrip * AMMO.ice.grip, top: C.top * AMMO.ice.top, accel: C.accel * AMMO.ice.accel }
   if (car.jolt > 0) C = { ...C, top: C.top * AMMO.shock.top }
@@ -273,7 +334,8 @@ export function beforeStep(w, car, I, C) {
   if (car.air > 0) {
     // Nothing to steer against up there; the throttle keeps the speed.
     I = { ...I, brake: 0, drift: false }
-    C = { ...C, turn: C.turn * 0.25, grip: 0.3 }
+    // The jets steer a little.
+    C = car.jet ? { ...C, turn: C.turn * 0.6, grip: 2.5 } : { ...C, turn: C.turn * 0.25, grip: 0.3 }
   }
   return [I, C]
 }
@@ -295,38 +357,32 @@ export function afterStep(w, car) {
       car.chainT = RACE.chain.grace
       if (car.chain > 1) w.ev.push(['chain', car, car.chain])
     }
-    if (e[0] === 'wall' && has(car, 'wall')) {
-      // Along the barrier as fast as it came.
-      const v = Math.hypot(s.vx, s.vy) || 1, f = Math.max(1, car.wasFast / v)
-      s.vx *= f
-      s.vy *= f
-    }
-    if (e[0] === 'wall' && w.guns && w.level.wall && e[1] > 230 && !has(car, 'wall')) {
+    if (e[0] === 'wall' && w.guns && w.level.wall && e[1] > 230) {
       w.ev.push(['crunch', car, e[1]])
       harm(w, car, Math.min(30, (e[1] - 230) * w.level.wall), null, true)
     }
-    if (e[0] === 'lap') {
-      car.best = Math.min(car.best || 1e9, e[1])
-      if (w.guns && has(car, 'nitro') && !car.nitro && s.laps < R.laps) {
-        car.nitro = true
-        w.ev.push(['primed', car])
-      }
-    }
+    if (e[0] === 'lap') car.best = Math.min(car.best || 1e9, e[1])
+  }
+  if (s.drift && s.charge > 0 && !car.using && car.tank < 1 && (has(car, 'nitro') || has(car, 'jets'))) {
+    car.tank = Math.min(1, car.tank + DT / TUNE[has(car, 'nitro') ? 'nitro' : 'jets'].fill)
+    if (car.tank >= 1) w.ev.push(['primed', car])
   }
   if (car.air > 0) {
     car.air -= DT
-    const f = clamp(car.air / J.time, 0, 1)
-    car.height = Math.sin(f * Math.PI) * J.high + RAMP.high * f
+    const f = clamp(car.air / car.airFor, 0, 1)
+    car.height = Math.sin(f * Math.PI) * car.airHigh + car.airBase * f
     if (car.air <= 0) {
       car.height = 0
-      const clean = Boolean(s.on) || near(s.x, s.y)[1] < HALF + 12
-      if (clean) Object.assign(s, { boost: Math.max(s.boost, has(car, 'leap') ? TUNE.leap : J.land), boostN: Math.max(s.boost > 0 ? s.boostN : 0, 1) })
-      w.ev.push(['land', car, clean])
+      const { jet, thrown } = car, clean = Boolean(s.on) || near(s.x, s.y)[1] < HALF + 12
+      Object.assign(car, { jet: false, thrown: false })
+      if (jet) slam(w, car)
+      if (clean && !thrown) Object.assign(s, { boost: Math.max(s.boost, J.land), boostN: Math.max(s.boost > 0 ? s.boostN : 0, 1) })
+      w.ev.push(['land', car, clean && !thrown])
     }
   } else if (car.leap) {
     // Off a slab the earthquake threw up.
     car.leap = false
-    car.air = J.time
+    fly(car, J.time, J.high, RAMP.high)
     w.ev.push(['jump', car])
   } else if (car.held > 0) {
     // Hanging in the light, above it all.
@@ -334,16 +390,11 @@ export function afterStep(w, car) {
     const q = R.ramp, dx = s.x - q.x, dy = s.y - q.y, f = dx * Math.cos(q.h) + dy * Math.sin(q.h), o = dy * Math.cos(q.h) - dx * Math.sin(q.h), on = Math.abs(o) < RAMP.half && Math.abs(f) < RAMP.long / 2
     car.height = on ? (f / RAMP.long + 0.5) * RAMP.high : 0
     if (on && f > RAMP.long / 2 - 12 && s.vx * Math.cos(q.h) + s.vy * Math.sin(q.h) > J.fast) {
-      car.air = J.time
+      fly(car, J.time, J.high, RAMP.high)
       w.ev.push(['jump', car])
     }
   }
   meet(w, car)
-  // Flames behind a boost, a patch every so often.
-  if (w.guns && has(car, 'trail') && s.boost > 0 && car.height < 8 && (car.trail -= DT) <= 0) {
-    car.trail = TUNE.trail.every
-    if (w.hazards.length < TUNE.trail.most) drop(w, car, 'fire', TUNE.trail.life)
-  }
   if (s.laps > R.twisted && s.laps < R.laps && !car.time) twist(w)
   if (!car.time && s.laps >= R.laps) {
     car.time = R.t
@@ -379,22 +430,12 @@ function twist(w) {
   }
   w.ev.push(['twist', kind])
 }
-/** Leave something on the road just behind a car. */
-function drop(w, car, kind, life) {
-  const s = car.s, x = s.x - Math.cos(s.h) * 46, y = s.y - Math.sin(s.h) * 46, spot = s.on && wayAt([s.on], s, 60), [k] = near(x, y), [px, py, h] = side(k, 0)
-  const off = spot ? spot.off ?? 0 : (y - py) * Math.cos(h) - (x - px) * Math.sin(h)
-  w.hazards.push({ kind, ...(spot ? { way: s.on, i: spot.i } : {}), k, off, x, y, h: s.h, fx: x, fy: y, age: 0, life, by: car })
-}
 /** A car against what lies on the road. */
 function meet(w, car) {
   const s = car.s
   car.slick = Math.max(0, car.slick - DT)
   if (car.height > 8) return
   for (const z of w.hazards) {
-    if (z.kind === 'fire') {
-      if (z.by !== car && Math.hypot(s.x - z.x, s.y - z.y) < TUNE.trail.size + 12) ignite(w, car, TUNE.trail.burn * DT * 8, z.by)
-      continue
-    }
     if (z.age < RACE.twist.land || (z.by === car && z.age < 1.5)) continue
     const dx = s.x - z.x, dy = s.y - z.y
     if (z.kind === 'tyre') {

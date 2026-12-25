@@ -1,37 +1,38 @@
 // The gun, shown at the car instead of in a corner: a ring round it with one piece for each shot, and a badge
 // that jumps out over it when something big happens: a wreck that pays, the car frozen or on fire. Both are drawn on the 2D canvas over the race.
 
-import { GUNS, growth, loadTime } from './guns.js'
+import { GUNS, bigNext, growth, loadTime } from './guns.js'
 import { drawPart } from './icons.js'
-import { GROWN, healthOf, powerOf } from './parts.js'
+import { GROWN, has, healthOf, powerOf } from './parts.js'
 
 const DARK = '#1a1230', TAU = Math.PI * 2, clamp = (v) => Math.max(0, Math.min(1, v))
 /** The ring's colour is the ammo's, or the gun's own without any. */
 export const COLOURS = { blaster: '#ffcf33', burst: '#ffcf33', long: '#ff9ee0', scatter: '#ff8a3a', rocket: '#ff5a47', mines: '#ffc49a', boomerang: '#9dff5a', charge: '#fff08a', ice: '#8fe4ff', fire: '#ff7a2a', blast: '#ffb347', shock: '#c9a2ff', leech: '#ff6f9c', pierce: '#dff3ff', slug: '#d6b48a' }
+const BIG = '#ff6a1a'
 /** What a badge can say: { text, icon (a part's), colour }. */
 export const BADGES = {
   frozen: { text: 'Frozen', icon: 'ice', colour: COLOURS.ice },
   alight: { text: 'You are on fire', icon: 'fire', colour: COLOURS.fire },
   jolt: { text: 'Shocked', icon: 'shock', colour: COLOURS.shock },
-  primed: { text: 'Nitro ready', icon: 'nitro', colour: '#c98bff' },
+  wound: { text: 'Pull out!', icon: 'sling', colour: '#5ff0e6' },
   wreck: { text: 'Wreck', icon: 'damage', colour: COLOURS.blaster },
   leader: { text: 'Leader down', icon: 'damage', colour: COLOURS.blaster }
 }
 /** Seconds the badge stays over the car, and then takes to drop into the ring. */
 export const BADGE = { stay: 1.6, drop: 0.3 }
 
-/** What the ring shows: { size, full, colour, loading }, or null for a car with nothing to fire. full counts parts of a shot while it reloads. */
+/** What the ring shows: { size, full, colour, loading, big }, or null for a car with nothing to fire. full counts parts of a shot while it reloads; big: the last piece is a big shot, and 'next' once it is the only one left. */
 export function ringOf(car) {
   if (!car.gun || car.spin > 0) return null
   const { kind, n } = car.gun, { shots } = GUNS[kind], loading = car.load > 0
-  return { size: shots, loading, full: loading ? shots * clamp(1 - car.load / loadTime(car)) : n, colour: loading ? '#ffffff' : COLOURS[car.parts?.ammo ?? kind] }
+  return { size: shots, loading, full: loading ? shots * clamp(1 - car.load / loadTime(car)) : n, colour: loading ? '#ffffff' : COLOURS[car.parts?.ammo ?? kind], big: bigNext(car) ? 'next' : has(car, 'last') }
 }
 
 /** at: { x, y, k } on the screen, k being how long 50 units of track are there. */
 export function drawRing(g, car, at) {
   const ring = ringOf(car)
   if (!ring) return
-  const { size, full, colour, loading } = ring, r = at.k * 1.12, gap = size > 2 ? 0.16 : 0.12, step = TAU / size
+  const { size, full, colour, loading, big } = ring, r = at.k * 1.12, gap = size > 2 ? 0.16 : 0.12, step = TAU / size
   g.save()
   g.translate(at.x, at.y)
   // It lies on the road, and the camera looks down at a slant.
@@ -46,15 +47,45 @@ export function drawRing(g, car, at) {
   }
   for (let i = 0; i < size; i++) {
     const from = -Math.PI / 2 + i * step + gap / 2, long = step - gap, part = clamp(full - i)
-    arc(from - 0.05, from + long + 0.05, 0.29, DARK)
-    arc(from, from + long, 0.17, '#4a4068')
+    // The big one is fat and orange, and is the last to go.
+    const fat = big && !i ? (big === 'next' ? 0.36 : 0.26) : 0.17
+    arc(from - 0.05, from + long + 0.05, fat + 0.12, DARK)
+    arc(from, from + long, fat, '#4a4068')
     if (part > 0) {
       g.globalAlpha = loading ? 0.75 : 1
-      arc(from, from + long * part, 0.17, colour)
+      arc(from, from + long * part, fat, big && !i ? BIG : colour)
       g.globalAlpha = 1
     }
   }
   g.restore()
+}
+
+/** The arcs under the ring, for what a speed part has in store: [how full, colour, ready]. A slingshot shows only while it winds up. */
+export function storesOf(car) {
+  if (car.spin > 0) return []
+  const out = []
+  if (has(car, 'nitro')) out.push([car.tank, '#c98bff', car.tank >= 1])
+  if (has(car, 'jets')) out.push([car.tank, '#5fd0ff', car.tank >= 1])
+  if (has(car, 'sling') && car.sling > 0) out.push([car.sling, '#2fd0c8', car.sling >= 1])
+  return out
+}
+export function drawStores(g, car, at) {
+  storesOf(car).forEach(([full, colour, ready], i) => {
+    const r = at.k * (1.52 + i * 0.34), from = Math.PI * 0.84, to = Math.PI * 0.16
+    g.save()
+    g.translate(at.x, at.y)
+    g.scale(1, 0.8)
+    for (const [width, ink, end] of [[0.32, DARK, 1], [0.18, '#4a4068', 1], [0.18, ready ? '#ffffff' : colour, full], ...(ready ? [[0.1, colour, 1]] : [])]) {
+      if (!(end > 0)) continue
+      const more = width > 0.3 ? 0.04 : 0
+      g.lineWidth = at.k * width
+      g.strokeStyle = ink
+      g.beginPath()
+      g.arc(0, 0, r, from + more, from + (to - from) * end - more, true)
+      g.stroke()
+    }
+    g.restore()
+  })
 }
 
 /** The health bar's place above the ring: { x, y, w, h }. */

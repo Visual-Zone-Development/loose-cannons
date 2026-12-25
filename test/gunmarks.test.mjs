@@ -2,6 +2,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { healthOf } from '../parts.js'
 import { BADGE, BADGES, COLOURS, badgeAt, drawBadge, drawRing, drawWind, barAt, growthAt, healthMark, ringOf } from '../gunmarks.js'
 import { AMMO, GUNS, giveGun } from '../guns.js'
 
@@ -91,9 +92,9 @@ test('your health shows above the ring, clear of it, all of the time, and a burn
   // The weapon's bar lies over it, and doesn't touch it.
   const g = growthAt(at)
   assert.ok(g.y + g.h < b.y && g.h > 4)
-  const car = { health: 100, spin: 0, burn: 0, parts: {} }
+  const car = { health: healthOf(), spin: 0, burn: 0, parts: {} }
   assert.equal(healthMark(car).left, 1)
-  assert.equal(healthMark({ ...car, health: 70, parts: { armour: 1 } }).left, 0.5)
+  assert.equal(healthMark({ ...car, health: healthOf() / 2 }).left, 0.5)
   const calm = healthMark({ ...car, health: 60 }), hot = healthMark({ ...car, health: 60, burn: 1 })
   assert.ok(!calm.burning && hot.burning && hot.colour !== calm.colour)
   assert.equal(healthMark({ ...car, spin: 1 }), null)

@@ -3,7 +3,7 @@
 // Nothing here draws; eventview.js shows it. What a car's upgrades take off is in parts.js.
 import { harm } from './guns.js'
 import { side } from './course.js'
-import { ease, has } from './parts.js'
+import { TUNE } from './parts.js'
 import { WAY, waySide, wayAt } from './ways.js'
 import { DT, HALF, N, START, clamp, lerp } from './sim.js'
 
@@ -27,8 +27,8 @@ export const EVENT = {
   // long: the crack, along the road; in: how far past the middle it reaches, as a share of half the road; slab: [middle as a share, half as wide, how long].
   // stuck: seconds spent climbing out.
   quake: { again: [8, 5.5], shake: 1.3, long: 64, in: 0.2, slab: [0.42, 34, 66], each: [7, 2], clear: 72, apart: 46, grip: 0.45, slow: 0.15, stuck: 1, harm: 24, fast: 280 },
-  // show: how long the shadow is there; more: what Big lights add to that for each level.
-  meteor: { again: [0.75, 0.48], show: 1.35, more: 0.35, size: 78, harm: 32, slow: 0.15, stuck: 0.7, push: 200, crater: 54, lasts: 40, most: 40, room: 100, top: 0.6, grip: 0.45, drag: 1.9, rough: 5 },
+  // show: how long the shadow is there.
+  meteor: { again: [0.75, 0.48], show: 1.5, size: 78, harm: 32, slow: 0.15, stuck: 0.7, push: 200, crater: 54, lasts: 40, most: 40, room: 100, top: 0.6, grip: 0.45, drag: 1.9, rough: 5 },
   // stays: before it goes somewhere else; arrives: its light harms nobody yet; back: points of road.
   ufo: { again: [1.6, 0.9], stays: 7, arrives: 1.1, ahead: 62, pace: 7, swing: 2.3, reach: 0.6, size: 74, most: [1, 2], hold: 1.6, high: 120, back: 42, after: 250, safe: 1.2, harm: 10 }
 }
@@ -120,10 +120,10 @@ function quake(w, st, next) {
         break
       }
       if (Math.abs(f) > Q.long / 2 || o < a || o > b) continue
-      stun(car, Q.slow, Q.stuck, ease(car, 'susp'), true)
+      stun(car, Q.slow, Q.stuck, TUNE.ease.susp, true)
       car.fell = Q.stuck + 0.8
       w.ev.push(['fell', car])
-      if (w.guns) harm(w, car, Q.harm * (1 - ease(car, 'susp')), null, true)
+      if (w.guns) harm(w, car, Q.harm * (1 - TUNE.ease.susp), null, true)
       break
     }
   }
@@ -141,7 +141,7 @@ function meteor(w, st, next) {
   const M = EVENT.meteor
   if (st.wait <= 0) {
     next()
-    const all = racing(w), car = all[Math.floor(st.dice() * all.length)], t = M.show + M.more * 2
+    const all = racing(w), car = all[Math.floor(st.dice() * all.length)], t = M.show + 0.05
     // About where that car will be, in time to go round.
     if (car) {
       const q = aheadOf(w, car, Math.round((Math.hypot(car.s.vx, car.s.vy) * t) / 10.6 + 4 + st.dice() * 14), (st.dice() - 0.5) * 1.5)
@@ -154,9 +154,9 @@ function meteor(w, st, next) {
     for (const car of w.cars) {
       const dx = car.s.x - q.x, dy = car.s.y - q.y, d = Math.hypot(dx, dy) || 1
       if (d > M.size || car.height > 8 || car.time || car.held > 0) continue
-      stun(car, M.slow, M.stuck, ease(car, 'weight'))
-      car.s.vx += (dx / d) * M.push * (1 - ease(car, 'weight'))
-      car.s.vy += (dy / d) * M.push * (1 - ease(car, 'weight'))
+      stun(car, M.slow, M.stuck, TUNE.ease.weight)
+      car.s.vx += (dx / d) * M.push * (1 - TUNE.ease.weight)
+      car.s.vy += (dy / d) * M.push * (1 - TUNE.ease.weight)
       if (w.guns) harm(w, car, M.harm)
       w.ev.push(['struck', car, 'rock'])
     }
@@ -170,11 +170,11 @@ function meteor(w, st, next) {
     const rough = !(car.height > 8) && st.craters.some((q) => Math.hypot(car.s.x - q.x, car.s.y - q.y) < M.crater)
     if (rough && !car.rough) {
       w.ev.push(['rough', car])
-      if (w.guns) harm(w, car, M.rough * (1 - ease(car, 'susp')), null, true)
+      if (w.guns) harm(w, car, M.rough * (1 - TUNE.ease.susp), null, true)
     }
     car.rough = rough
     if (!rough) continue
-    const drag = Math.exp(-M.drag * (1 - ease(car, 'susp')) * DT)
+    const drag = Math.exp(-M.drag * (1 - TUNE.ease.susp) * DT)
     car.s.vx *= drag
     car.s.vy *= drag
   }
@@ -215,7 +215,7 @@ function stun(car, slow, time, less, deep = false) {
 }
 /** Up it goes; let() sets it down again. */
 function lift(w, car) {
-  const s = car.s, less = 1 - ease(car, 'weight')
+  const s = car.s, less = 1 - TUNE.ease.weight
   car.held = car.heldFor = EVENT.ufo.hold * less
   car.heldAt = { x: s.x, y: s.y, h: s.h, back: EVENT.ufo.back * less }
   Object.assign(s, { vx: 0, vy: 0, boost: 0, charge: 0, drift: false, yaw: 0 })
@@ -253,12 +253,12 @@ export function eventful(w, car, C) {
   const st = w.event
   if (!st?.on || car.air > 0) return C
   if (car.rough) {
-    const M = EVENT.meteor, e = ease(car, 'susp'), g = has(car, 'leap') ? 1 : lerp(M.grip, 1, e)
+    const M = EVENT.meteor, e = TUNE.ease.susp, g = lerp(M.grip, 1, e)
     return { ...C, top: C.top * lerp(M.top, 1, e), grip: C.grip * g, driftGrip: C.driftGrip * g }
   }
   // While the ground shakes nothing holds the road as it should.
   if (st.shake > 0) {
-    const g = lerp(EVENT.quake.grip, 1, ease(car, 'susp'))
+    const g = lerp(EVENT.quake.grip, 1, TUNE.ease.susp)
     return { ...C, grip: C.grip * g, driftGrip: C.driftGrip * g }
   }
   return C
@@ -276,8 +276,3 @@ export function pastCracks(w, way, at, lane) {
   }
   return lane
 }
-/** Everything there is to look out for now, for the map: [{ x, y }]. */
-export const dangers = (w) => [
-  ...(w.event?.on ? [...w.event.rocks, ...w.event.craters, ...w.event.cracks, ...w.event.saucers] : []),
-  ...(w.storm?.amt > 0.3 ? [...w.storm.puddles, ...w.storm.strikes] : [])
-]

@@ -63,7 +63,7 @@ function saucerModel() {
   return g
 }
 
-/** pool, away: from view.js. Returns draw(world, dt, { puff, lights }): lights is the player's level of Big lights. */
+/** pool, away: from view.js. Returns draw(world, dt, { puff }). */
 export function createEventView(moving, pool, away) {
   const M = EVENT.meteor, shadows = pool(moving, () => {
     const g = new THREE.Group(), fill = disc(M.size, flat('#1a0f26', 0.6)), rim = ring(M.size - 6, M.size, flat('#ffb347', 1)), closing = ring(0.93, 1, flat('#ffe27a', 1))
@@ -80,7 +80,7 @@ export function createEventView(moving, pool, away) {
     }
     cracks.clear()
   }
-  return (world, dt, { puff, lights = 0 }) => {
+  return (world, dt, { puff }) => {
     const st = world?.event, t = world?.t ?? 0
     // Cracks are cut to their road, so each has a mesh of its own while it is there.
     for (const [q, g] of cracks) if (!st?.cracks.includes(q)) {
@@ -109,7 +109,7 @@ export function createEventView(moving, pool, away) {
         puff(q.x - Math.sin(q.h) * o, q.y + Math.cos(q.h) * o, 0, 0, 0.7, 9, '#cbb6a6', 6, 50)
       }
     }
-    const see = M.show + M.more * lights, falling = (st?.rocks ?? []).filter((q) => q.t < see)
+    const see = M.show, falling = (st?.rocks ?? []).filter((q) => q.t < see)
     shadows(falling.length, (g, i) => {
       const q = falling[i], f = clamp(1 - q.t / see, 0, 1)
       g.position.set(q.x, 4.6, q.y)
