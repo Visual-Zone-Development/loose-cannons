@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.31.0*
+*Status: a test, not the game · Version: 0.32.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -162,7 +162,7 @@ mock-ups: all six kinds, and "a real change" to the driving. Rules and every num
 | Timber Valley | Autumn gale | The least grip after snow, and puddles of mud |
 | Driftwood Coast | Sea fog | Lies in banks with clear road between. In a bank you see a little way, and no gun's aim bends towards you. The lighthouse beam goes round and shines through |
 | Pinewood Pass | Blizzard | Fresh snow is deep, slow and the slipperiest; where cars have been it is nearly dry for about 38 s, so whoever leads ploughs for the rest |
-| Lantern Loop | Night storm | Dark but for headlights, with puddles and lightning |
+| Lantern Loop | Thunderstorm, at night | As Picnic Park, by headlights |
 
 - **What it does to the car:** at full strength the grip is 26 to 48% of dry, a drift holds less, cars pick up speed more slowly, and a slide
   gives back less of its speed (`carry`). That last one is what costs time: less grip alone cost a good driver about a second a race, and 0.17.0 made
@@ -176,6 +176,15 @@ mock-ups: all six kinds, and "a real change" to the driving. Rules and every num
 - **Fair to see:** cars show through sand and a little through fog, the ramp stays clear of snow, and rivals steer round the same lightning and puddles. Reduced shake also softens the flash.
 - Surprise cup tracks have one about half the time, chosen by their setting. Switchback and the four fighting tracks have none.
 - Car setup → Storms turns them off. Best times with and without are kept apart.
+
+## Day and night
+**Every map can be raced by day or night, in any storm, any event or none, and so must every new one** (the owner, 2026-12-25). The hour is a matter of its own (`HOURS` in `storm.js`,
+`world.hour`), laid over whatever the storm does to the light (`NIGHT` in `land.js`).
+- `newWorld({ storm: 'snow', hour: 'night', event: … })` sets any of it up on any track. A map's own `storm` and `hour` in `tracks.js` are only what it brings when nobody chooses.
+- `test/hours.test.mjs` reads the list of maps and races each in all nine skies, half of them by day and half by night, so a new map is checked by being in the list.
+- At night everyone has headlights, and rivals see about half as well. How a car drives never changes with the hour.
+- A cup is all day or all night: the hour of the map that lends it its weather, or one time in three for the Surprise and Chaos cups. The old Night storm is now a thunderstorm at night.
+- **Still to come:** the screen where a single race's map, hour and sky are chosen. Three working mock-ups await the owner's pick.
 
 ## The Chaos cup
 Three made-up tracks and one disaster for the whole cup, picked by chance, worse in every race (`CHAOS`). The owner asked for events that mix races up, "maybe earthquakes, meteor strikes, supernatural
@@ -355,6 +364,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.32.0: Day and night, apart from the weather: every map in any storm or event at either hour. Some cups are at night.
 - 0.31.0: Five parts you can feel: nitro, slingshot, jump jets, twin guns and a big last shot. What the old parts did is built into every car, a little.
 - 0.30.0: One storm or disaster for a whole cup, gentle in the first race and at its worst in the last. No more hay, and no repairs on the road. A hard crash into a barrier broke off its own sound and that frame's picture (since 0.28.0): fixed.
 - 0.29.0: The garage: your car, three parts, pick one and see it bolted on. The weapon grows as you hit people instead of being upgraded in a shop.

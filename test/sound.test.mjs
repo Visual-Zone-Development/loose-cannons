@@ -135,7 +135,7 @@ test('the engine climbs with speed, drops at each change of gear, and is silent 
 })
 
 test('every storm is heard, and fades with the storm', async () => {
-  for (const kind of ['rain', 'night', 'mud', 'sand', 'snow', 'fog']) {
+  for (const kind of ['rain', 'mud', 'sand', 'snow', 'fog']) {
     const audio = deaf(), sounds = createCarSounds(audio)
     await sounds.ready
     sounds.weather(null)

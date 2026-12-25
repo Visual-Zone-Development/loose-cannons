@@ -18,9 +18,12 @@ export const STORMS = {
   mud: { name: 'Autumn gale', grip: 0.34, drift: 0.5, accel: 0.64, top: 0.89, carry: 0.7, puddles: true },
   fog: { name: 'Sea fog', tip: 'Rivals cannot aim at you inside it', banks: true, grip: 0.42, drift: 0.56, accel: 0.76, top: 0.92, carry: 0.72 },
   // In snow these are for fresh snow, deep and slow; where cars have been it is nearly as good as dry.
-  snow: { name: 'Blizzard', tip: 'Follow the tracks', dim: 0.2, grip: 0.26, drift: 0.42, accel: 0.5, top: 0.78, carry: 0.68, clears: true },
-  night: { name: 'Night storm', dim: 0.55, grip: 0.42, drift: 0.57, accel: 0.78, top: 0.92, carry: 0.74, puddles: true, lightning: true }
+  snow: { name: 'Blizzard', tip: 'Follow the tracks', dim: 0.2, grip: 0.26, drift: 0.42, accel: 0.5, top: 0.78, carry: 0.68, clears: true }
 }
+/** The time of day, which is a matter of its own: any map, storm or event goes with either. dim: how much less rivals see. */
+export const HOURS = { day: { name: 'Day', dim: 0 }, night: { name: 'Night', dim: 0.55 } }
+/** The hour a map is at unless someone asks for another. */
+export const hourHere = () => MAPS.find((q) => q.id === trackId)?.hour ?? 'day'
 /** How strong a storm is in each race of a cup, from start to finish: the same one all through, and worse every race. */
 export const STAGES = [0.25, 0.65, 1]
 /** Tuning. Laps are counted as the leader's distance; seconds and world units otherwise. */
@@ -36,7 +39,7 @@ export const WEATHER = {
   lamp: { turn: 0.55, wide: 0.17, reach: 3200 }
 }
 /** Which storm a made-up track gets, by its setting: one of these, or none, by chance. */
-const BY_SETTING = { circuit: ['rain'], forest: ['mud', 'snow'], seaside: ['sand', 'fog'], dusk: ['night', 'rain'] }
+const BY_SETTING = { circuit: ['rain'], forest: ['mud', 'snow'], seaside: ['sand', 'fog'], dusk: ['rain'] }
 /** Across the road the mask has this many cells, for the track and for each way in turn. */
 export const LANES = 16
 
@@ -107,7 +110,10 @@ export function fogAt(st, x, y) {
 /** Whether a car is out of sight in a bank of fog: no gun can lock on to it there. */
 export const hidden = (w, car) => fogAt(w.storm, car.s.x, car.s.y) > WEATHER.bank.deep
 /** How little a computer driver sees of the road, 0 to 1. */
-export const blind = (w, car) => (w.storm ? Math.max((w.storm.dim ?? 0) * w.storm.amt, fogAt(w.storm, car.s.x, car.s.y)) * (1 - TUNE.ease.lights) : 0)
+export const blind = (w, car) => {
+  const dark = HOURS[w.hour]?.dim ?? 0, st = w.storm
+  return dark || st ? Math.max(dark, st ? (st.dim ?? 0) * st.amt : 0, st ? fogAt(st, car.s.x, car.s.y) : 0) * (1 - TUNE.ease.lights) : 0
+}
 /** The best line through snow near this one: where cars have been, unless it is far to go for. at: a point of the way, or of the track. */
 export function clearLane(w, way, at, lane, wide) {
   const st = w.storm, row = way ? w.ways.indexOf(way) + 1 : 0

@@ -3,8 +3,9 @@
   "id": "top-down-racer",
   "name": "Top-Down Racer",
   "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Pick your road at every fork, pick a weapon that grows as you hit people, bolt nitro, jump jets or twin guns on your car before each race, and shoot open the shortcut. Six hilly maps in two cups, with cliffs and waterfalls, each with its own landmark and its own storm, a Surprise cup with a different track every race, and a Chaos cup with earthquakes, meteors or flying saucers. Every cup starts gentle and ends wild. On four more tracks you can fight as well. Duel with charged shots everyone sees coming, set off traps beside the track, or lob bombs where they are about to be. This is a test build: try it all and tune the car until it feels right.",
-  "version": "0.31.0",
+  "version": "0.32.0",
   "whatsNew": {
+    "0.32.0": "Night racing: any cup can now fall at night, with headlights on, in a blizzard, a sandstorm or under falling meteors",
     "0.31.0": "Five new parts you can feel at once. Hold for nitro and refill it by drifting, sling yourself out from behind a car, leap over everyone on jump jets, fire twin guns, or make the last shot of every clip a big one that throws cars into the air. What the old parts did is now built into every car",
     "0.30.0": "Every cup now has one storm or disaster from start to finish: gentle in the first race, stronger in the second and at its worst in the last. Hay and the repairs on the road are gone, so there is less to think about while you race. Crashing hard into a barrier can be heard again and no longer makes the picture skip",
     "0.29.0": "A new garage: your own car on a turntable and just three parts to choose from. Point at one to see it on the car, pick it and it bolts on. Your weapon now grows during the race as you hit people, and you can see what parts your rivals have",
@@ -23,8 +24,7 @@
     "0.17.0": "Storms are much tougher: far less grip, slides that cost you speed, more puddles, stronger gusts, twice the lightning, and thicker fog and sand. Every race now goes round clockwise. Changing track on the title screen no longer freezes the game",
     "0.16.0": "Every map now climbs into the hills: roads on ledges, cliffs between them and waterfalls down the rock. Uphill is a little slower, downhill a little quicker. Meadows, grass, stones and old skid marks fill in the rest",
     "0.15.0": "Storms! Lap one is dry, then the weather turns, and by the last lap it is at full strength. Each map has its own: thunder and puddles, sand and gusts, mud, sea fog, a blizzard, and a night storm driven by headlights. Turn them off in Car setup if you like it dry",
-    "0.14.0": "Every map now has a landmark: hot-air balloons, a giant sandcastle, an axe stuck in a huge stump, a lighthouse, a steam train and a pagoda. The roadsides match, from picnic blankets to glowing lanterns",
-    "0.13.0": "Six race maps that are always there, in two new cups. Forks are now long roads of their own that part and meet again, lanes are wider still, and where the roads join there is a full row of guns and hay on both sides. The Surprise cup still mixes things up"
+    "0.14.0": "Every map now has a landmark: hot-air balloons, a giant sandcastle, an axe stuck in a huge stump, a lighthouse, a steam train and a pagoda. The roadsides match, from picnic blankets to glowing lanterns"
   },
   "entry": {
     "web": "index.html"

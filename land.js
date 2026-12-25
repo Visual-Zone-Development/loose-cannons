@@ -24,12 +24,13 @@ export const U = {
 /** How each storm looks at full strength: the light, the ground, how far you see, and what falls. */
 const LOOKS = {
   rain: { sky: '#8794c4', bounce: '#454a70', sun: '#b4c0e0', power: 0.32, fill: 0.75, wet: 1, mirror: '#7f9fe6', fog: 0.35, fogC: '#59658c', see: [440, 980], spray: '#cfdcf5' },
-  night: { sky: '#5a6cc0', bounce: '#2a2450', sun: '#8ea4ff', power: 0.2, fill: 0.58, wet: 1, mirror: '#5367b4', beams: 1, fog: 0.5, fogC: '#101330', see: [330, 780], spray: '#8d9fd8' },
   snow: { sky: '#c8d4ff', bounce: '#8088b0', sun: '#ffeedd', power: 0.5, fill: 0.85, snow: 1, fog: 0.55, fogC: '#cdd8ec', see: [360, 820], spray: '#ffffff' },
   sand: { sky: '#ffd9a0', bounce: '#a06a40', sun: '#ffc27a', power: 0.62, fill: 0.85, dust: 0.85, fog: 0.8, fogC: '#dca765', see: [270, 660], spray: '#e6bb7c' },
   fog: { sky: '#d4deea', bounce: '#8890a8', sun: '#fff0e0', power: 0.34, fill: 0.95, wet: 0.45, mirror: '#c4d2e0', fog: 0.92, fogC: '#c3cfda', see: [250, 560], spray: '#dfe7ee' },
   mud: { sky: '#b0a0c0', bounce: '#6a4a50', sun: '#ffb070', power: 0.55, fill: 0.8, wet: 0.85, mirror: '#b0a4b8', fog: 0.3, fogC: '#8a6a60', see: [440, 980], spray: '#b4683c' }
 }
+/** What the night makes of any of them, and of a dry sky. */
+const NIGHT = { sky: '#5a6cc0', bounce: '#2a2450', sun: '#8ea4ff', power: 0.2, fill: 0.58, mirror: '#5367b4', fog: 0.5, fogC: '#101330', see: [360, 820] }
 export const sprayOf = (storm) => (storm?.amt > 0.15 ? LOOKS[storm.kind].spray : null)
 
 /** The land's height at a spot. It comes in two parts, tall steps and what is left, to stay exact in a small texture. */
@@ -176,22 +177,32 @@ export function layHills(hills) {
 }
 let masks = null
 let hazes = null
-/** Set the scene's light and the ground to the storm as it is now; without one, back to a dry day. flash: 0 to 1, lightning. */
-export function applyWeather(place, storm, { limit, flash = 0, me = null, far = 1 }) {
-  const t = storm?.amt ?? 0, L = t ? LOOKS[storm.kind] : {}, C = place.C, mix = (a, b) => place.tint.set(a).lerp(place.other.set(b ?? a), t)
-  place.hemi.color.copy(mix(C.sky, L.sky))
-  place.hemi.groundColor.copy(mix(C.bounce, L.bounce))
-  place.hemi.intensity = C.fill * (1 + ((L.fill ?? 1) - 1) * t) + flash * 2.6
-  place.sun.color.copy(mix(C.sun, L.sun))
-  place.sun.intensity = C.power * (1 + ((L.power ?? 1) - 1) * t)
+/** Set the scene's light and the ground to the storm as it is now; without one, back to a dry day, or a clear night. flash: 0 to 1, lightning. */
+export function applyWeather(place, storm, { limit, flash = 0, me = null, far = 1, hour = 'day' }) {
+  const t = storm?.amt ?? 0, L = t ? LOOKS[storm.kind] : {}, C = place.C, dark = hour === 'night'
+  // The day's colour, towards the storm's, and then most of the way to the night's.
+  const mix = (a, b, n) => (place.tint.set(a).lerp(place.other.set(b ?? a), t), dark ? place.tint.lerp(place.other.set(n), 0.88) : place.tint)
+  const less = (day, k) => { const f = 1 + ((L[k] ?? 1) - 1) * t; return day * (dark ? NIGHT[k] * (0.7 + 0.3 * f) : f) }
+  place.hemi.color.copy(mix(C.sky, L.sky, NIGHT.sky))
+  place.hemi.groundColor.copy(mix(C.bounce, L.bounce, NIGHT.bounce))
+  place.hemi.intensity = less(C.fill, 'fill') + flash * 2.6
+  place.sun.color.copy(mix(C.sun, L.sun, NIGHT.sun))
+  place.sun.intensity = less(C.power, 'power')
   U.uAmount.value = t
   // Old ruts and rubber don't show through snow.
   place.rubber.opacity = 0.15 * (1 - (L.snow ?? 0) * t)
   place.ruts.opacity = 0.45 * (1 - (L.snow ?? 0) * t * 0.85)
-  for (const [u, k] of [['uSnow', 'snow'], ['uWet', 'wet'], ['uDust', 'dust'], ['uFog', 'fog'], ['uBeams', 'beams']]) U[u].value = (L[k] ?? 0) * t
+  for (const [u, k] of [['uSnow', 'snow'], ['uWet', 'wet'], ['uDust', 'dust'], ['uFog', 'fog']]) U[u].value = (L[k] ?? 0) * t
+  // Snow throws the headlights back: half as bright there, or it is only white.
+  U.uBeams.value = dark ? 1 - 0.55 * (L.snow ?? 0) * t : 0
+  if (dark) U.uFog.value = Math.max(U.uFog.value, NIGHT.fog)
   U.uBanks.value = storm?.haze ? t : 0
   // Big lights: further through fog, dust and dark.
   U.uEye.value = far
+  const see = (i) => { const wide = t ? L.see[i] * (2 - t) : 1e5; return (dark ? Math.min(wide, NIGHT.see[i]) : wide) * far }
+  U.uFogC.value.copy(rgb(dark ? place.tint.set(L.fogC ?? NIGHT.fogC).lerp(place.other.set(NIGHT.fogC), 0.8) : L.fogC ?? '#c8d2dc'))
+  // The fog closes in as it builds.
+  U.uSee.value.set(see(0), see(1))
   if (!t) return
   if (storm.haze) {
     const q = storm.haze, { lamp } = storm
@@ -211,10 +222,7 @@ export function applyWeather(place, storm, { limit, flash = 0, me = null, far = 
     U.uLampOn.value = lamp ? t : 0
     if (lamp) U.uLamp.value.set(lamp.x, lamp.y, lamp.a)
   }
-  U.uFogC.value.copy(rgb(L.fogC))
-  if (L.mirror) U.uSky.value.copy(rgb(L.mirror))
-  // The fog closes in as it builds.
-  U.uSee.value.set(L.see[0] * (2 - t) * far, L.see[1] * (2 - t) * far)
+  if (L.mirror) U.uSky.value.copy(rgb(dark ? NIGHT.mirror : L.mirror))
   const m = storm.mask
   if (masks?.of !== m) {
     masks?.map.dispose()
@@ -235,7 +243,6 @@ export function applyWeather(place, storm, { limit, flash = 0, me = null, far = 
 /** Rain, snow, sand or leaves in the air round the camera: how many, how big, how fast (x, y, z a second), colour, how solid. */
 const FALLS = {
   rain: { n: 700, size: [1.3, 78, 1.3], speed: [-120, -1500, 130], colours: ['#cfe0ff'], solid: 0.5 },
-  night: { n: 700, size: [1.2, 78, 1.2], speed: [-120, -1500, 130], colours: ['#a8bcff'], solid: 0.42 },
   snow: { n: 800, size: [5.5, 5.5, 5.5], speed: [-170, -190, 60], colours: ['#ffffff'], solid: 0.95 },
   sand: { n: 380, size: [120, 1.6, 2], speed: [900, -30, 0], colours: ['#ffe3b0'], solid: 0.4, blown: true },
   mud: { n: 340, size: [11, 2, 7], speed: [420, -130, 160], colours: ['#e8792b', '#d9402f', '#f2b33d', '#b8541f'], solid: 1, tumble: true }

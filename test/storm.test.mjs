@@ -7,7 +7,7 @@ import { newWorld, stepWorld } from '../combat.js'
 import { goodTrack } from '../maker.js'
 import { MAPS } from '../tracks.js'
 import { SKILL, racer } from '../race.js'
-import { LANES, STAGES, STORMS, WEATHER, blind, clearLane, fogAt, hidden, moveStorm, stormHere, stormy, under, waterline } from '../storm.js'
+import { HOURS, LANES, STAGES, STORMS, WEATHER, blind, clearLane, fogAt, hidden, moveStorm, stormHere, stormy, under, waterline } from '../storm.js'
 import { GUNS, giveGun } from '../guns.js'
 import { noIn } from '../sim.js'
 
@@ -35,8 +35,8 @@ function race(id, { storm = true, seed = 77773, how = 'drift' } = {}) {
 }
 const raced = Object.fromEntries(MAPS.map((q) => [q.id, race(q.id)]))
 
-test('each set map has a storm of its own, and a race without storms has none', () => {
-  assert.deepEqual(MAPS.map((q) => q.storm).sort(), Object.keys(STORMS).sort())
+test('each set map brings a storm, no storm is left without a map, and a race without storms has none', () => {
+  assert.deepEqual([...new Set(MAPS.map((q) => q.storm))].sort(), Object.keys(STORMS).sort())
   for (const q of MAPS) {
     assert.equal(world(q.id).storm.kind, q.storm)
     assert.equal(world(q.id, 7, { storm: false }).storm, null)
@@ -208,18 +208,18 @@ test('no gun bends towards a car in a bank of fog, until the lighthouse finds it
 })
 test('rivals see less in fog and darkness, and it costs them time that it does not cost a driver who sees', () => {
   const w = world('lantern')
-  assert.equal(blind(w, w.cars[1]), 0)
-  w.storm.amt = 1
-  assert.ok(blind(w, w.cars[1]) > 0.4)
+  assert.equal(w.hour, 'night')
+  assert.ok(blind(w, w.cars[1]) > 0.35)
+  assert.equal(blind(world('lantern', 77773, { hour: 'day' }), w.cars[1]), 0)
   const last = (dim) => {
-    const was = STORMS.night.dim
-    STORMS.night.dim = dim
+    const was = HOURS.night.dim
+    HOURS.night.dim = dim
     let sum = 0
     for (const seed of [77773, 1234567]) sum += race('lantern', { seed }).w.cars.slice(1).reduce((a, c) => a + c.time, 0) / 6
-    STORMS.night.dim = was
+    HOURS.night.dim = was
     return sum
   }
-  const seeing = last(0), dim = last(STORMS.night.dim)
+  const seeing = last(0), dim = last(HOURS.night.dim)
   assert.ok(dim > seeing + 0.4 && dim < seeing + 6, `${dim.toFixed(1)} against ${seeing.toFixed(1)}`)
 })
 test('in a cup the same storm is there all race long, gentle in the first race and at its worst in the last', () => {

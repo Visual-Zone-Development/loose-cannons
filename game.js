@@ -104,10 +104,14 @@ function placeTrack() {
   else if (cup.maps) setTrack(cup.maps[cup.race])
   else newTrack()
 }
-/** What a whole cup has, race after race and stronger each time: one event for the Chaos cup, one storm for the others, of those its maps have. */
+/** What a whole cup has, race after race and stronger each time: one event for the Chaos cup, one storm for the others, of those its maps have; and day or night. */
 function themeOf(id) {
   const one = (list) => list[Math.floor(Math.random() * list.length)]
-  return CUPS[id].events ? { event: one(Object.keys(EVENTS)), weather: null } : { event: null, weather: one(CUPS[id].maps?.map((q) => MAPS.find((m) => m.id === q).storm) ?? Object.keys(STORMS)) }
+  const maps = CUPS[id].maps?.map((q) => MAPS.find((m) => m.id === q)), hour = Math.random() < 1 / 3 ? 'night' : 'day'
+  if (CUPS[id].events) return { event: one(Object.keys(EVENTS)), weather: null, hour }
+  // One of its maps lends the cup its weather and its hour.
+  if (maps) return (({ storm, hour = 'day' }) => ({ event: null, weather: storm, hour }))(one(maps))
+  return { event: null, weather: one(Object.keys(STORMS)), hour }
 }
 /** A cup starts afresh; a single track has none. */
 function startCup() {
@@ -342,7 +346,7 @@ function aboutRace() {
     ground: GROUNDS[id] ?? '#4b7a45',
     line: cup ? `Race ${cup.race + 1} of ${CUP_RACES} in the ${cup.name}, on ${LEVELS[save.data.level].name}.` : map ? `A single race, on ${LEVELS[save.data.level].name}.` : 'Practice',
     note: map ? map.note : cup ? 'A track nobody has seen before.' : noteOf(id),
-    storm: cup ? strength() : !save.data.storms ? (map ? 'Dry all the way' : '') : map ? `${STORMS[map.storm].name} from lap two` : '',
+    storm: cup ? strength() : !save.data.storms ? (map ? 'Dry all the way' : '') : map ? `${STORMS[map.storm].name} from lap two${map.hour === 'night' ? ', at night' : ''}` : '',
     ...(cup ? { races: cupRaces(), table: cupTable() } : {}),
     ...road
   }
@@ -430,7 +434,7 @@ function restart() {
   if (cup && save.data.guns && !cup.armed) arm()
   // In a cup, what was picked; in a race on its own, what was chosen in the garage, and as many parts for each rival.
   const parts = cup ? cup.parts : dealParts(kitParts(), save.data.rivals)
-  world = newWorld({ parts, rivals: save.data.rivals, mode: save.data.mode, aim: save.data.aim, rush: save.data.rush, round: cup?.race ?? 2, guns: save.data.guns, storm: save.data.storms && (cup?.weather ?? true), event: cup?.event ?? null, stage: cup ? cup.race : null, level: save.data.level, seed: 1 + Math.floor(Math.random() * 1e9) })
+  world = newWorld({ parts, rivals: save.data.rivals, mode: save.data.mode, aim: save.data.aim, rush: save.data.rush, round: cup?.race ?? 2, guns: save.data.guns, storm: save.data.storms && (cup?.weather ?? true), event: cup?.event ?? null, stage: cup ? cup.race : null, hour: cup?.hour ?? null, level: save.data.level, seed: 1 + Math.floor(Math.random() * 1e9) })
   sim = world.cars[0].s
   view.reset(sim)
   acc = 0
@@ -507,7 +511,10 @@ function tryOn() {
   change = { parts: id ? take(shop, id) : cup.parts[0], drop: null }
 }
 /** What the cup in hand brings: { kind, name }, kind being null in the dry. The same in all its races. */
-const brings = () => (cup.event ? { kind: cup.event, name: EVENTS[cup.event].name } : save.data.storms ? { kind: cup.weather, name: STORMS[cup.weather].name } : { kind: null, name: 'Dry all the way' })
+const brings = () => {
+  const [kind, name] = cup.event ? [cup.event, EVENTS[cup.event].name] : save.data.storms ? [cup.weather, STORMS[cup.weather].name] : [null, 'Dry all the way']
+  return { kind, name: cup.hour === 'night' ? `${name} at night` : name }
+}
 /** How strong it is in race i. */
 const MUCH = ['gentle', 'stronger', 'at its worst']
 const strength = (i = cup.race) => (brings().kind ? `${brings().name}, ${MUCH[i]}` : brings().name)

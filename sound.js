@@ -4,7 +4,7 @@
 import { CUTS, RATE } from './sounds/cuts.js'
 
 /** What each storm sounds like: the rain recording, then the wind's loudness, pitch and how narrow it is. */
-const SKIES = { rain: [0.75, 0.22, 420, 1.2], night: [0.75, 0.22, 420, 1.2], mud: [0.6, 0.3, 300, 1], sand: [0, 0.75, 900, 0.8], snow: [0, 0.8, 520, 1.6], fog: [0, 0.4, 240, 1] }
+const SKIES = { rain: [0.75, 0.22, 420, 1.2], mud: [0.6, 0.3, 300, 1], sand: [0, 0.75, 900, 0.8], snow: [0, 0.8, 520, 1.6], fog: [0, 0.4, 240, 1] }
 /** How loud each kind of sound is, so that nothing buries the rest. */
 const LEVEL = { drift: 0.95, guns: 0.85, hits: 1, calls: 1, storm: 1.1, tools: 1 }
 const ENGINE = 0.27, WEATHER = 0.6
