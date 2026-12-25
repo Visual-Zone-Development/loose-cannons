@@ -80,6 +80,22 @@ test('the weapons fit every shape and text size, and each can be reached', () =>
   for (const way of ['right', 'right', 'right', 'down', 'left', 'left', 'left', 'up', 'up', 'down', 'right', 'right', 'right', 'up']) press(menu, way), seen.add(menu.selected.id)
   assert.equal(seen.size, GUN_IDS.length + 1, `${name}: ${[...seen]}`)
 }))
+test('the single race screen fits every shape and text size, starts with one press, and its rows change with left and right', () => each((look, fit, name) => {
+  for (const rows of [['map', 'hour', 'sky', 'level'], ['race', 'map', 'hour', 'sky', 'level']]) {
+    const value = (id) => ({ id, label: id, type: 'choice', value: 0, options: [0, 1, 2].map((v) => ({ value: v, label: String(v) })) })
+    const menu = createMenu([...rows.map(value), ...(rows.length < 5 ? [{ id: 'car', label: 'Your car', shows: 'Blaster' }] : []), { id: 'luck', label: 'Surprise me' }, { id: 'start', label: 'Start race' }, { id: 'back', label: 'Back' }], { style: 'console' })
+    menu.place({ look: look.live(() => ({})) })
+    sound(menu, fit, `single race, ${name}`)
+    menu.select('start')
+    assert.equal(press(menu, 'a'), 'start')
+    press(menu, 'up')
+    assert.equal(menu.selected.id, 'luck')
+    menu.select('sky')
+    press(menu, 'right')
+    assert.equal(menu.value('sky'), 1)
+    assert.equal(press(menu, 'b'), 'back')
+  }
+}))
 test('left and right run through the cups in order', () => each((look) => {
   const menu = cards(look, 4)
   for (const id of ['c1', 'c2', 'c3']) {

@@ -122,6 +122,27 @@ export function createRaceDay({ ui, fit }) {
   }
   const BACK = () => ({ x: right() - 236, y: top() + 32, w: 196, h: 66 })
 
+  /** One row of a list: its name, and what it is set to between two arrows. `shows` is a value without arrows, for a row that opens something. split: how far along the values start. */
+  function rowItem(ctx, it, r, on, hover, display, split = 0.5) {
+    const d = r.h * LEAN, colour = on ? INK : '#fff', mid = r.y + r.h / 2 + 2, size = Math.min(ui.px(38), r.h * 0.6)
+    slab(ctx, r.x, r.y, r.w - d, r.h, on ? GOLD : hover ? '#40366cee' : `${INK}d8`)
+    ctx.globalAlpha = it.disabled ? 0.4 : 1
+    const value = it.type ? display(it) : it.shows ?? ''
+    const glyph = on && !value ? ui.glyph(ctx, 'a', -9999, -9999) || 0 : 0
+    const room = r.w - d * 2 - 56
+    write(ctx, it.label, r.x + d + 24, mid, { size, colour, fixed: true, max: value ? room * (split - 0.04) : room - (glyph ? glyph + 12 : 0) })
+    if (glyph) ui.glyph(ctx, 'a', r.x + r.w - d - glyph - 20, mid - 2, { bg: INK, fg: GOLD })
+    if (value) {
+      // The arrows stay put whatever the words between them.
+      const a = r.x + d + 24 + room * split, b = r.x + r.w - d - 26
+      if (it.type) {
+        write(ctx, '‹', a, mid - 3, { size: size * 1.1, colour, fixed: true })
+        write(ctx, '›', b, mid - 3, { size: size * 1.1, colour, fixed: true, align: 'right' })
+      }
+      write(ctx, value, (a + b) / 2, mid, { size: size * 0.86, colour, fixed: true, align: 'center', max: b - a - (it.type ? 56 : 8) })
+    }
+    ctx.globalAlpha = 1
+  }
   /** A list down the left, each row a little further left than the one above, so it follows the lean. from: where it starts; foot: what it leaves free under it. */
   function rows({ x = 122, from, foot = 40, wide = 440, tall = 86 }) {
     const step = (n) => Math.min(tall, (bottom() - foot - from(n)) / n)
@@ -129,24 +150,39 @@ export function createRaceDay({ ui, fit }) {
       nav: 'list',
       rect: (i, { items }) => ({ x: left() + x - i * step(items.length) * LEAN, y: from(items.length) + i * step(items.length), w: wide, h: step(items.length) - Math.min(14, step(items.length) * 0.16) }),
       draw(ctx, { menu, hovered, rect, display }) {
-        menu.items.forEach((it, i) => {
-          const r = rect(i), on = it === menu.selected, d = r.h * LEAN, colour = on ? INK : '#fff', mid = r.y + r.h / 2 + 2, size = Math.min(ui.px(38), r.h * 0.6)
-          slab(ctx, r.x, r.y, r.w - d, r.h, on ? GOLD : hovered === i ? '#40366cee' : `${INK}d8`)
-          ctx.globalAlpha = it.disabled ? 0.4 : 1
-          const value = it.type ? display(it) : ''
-          const glyph = on && !value ? ui.glyph(ctx, 'a', -9999, -9999) || 0 : 0
-          const room = r.w - d * 2 - 56
-          write(ctx, it.label, r.x + d + 24, mid, { size, colour, fixed: true, max: value ? room * 0.46 : room - (glyph ? glyph + 12 : 0) })
-          if (glyph) ui.glyph(ctx, 'a', r.x + r.w - d - glyph - 20, mid - 2, { bg: INK, fg: GOLD })
-          if (value) {
-            // The arrows stay put whatever the words between them.
-            const a = r.x + d + 24 + room * 0.5, b = r.x + r.w - d - 26
-            write(ctx, '‹', a, mid - 3, { size: size * 1.1, colour, fixed: true })
-            write(ctx, '›', b, mid - 3, { size: size * 1.1, colour, fixed: true, align: 'right' })
-            write(ctx, value, (a + b) / 2, mid, { size: size * 0.86, colour, fixed: true, align: 'center', max: b - a - 56 })
-          }
-          ctx.globalAlpha = 1
-        })
+        menu.items.forEach((it, i) => rowItem(ctx, it, rect(i), it === menu.selected, hovered === i, display))
+      }
+    }
+  }
+
+  /**
+   * A race of your own making, set up over a picture of it: a list down the left, and `back` at the top right.
+   * about(): { title, picture, say, best } and, for a cup, { races } as races() takes them.
+   */
+  function live(about) {
+    const list = rows({ x: 146, from: () => top() + 146, foot: 22, wide: 560, tall: 84 })
+    // Until a new picture has arrived the last one stays.
+    let last = null
+    return {
+      nav: 'list',
+      rect: (i, { items }) => (items[i].id === 'back' ? BACK() : list.rect(i, { items: items.filter((it) => it.id !== 'back') })),
+      draw(ctx, { menu, hovered, rect, display }) {
+        const m = about()
+        if (picture(m.picture)) last = m.picture
+        fill(ctx, last ?? m.picture, 0, 0, fit.w, fit.h, 0.5, INK)
+        const g = ctx.createLinearGradient(0, 0, fit.w * 0.68, 0)
+        g.addColorStop(0, `${INK}d8`)
+        g.addColorStop(1, `${INK}00`)
+        ctx.fillStyle = g
+        ctx.fillRect(0, 0, fit.w, fit.h)
+        slab(ctx, left() - 200, 0, 200 + 410, top() + 118, RED)
+        write(ctx, m.title.toUpperCase(), left() + 34, top() + 62, { face: 'Race Black', size: 50, fixed: true, max: 366 })
+        if (m.races) races(ctx, m.races, left() + 470, top() + 28, right() - 262 - left() - 470, 80)
+        menu.items.forEach((it, i) => (it.id === 'back' ? button(ctx, rect(i), it.label, it === menu.selected, hovered === i, { size: 28 }) : rowItem(ctx, it, rect(i), it === menu.selected, hovered === i, display, 0.36)))
+        // Along the foot on the right, over a dark edge so that it reads on snow too.
+        const words = [m.say, m.best].filter(Boolean), tall = 30 + words.length * ui.px(27) * 1.4, wide = 430
+        slab(ctx, right() - wide - tall * LEAN, bottom() - 34 - tall, wide + 200, tall, `${INK}d8`)
+        words.forEach((w, i) => write(ctx, w, right() - 34, bottom() - 34 - tall + 15 + ui.px(27) * 1.4 * (i + 0.5), { size: 27, colour: i ? '#ffc069' : '#fff', align: 'right', max: wide - 60 }))
       }
     }
   }
@@ -431,7 +467,7 @@ export function createRaceDay({ ui, fit }) {
 
   const streaks = Array.from({ length: 90 }, (_, i) => [(i * 0.618) % 1, (i * 0.377) % 1, 0.7 + ((i * 0.23) % 0.6)])
   return {
-    slab, write, lines, fill, bands, rows, cards, map, guns, garage, races,
+    slab, write, lines, fill, bands, rows, live, cards, map, guns, garage, races,
     /** The title: the picture, rain falling over it, the name. calm: the rain hangs still. */
     title(ctx, t, calm) {
       fill(ctx, 'title', 0, 0, fit.w, fit.h, 0.5, INK)

@@ -1,6 +1,7 @@
 // Takes the menus' pictures from the game itself: run it again when a map or the look changes.
+// `skies` takes one of every map by day and night under every sky, for the single race screen; `skies:palm` only those of one map.
 //   python3 -m http.server 5401 &   then   NODE_PATH=$(npm root -g) node test/take-pictures.cjs http://localhost:5401
-const { chromium } = require('playwright'), { writeFileSync } = require('fs'), { join } = require('path')
+const { chromium } = require('playwright'), { mkdirSync, writeFileSync } = require('fs'), { join } = require('path')
 const where = process.argv[2] ?? 'http://localhost:5173', only = process.argv.slice(3)
 ;(async () => {
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
@@ -69,5 +70,49 @@ const where = process.argv[2] ?? 'http://localhost:5173', only = process.argv.sl
     for (const [kind, data] of Object.entries(shots)) writeFileSync(join(__dirname, '..', 'pictures', kind === 'back' ? `${id}.webp` : `${id}-${kind}.webp`), Buffer.from(data.split(',')[1], 'base64'))
     console.log(id)
   }
+  const skies = !only.length || only.includes('skies') ? maps : maps.filter((id) => only.includes(`skies:${id}`))
+  mkdirSync(join(__dirname, '..', 'pictures', 'sky'), { recursive: true })
+  for (const id of skies) for (const name of await page.evaluate(async (id) => (await import('/single.js')).allPictures().filter((q) => q.startsWith(`sky/${id}-`)), id)) {
+    const data = await page.evaluate(skyShot, name)
+    writeFileSync(join(__dirname, '..', 'pictures', `${name}.webp`), Buffer.from(data.split(',')[1], 'base64'))
+    if (name.endsWith('dry')) console.log(name)
+  }
   await browser.close()
 })()
+
+/** In the page: the four cars passing a map's landmark, always from the same place, so that only the hour and the sky are different. */
+async function skyShot(name) {
+  window.requestAnimationFrame = () => 0
+  const sm = await import('/sim.js'), C = await import('/combat.js'), R = await import('/race.js'), { MAPS } = await import('/tracks.js'), { placed } = await import('/events.js'), { weatherOf } = await import('/single.js'), V = window.__game.view
+  const [id, hour, sky] = name.slice(4).split('-'), { weather, event } = weatherOf({ hour, sky }), mark = MAPS.find((q) => q.id === id).landmark
+  sm.setTrack(id)
+  let k = 0, best = 1e9
+  for (let i = 0; i < sm.N; i++) {
+    const [x, y] = sm.at(i), d = Math.hypot(x - mark.x, y - mark.z)
+    if (d < best) [best, k] = [d, i]
+  }
+  const w = C.newWorld({ guns: true, rivals: 3, storm: weather ?? false, event, stage: 2, hour, seed: 77773 }), spot = (d, off) => placed(null, (k + d + sm.N) % sm.N, off)
+  for (let i = 0; i < 120 * 14; i++) {
+    C.stepWorld(w, R.racer(w, w.cars[0], R.SKILL[0]), 'go', sm.KART)
+    w.ev.length = 0
+  }
+  Object.assign(w, { shots: [], blasts: [] })
+  ;[[0, -34], [-10, 64], [11, 44], [-15, -84]].forEach(([d, off], i) => {
+    const q = spot(d, off), c = w.cars[i]
+    Object.assign(c.s, { x: q.x, y: q.y, px: q.x, py: q.y, h: q.h, ph: q.h, aim: q.h, vx: Math.cos(q.h) * 400, vy: Math.sin(q.h) * 400, k: k + d, on: null, drift: false, boost: 0, slip: 0, yaw: 0, charge: 0 })
+    Object.assign(c, { spin: 0, safe: 0, air: 0, height: 0, held: 0, stun: 0, deep: false, burn: 0, turn: 0, wake: 0, health: 120 })
+  })
+  if (w.event) Object.assign(w.event, {
+    shake: 0,
+    cracks: sky === 'quake' ? [{ ...spot(22, 0), s: 1, age: 3 }, { ...spot(-26, 0), s: -1, age: 3 }] : [],
+    rocks: sky === 'meteor' ? [{ ...spot(20, -60), t: 0.13, turn: 1 }, { ...spot(-24, 80), t: 0.5, turn: 2 }] : [],
+    craters: sky === 'meteor' ? [{ ...spot(5, 100), age: 9, turn: 2 }, { ...spot(-20, -90), age: 9, turn: 1 }] : [],
+    saucers: sky === 'ufo' ? [{ ...spot(20, 30), t: 3, turn: 0 }, { ...spot(-26, -20), t: 3, turn: 2 }] : []
+  })
+  if (w.storm) Object.assign(w.storm, { strikes: [], gust: sky === 'sand' ? 0.8 : 0 })
+  const [x, y] = sm.at(k), to = 0.42
+  V.reset(w.cars[0].s)
+  // A few moments, for the rain and the fog to be where they should.
+  for (let i = 0; i < 14; i++) V.draw(1120, 700, { x: 0, y: 0, w: 1120, h: 700 }, w.cars[0].s, i < 13 ? 0.05 : 0, 1, { world: w, quality: 'high', hold: { x: x + (mark.x - x) * to, y: y + (mark.z - y) * to, z: 1.07 } })
+  return document.getElementById('stage').toDataURL('image/webp', 0.7)
+}

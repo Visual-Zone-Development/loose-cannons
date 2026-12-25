@@ -22,7 +22,8 @@ for (const id of TRACKS) test(`${MAPS.find((q) => q.id === id)?.name ?? 'a made-
   for (const [i, sky] of SKIES.entries()) {
     // Each storm and event in full, by day on one map and by night on the next; both hours are set up and looked at every time.
     for (const hour of ['day', 'night']) {
-      const w = newWorld({ guns: true, rivals: 3, stage: 2, seed: 41 + i, hour, ...sky })
+      // Half of them as in a single race, which builds up lap by lap.
+      const w = newWorld({ guns: true, rivals: 3, stage: i % 2 ? null : 2, seed: 41 + i, hour, ...sky })
       assert.equal(w.hour, hour)
       assert.equal(w.storm?.kind, sky.storm)
       assert.equal(w.event?.kind, sky.event)

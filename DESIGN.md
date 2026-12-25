@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.32.0*
+*Status: a test, not the game · Version: 0.33.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -113,7 +113,7 @@ overwhelming, and mostly picked weapon upgrades (2026-12-24). This one is the ow
   there.
 - **Fire has to be seen** (the owner, 2026-12-24): burning road is a bright patch with a dark edge as wide as what it burns; a burning car has flames, an orange
   health bar behind a flame, a badge, and fire at the edges of its own screen. A puddle puts it out.
-- **Races on their own** have no garage visit: Garage → Car for single races, free, and each rival gets as much as you do. Best times are kept apart by what is on the car.
+- **Races on their own** have no garage visit: Single race → Your car, free, and each rival gets as much as you do. Best times are kept apart by what is on the car.
 
 ## Room, then chaos
 The rhythm of a lap, after Mario Kart (asked for 2026-12-23): long forks to breathe and pick a road in, and places where the roads join and it all
@@ -184,7 +184,17 @@ mock-ups: all six kinds, and "a real change" to the driving. Rules and every num
 - `test/hours.test.mjs` reads the list of maps and races each in all nine skies, half of them by day and half by night, so a new map is checked by being in the list.
 - At night everyone has headlights, and rivals see about half as well. How a car drives never changes with the hour.
 - A cup is all day or all night: the hour of the map that lends it its weather, or one time in three for the Surprise and Chaos cups. The old Night storm is now a thunderstorm at night.
-- **Still to come:** the screen where a single race's map, hour and sky are chosen. Three working mock-ups await the owner's pick.
+
+## Races of your own
+The owner's pick of three working mock-ups (2026-12-25): one live picture. `single.js` has what can be chosen, `live` in `menus.js` draws it.
+- **Single race** (title screen): five rows over a picture of that very race: map, time, sky, difficulty, your car. **Start race** is in hand when the screen opens, so it is one press to the last one again.
+  Sky is one row: clear, a storm or a disaster, never two at once. The weather builds up from lap two, as before. A map picked from a cup comes with its own hour and storm.
+- **Surprise me** changes map and sky for others, and the hour by chance.
+- **Your cup** (last card of the cups): the same screen with one more row, for which of the three races is in hand. Each has its own map, hour and sky, gentle in the first race and at its worst in the
+  third, for points, with the garage before each.
+- After a single race, **Change race** goes back to the screen. Best times are kept apart by map, hour and sky (`timeKey`); those from before still count.
+- **Pictures:** `pictures/sky/` has every map by day and night under every sky. For a new map, or a new look, run `test/take-pictures.cjs` with `skies:<map>`; a test fails while one is missing.
+- "Storms in cups" in the Garage is for the set cups only. The practice tracks moved from the cups to the Garage.
 
 ## The Chaos cup
 Three made-up tracks and one disaster for the whole cup, picked by chance, worse in every race (`CHAOS`). The owner asked for events that mix races up, "maybe earthquakes, meteor strikes, supernatural
@@ -364,6 +374,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.33.0: Single race: any map, by day or night, under any sky, chosen over a picture of it. Surprise me, and a cup of your own.
 - 0.32.0: Day and night, apart from the weather: every map in any storm or event at either hour. Some cups are at night.
 - 0.31.0: Five parts you can feel: nitro, slingshot, jump jets, twin guns and a big last shot. What the old parts did is built into every car, a little.
 - 0.30.0: One storm or disaster for a whole cup, gentle in the first race and at its worst in the last. No more hay, and no repairs on the road. A hard crash into a barrier broke off its own sound and that frame's picture (since 0.28.0): fixed.
