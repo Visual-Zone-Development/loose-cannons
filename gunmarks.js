@@ -25,6 +25,8 @@ export const BADGE = { stay: 1.6, drop: 0.3 }
 export function ringOf(car) {
   if (!car.gun || car.spin > 0) return null
   const { kind, n } = car.gun, { shots } = GUNS[kind], loading = car.load > 0
+  // In a battle there is no clip: one ring, full again when the next shot is ready.
+  if (car.steady) return { size: 1, loading: false, full: clamp(1 - car.gap / GUNS[kind].battle[0]), colour: COLOURS[car.parts?.ammo ?? kind], big: false }
   return { size: shots, loading, full: loading ? shots * clamp(1 - car.load / loadTime(car)) : n, colour: loading ? '#ffffff' : COLOURS[car.parts?.ammo ?? kind], big: bigNext(car) ? 'next' : has(car, 'last') }
 }
 
@@ -102,7 +104,7 @@ export function growthAt(at) {
   return { x, y: y - h * 0.86, w, h: h * 0.42 }
 }
 export function drawGrowth(g, car, at) {
-  if (car.spin > 0 || powerOf(car) >= GROWN) return
+  if (car.spin > 0 || car.steady || powerOf(car) >= GROWN) return
   const { x, y, w, h } = growthAt(at), edge = Math.max(2, h * 0.35), f = growth(car)
   g.fillStyle = DARK
   g.beginPath()

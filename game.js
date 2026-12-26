@@ -165,8 +165,7 @@ let rightClick = false
 let stageNow = 0
 let overT = 0
 let twistAt = -9
-/** In a battle: something to say once it has begun, and whether someone is close to winning. */
-let hint = ''
+/** In a battle: whether someone is close to winning. */
 let nearly = false
 let result = null
 // The sponsors' boards are painted with the menu's font.
@@ -547,7 +546,6 @@ function restart() {
   twistAt = -9
   result = null
   got = null
-  hint = ''
   nearly = false
 }
 function drive() {
@@ -556,7 +554,6 @@ function drive() {
   state.screen = 'playing'
   const key = ['nitro', 'jets'].find((id) => world.cars[0].parts[id])
   if (cup?.battle) {
-    if (key) hint = keyLine(save.data.style, key)
     return say(cup.race ? `Round ${cup.race + 1} of ${CUP_RACES}: ${trackName()}` : 'Get the crown, or wreck whoever has it', 6)
   }
   if (world.guns && key) return say(keyLine(save.data.style, key), 6)
@@ -571,15 +568,16 @@ function goOn() {
 }
 /** The weapon for a whole cup, chosen before its first shop. The last one chosen is in hand already. */
 const gunsMenu = createMenu([...GUN_IDS.map((id) => ({ id, label: WARES[id].name, gun: id })), { id: 'back', label: 'Back' }], { style: 'console' })
-gunsMenu.place({ look: look.guns(gunFacts, () => (cup?.battle ? 'all three rounds' : 'the whole cup')) })
+gunsMenu.place({ look: look.guns(gunFacts, () => (cup?.battle ? 'For all three rounds. It hits hard and never needs reloading.' : 'You keep it for the whole cup. Hitting people makes it grow.')) })
 /** What a gun is good at, each against the best of them. */
 function gunFacts(id) {
   const facts = (k) => {
     const X = GUNS[k], each = X.harm * (X.spray?.[0] ?? X.quick?.[0] ?? 1)
+    if (cup?.battle) return [each * X.battle[1], k === 'mines' ? 0 : X.reach ?? X.speed * X.life, 1 / (X.battle[0] + (X.time ?? 0))]
     return [each, k === 'mines' ? 0 : X.reach ?? X.speed * X.life, X.shots / (X.shots * X.gap + X.reload + (X.time ?? 0) * X.shots)]
   }
   const all = GUN_IDS.map(facts)
-  return { facts: ['Damage', 'Range', 'Shots a minute'].map((name, i) => [name, facts(id)[i] / Math.max(...all.map((q) => q[i]))]), last: WARES[OWN[id]].name }
+  return { facts: ['Damage', 'Range', 'Shots a minute'].map((name, i) => [name, facts(id)[i] / Math.max(...all.map((q) => q[i]))]), last: cup?.battle ? null : WARES[OWN[id]].name }
 }
 /**
  * The garage before a race of a cup: three parts, one to pick. shop: what is on offer; fresh: what was just put on, to take off again with Back;
@@ -600,6 +598,8 @@ function goShopping() {
     state.screen = 'guns'
     return
   }
+  // A battle is simple: the weapon, and nothing on the car.
+  if (cup.battle) return openMap()
   fresh = null
   offer()
   state.screen = 'shop'
@@ -640,8 +640,8 @@ const cupTable = () => (cup.table ?? [0, 1, 2, 3].slice(0, rivals() + 1).map((id
 function aboutShop() {
   const id = coming(), P = cup.parts[0], { gun, power = 1, xp = 0 } = P, mine = cup.table?.findIndex(([q]) => q === 0)
   return {
-    race: `Before ${raceWord().toLowerCase()} ${cup.race + 1} of ${CUP_RACES}`,
-    standing: cup.table ? `${ordinal(mine + 1)} in ${cup.battle ? 'the battle' : 'the cup'}, ${cup.points[0]} points` : '',
+    race: `Before race ${cup.race + 1} of ${CUP_RACES}`,
+    standing: cup.table ? `${ordinal(mine + 1)} in the cup, ${cup.points[0]} points` : '',
     say: fresh ? `${WARES[fresh.id].name} on` : picksOf(0) > 1 ? `Pick one part, then ${picksOf(0) > 2 ? 'two' : 'one'} more` : 'Pick one part',
     next: id ? TRACKS[id].name : 'Somewhere new',
     storm: strength(),
@@ -719,7 +719,7 @@ function shopping() {
   cup.used[0]++
   cup.seen = [...cup.seen, ...shop.offers.map(([id]) => id)]
   sounds.event(['sold'])
-  shopMenu = createMenu([picksOf(0) > 0 ? { id: 'more', label: 'One more part' } : { id: 'done', label: cup.battle ? 'To the battle' : 'To the race' }], { style: 'console' })
+  shopMenu = createMenu([picksOf(0) > 0 ? { id: 'more', label: 'One more part' } : { id: 'done', label: 'To the race' }], { style: 'console' })
   shopMenu.place({ look: look.garage(aboutShop) })
   tried = null
   change = { parts, drop: choice }
@@ -834,10 +834,6 @@ function raceTurn(dt) {
     buzz(0.05, 0.12 + stage * 0.1, 50)
   }
   stageNow = stage
-  if (hint && world.race.t > 6) {
-    say(hint, 5)
-    hint = ''
-  }
   const first = world.crown && !nearly && world.cars.find((c) => c.points >= BATTLE.last)
   if (first) {
     nearly = true
@@ -867,7 +863,7 @@ function raceTurn(dt) {
       sounds.event(['finish'])
     }
   }
-  overMenu.items.find((it) => it.id === 'again').label = !cup ? 'Race again' : result.last ? (cup.battle ? 'Battle again' : 'Cup again') : withGuns() ? 'Pick a part' : 'Next race'
+  overMenu.items.find((it) => it.id === 'again').label = !cup ? 'Race again' : result.last ? (cup.battle ? 'Battle again' : 'Cup again') : cup.battle ? 'Next round' : withGuns() ? 'Pick a part' : 'Next race'
   // After a single race, back to choosing is one press away.
   const i = overMenu.items.indexOf(changeItem)
   if (i >= 0) overMenu.items.splice(i, 1)

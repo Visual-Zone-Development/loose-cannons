@@ -5,7 +5,7 @@ import { lerp } from './sim.js'
 
 const ware = (group, name, good, more = {}) => ({ group, name, good, ...more })
 export const WARES = {
-  blaster: ware('gun', 'Blaster', 'Six quick shots, good at any range'),
+  blaster: ware('gun', 'Blaster', 'Quick shots, good at any range'),
   scatter: ware('gun', 'Scatter', 'Wide blasts up close'),
   rocket: ware('gun', 'Rockets', 'One big bang each'),
   long: ware('gun', 'Longshot', 'Far, fast and hard'),

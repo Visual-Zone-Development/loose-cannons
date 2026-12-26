@@ -24,7 +24,8 @@ export function setBattle(w) {
   w.over = null
   w.race.strips = A.strips.map(([x, y, h]) => ({ x, y, h, k: 0, off: 0, down: 0 }))
   w.cars.forEach((c, i) => {
-    Object.assign(c, { points: 0, kept: 0, now: 0, wrecked: 0, stuck: 0, hurtBy: null, hurtAt: -9 })
+    // steady: a gun without a clip, which doesn't grow either (guns.js).
+    Object.assign(c, { steady: true, points: 0, kept: 0, now: 0, wrecked: 0, stuck: 0, hurtBy: null, hurtAt: -9 })
     Object.assign(c.ai, { think: i * 0.06, way: null, to: null, field: null })
     // Two and two, facing each other across the arena.
     const s = i % 3 ? 1 : -1, x = A.cx + s * (A.size[0] / 2 - 190), y = A.cy + (i < 2 ? 1 : -1) * 125

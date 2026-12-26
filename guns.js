@@ -16,16 +16,17 @@ export const GUNS = {
   wreck: 1.1, safe: 2.5, smoking: 35,
   // size: how much wider than itself a car is to this gun. spray: how many at once and how far apart. dose: how much of its
   // ammo's effect one shot carries. reload: from the last shot to a full clip; idle: how long without firing before a part-used one is filled.
-  blaster: { name: 'Blaster', shots: 6, gap: 0.2, speed: 1150, life: 0.55, harm: 7, size: 9, dose: 1, reload: 1.8, idle: 1.4 },
-  long: { name: 'Longshot', shots: 2, gap: 0.45, speed: 1900, life: 0.55, harm: 21, size: 8, dose: 2.4, reload: 2.5, idle: 2 },
-  scatter: { name: 'Scatter', shots: 3, gap: 0.6, speed: 1000, life: 0.3, harm: 5, size: 5, dose: 0.45, spray: [6, 0.2], reload: 2.3, idle: 1.6 },
-  rocket: { name: 'Rockets', shots: 2, gap: 0.8, speed: 760, life: 1.1, harm: 30, size: 14, dose: 3, blast: 95, near: 14, shove: 220, reload: 4.4, idle: 3.4 },
+  blaster: { name: 'Blaster', battle: [0.45, 3.5], shots: 6, gap: 0.2, speed: 1150, life: 0.55, harm: 7, size: 9, dose: 1, reload: 1.8, idle: 1.4 },
+  long: { name: 'Longshot', battle: [0.95, 1.7], shots: 2, gap: 0.45, speed: 1900, life: 0.55, harm: 21, size: 8, dose: 2.4, reload: 2.5, idle: 2 },
+  scatter: { name: 'Scatter', battle: [0.75, 2], shots: 3, gap: 0.6, speed: 1000, life: 0.3, harm: 5, size: 5, dose: 0.45, spray: [6, 0.2], reload: 2.3, idle: 1.6 },
+  rocket: { name: 'Rockets', battle: [1.5, 1.7], shots: 2, gap: 0.8, speed: 760, life: 1.1, harm: 30, size: 14, dose: 3, blast: 95, near: 14, shove: 220, reload: 4.4, idle: 3.4 },
+  // battle: [seconds between shots, times the harm] in a battle, where no gun has a clip: each shot counts, and there is always another.
   // reach: how far off it is any use, where that isn't its speed for its life.
   // grows: how fast hits make it grow, where that would take too long or too little.
-  mines: { name: 'Mine dropper', grows: 1.8, shots: 3, gap: 0.7, speed: 1, life: 1, reach: 0, harm: 28, size: 0, dose: 2, blast: 84, near: 16, shove: 200, arm: 0.7, lasts: 14, trigger: 44, apart: 52, most: 36, reload: 3.6, idle: 3 },
-  boomerang: { name: 'Boomerang', grows: 0.8, shots: 1, gap: 0.2, speed: 980, life: 1.7, reach: 480, harm: 15, size: 15, dose: 1.8, turns: 0.68, reload: 1.8, idle: 1 },
-  burst: { name: 'Burst', shots: 4, gap: 0.75, speed: 1250, life: 0.52, harm: 6, size: 9, dose: 0.8, quick: [3, 0.07], reload: 2.2, idle: 1.6 },
-  charge: { name: 'Charge cannon', shots: 2, gap: 0.3, speed: 1350, life: 0.62, harm: 40, size: 20, dose: 3, time: 0.9, least: 0.25, reload: 2.6, idle: 2 },
+  mines: { name: 'Mine dropper', battle: [2, 1.3], grows: 1.8, shots: 3, gap: 0.7, speed: 1, life: 1, reach: 0, harm: 28, size: 0, dose: 2, blast: 84, near: 16, shove: 200, arm: 0.7, lasts: 14, trigger: 44, apart: 52, most: 36, reload: 3.6, idle: 3 },
+  boomerang: { name: 'Boomerang', battle: [1, 1.6], grows: 0.8, shots: 1, gap: 0.2, speed: 980, life: 1.7, reach: 480, harm: 15, size: 15, dose: 1.8, turns: 0.68, reload: 1.8, idle: 1 },
+  burst: { name: 'Burst', battle: [0.8, 1.9], shots: 4, gap: 0.75, speed: 1250, life: 0.52, harm: 6, size: 9, dose: 0.8, quick: [3, 0.07], reload: 2.2, idle: 1.6 },
+  charge: { name: 'Charge cannon', battle: [0.3, 1.8], shots: 2, gap: 0.3, speed: 1350, life: 0.62, harm: 40, size: 20, dose: 3, time: 0.9, least: 0.25, reload: 2.6, idle: 2 },
   assist: 0.05, thing: 0.13, // a near miss is bent this far on to a car; and on to something beside the road
   trap: { size: 46, gate: 9 },
   open: 3, // hits the gate takes; a rocket is worth all of them
@@ -57,7 +58,7 @@ export const loadTime = (car) => GUNS[car.gun.kind].reload * (AMMO[car.parts?.am
 /** Damage done to others makes a weapon grow, there and then: harder, quicker to load, and with ammo of its own at the last. */
 function grow(w, car, n) {
   const power = powerOf(car), need = TUNE.power.need[power - 1]
-  if (!need) return
+  if (!need || car.steady) return
   car.xp = (car.xp ?? 0) + n
   if (car.xp < need) return
   car.xp -= need
@@ -132,7 +133,7 @@ function dose(w, car, b, dealt) {
 }
 /** One shot finding a car: the damage, then the ammo. */
 function strike(w, car, b, n) {
-  const dealt = n * (AMMO[b.ammo]?.harm ?? 1) * (1 + TUNE.power.harm * (powerOf(b.by) - 1))
+  const dealt = n * (b.by.steady ? GUNS[b.kind].battle[1] : 1) * (AMMO[b.ammo]?.harm ?? 1) * (1 + TUNE.power.harm * (powerOf(b.by) - 1))
   if (!harm(w, car, dealt, b.by, b.ammo === 'pierce')) return
   dose(w, car, b, dealt)
   if (b.big && !b.banged) bang(w, car, b)
@@ -250,8 +251,9 @@ function shoot(w, car, I) {
     if (power < X.least) return
   } else if (!fire || !can) return
   release(w, car, power)
-  car.gap = X.gap
+  car.gap = car.steady ? X.battle[0] : X.gap
   car.still = 0
+  if (car.steady) return
   if (--car.gun.n > 0) return
   w.ev.push(['empty', car])
   car.load = loadTime(car)

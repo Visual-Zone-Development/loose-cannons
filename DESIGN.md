@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.34.0*
+*Status: a test, not the game · Version: 0.35.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -218,9 +218,12 @@ Chosen by the owner on 2026-12-25 from several modes, then two arenas from a pag
   within 4 s, if they finish themselves off). With nobody to thank for it, or in the river, it goes back to where it began.
 - **Carrying it changes nothing** about a car (the owner's choice). `test/battle.test.mjs` compares a drive with and without it.
 - **Rivals** go for the crown and shoot only at whoever has it. The longer someone keeps it the harder they come: from 10 s, as hard as they can from 25 s
-  (`BATTLE.heat`). Before that, 13 of 144 battles had someone sit on it for over 40 s; now 2 do. A battle takes about 2 to 3 minutes and the crown changes hands some 14 times.
+  (`BATTLE.heat`). Before that, 13 of 144 battles had someone sit on it for over 40 s; now 2 do. A battle takes about 2 to 3 minutes and the crown changes hands some 20 times.
 - **Wrecked** cars are back in a couple of seconds, on the nearest open ground at least 520 from the crown. Walls hurt half as much as in a race: they are everywhere.
-- **Three rounds**, like a cup: a weapon first, the garage before each round, and 10, 7, 4 and 2 points for the places. It always has guns, and three rivals if none are chosen.
+- **Guns never reload** in a battle (the owner, 2026-12-26: the twin blaster was too weak and the reloading annoying). There is no clip: one steady shot after another, each worth two
+  to five hits to a wreck (`battle` in `GUNS`), slow enough that aim still matters. The ring round the car fills up between shots. Nothing grows. The blaster went from
+  about 2.5 wrecks a battle, the weakest by far, to about 7, in the middle. Races keep their clips.
+- **Three rounds**, like a cup: a weapon first, no garage and no parts (also the owner's), and 10, 7, 4 and 2 points for the places. It always has guns, and three rivals if none are chosen.
 - **Setting it up** is the single race screen: arena (or both in turn), time, sky, difficulty, Surprise me. A storm or disaster builds up *within* each round, by the
   points of whoever leads, and every sky works in every arena at either hour.
 - **On screen:** four points along the top, always in the same order, a gold edge round the carrier's; an arrow at the edge of the screen, in the carrier's colour, when
@@ -392,6 +395,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.35.0: Battles are simpler: no garage, and guns that hit hard and never reload.
 - 0.34.0: Battle: Keep the crown, in two arenas, over three rounds. Since 0.31.0 a car's body had been drawn as part of its gun: it was missing until the start, turned with the aim, was too large and went away as the weapon grew. Fixed, and the pictures taken again.
 - 0.33.0: Single race: any map, by day or night, under any sky, chosen over a picture of it. Surprise me, and a cup of your own.
 - 0.32.0: Day and night, apart from the weather: every map in any storm or event at either hour. Some cups are at night.

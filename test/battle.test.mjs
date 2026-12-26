@@ -7,7 +7,9 @@ import { DT, KART, noIn, setTrack } from '../sim.js'
 import { newWorld, stepWorld } from '../combat.js'
 import { ARENAS, JUMP, arenaOf, chart, clear, room, wallsOf, wet } from '../arenas.js'
 import { BATTLE, battler, heatOf } from '../battle.js'
-import { GUNS, harm } from '../guns.js'
+import { GUNS, giveGun, harm } from '../guns.js'
+import { ringOf } from '../gunmarks.js'
+import { GUN_IDS, healthOf } from '../parts.js'
 import { MAPS } from '../tracks.js'
 import { standings } from '../race.js'
 import { BOTH, RACES, SKIES, battlePictures, mendedBattle, nextPictures, pictureOf, roundsOf, surpriseBattle, weatherOf } from '../single.js'
@@ -86,6 +88,30 @@ test('the longer someone keeps the crown, the harder the others come for it, and
   assert.deepEqual([0, BATTLE.heat[0], BATTLE.heat[1], 59].map(at), [0, 0, 1, 1])
   assert.ok(at(15) > 0 && at(15) < at(20))
   assert.equal(heatOf(w, me), 0)
+})
+test('no gun runs out or stops to reload in a battle, and each wrecks a car in a few hits', () => {
+  for (const kind of GUN_IDS) {
+    const w = ready('ring', { parts: [{ gun: kind }, {}, {}, {}] }), [me] = w.cars, X = GUNS[kind], ev = []
+    giveGun(me, kind)
+    // A charge has to be let go of; the others fire for as long as the trigger is held.
+    for (let i = 0; i < 12 / DT; i++) ev.push(...go(w, DT, () => {}, { ...noIn(), ax: 1, ay: 0, fire: kind !== 'charge' || !(me.charge >= 1) }))
+    const shots = ev.filter((e) => e[0] === 'shot' && e[1] === me).length / (X.quick?.[0] ?? 1)
+    assert.ok(shots >= Math.floor(12 / (X.battle[0] + (X.time ?? 0) + 0.05)) - 1, `${kind}: ${shots} shots`)
+    assert.ok(!kinds(ev).includes('empty') && !kinds(ev).includes('loaded'), kind)
+    assert.equal(ringOf(me).size, 1)
+    const hits = healthOf() / (X.harm * X.battle[1] * (X.spray?.[0] ?? X.quick?.[0] ?? 1))
+    assert.ok(hits > 1.5 && hits <= 5.5, `${kind}: ${hits.toFixed(1)} hits to a wreck`)
+  }
+})
+test('weapons do not grow in a battle, and are the same as ever in a race', () => {
+  const w = ready(), [me, blue] = w.cars
+  for (let i = 0; i < 5; i++) {
+    blue.health = 120
+    harm(w, blue, 100, me)
+  }
+  assert.equal(me.parts.power ?? 1, 1)
+  setTrack(MAPS[0].id)
+  assert.ok(newWorld({ guns: true, rivals: 3 }).cars.every((c) => !c.steady))
 })
 test('the river takes the crown back to where it began, and the car is out of it soon', () => {
   const w = ready('river'), [me] = w.cars, [x, y] = w.arena.water[0]

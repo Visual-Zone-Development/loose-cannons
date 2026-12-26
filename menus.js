@@ -352,9 +352,9 @@ export function createRaceDay({ ui, fit }) {
 
   /**
    * The weapon for a cup: two rows of four, and what the one in hand is good at along the foot.
-   * Items are { id, gun } and `back`. about(id): { facts: [[name, 0 to 1], …], last: what it gets when it is fully grown }. long(): how long it is kept.
+   * Items are { id, gun } and `back`. about(id): { facts: [[name, 0 to 1], …], last: what it gets when it is fully grown, if it grows }. says(): a line under the heading.
    */
-  function guns(about, long = () => 'the whole cup') {
+  function guns(about, says = () => '') {
     const area = () => {
       const x = left() + 40, y = top() + 168, gap = 16, w = (right() - left() - 80 - gap * 3) / 4, h = (bottom() - 150 - y - gap) / 2
       return { x, y, w, h, gap }
@@ -373,7 +373,7 @@ export function createRaceDay({ ui, fit }) {
         ctx.fillStyle = RED
         ctx.fillRect(0, 0, fit.w, top() + 130)
         write(ctx, 'PICK YOUR WEAPON', left() + 60, top() + 52, { face: 'Race Black', size: 54, fixed: true, max: right() - left() - 340 })
-        write(ctx, `You keep it for ${long()}. Hitting people makes it grow.`, left() + 50, top() + 102, { face: 'Race Text', size: 23, max: right() - left() - 330 })
+        write(ctx, says(), left() + 50, top() + 102, { face: 'Race Text', size: 23, max: right() - left() - 330 })
         menu.items.forEach((it, i) => {
           const r = rect(i), on = it === menu.selected
           if (!it.gun) return button(ctx, r, it.label, on, hovered === i, { size: 28 })
@@ -387,13 +387,14 @@ export function createRaceDay({ ui, fit }) {
         })
         const it = menu.selected
         if (!it.gun) return
-        const { facts, last } = about(it.gun), w = (right() - left() - 80 - 40 * facts.length) / (facts.length + 1), y = bottom() - 96
+        const { facts, last } = about(it.gun), w = (right() - left() - 80 - 40 * (facts.length - !last)) / (facts.length + Boolean(last)), y = bottom() - 96
         facts.forEach(([label, f], i) => {
           const x = left() + 40 + i * (w + 40)
           write(ctx, label, x + 6, y, { size: 23, max: w })
           slab(ctx, x, y + 24, w - 8, 22, '#0f0c1f')
           slab(ctx, x, y + 24, Math.max(16, (w - 8) * f), 22, GOLD)
         })
+        if (!last) return
         const x = left() + 40 + facts.length * (w + 40)
         write(ctx, 'Fully grown', x + 6, y, { size: 23, max: w })
         write(ctx, last, x, y + 36, { size: 23, colour: GOLD, max: w })
