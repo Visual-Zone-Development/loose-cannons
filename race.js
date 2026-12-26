@@ -1,3 +1,4 @@
+import { sectionHandling, crossSection } from './moments.js'
 // The drift race: grid, countdown, positions, finish, the jump, boost chains, and the drivers who race you.
 // No shooting. Like combat.js it only wraps the driving in sim.js; stepWorld() there calls in here.
 import { side } from './course.js'
@@ -105,7 +106,7 @@ export function lineUp(w, round = 2, guns = false, storm = false, event = null, 
 export function placeCar(c) {
   const [back, off] = GRID[c.id], k = START + back, [x, y, h] = side(k, off)
   Object.assign(c.s, { on: null, x, y, h, px: x, py: y, ph: h, aim: h, k: (k + N) % N })
-  Object.assign(c, { safe: 0, shield: 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, wet: false, parts: c.parts ?? {}, health: healthOf(c), xp: c.parts?.xp ?? 0, gun: null, load: 0, still: 0, charge: 0, lock: false, queue: 0, queueT: 0, spot: null, tank: 1, using: false, sling: 0, slung: 0, jet: false, thrown: false, tossed: 0, airFor: RACE.jump.time, airHigh: RACE.jump.high, airBase: RAMP.high, held: 0, leap: false, fell: 0, stun: 0, deep: false, rough: false, extraHeld: false, wasFast: 0, cold: 0, chill: 0, thaw: 0, burn: 0, jolt: 0, tick: 0, gap: 0, spin: 0, turn: 0, calm: 9, time: 0, best: 0, place: c.id ? c.id : 4 })
+  Object.assign(c, { gateLap: -1, gates: 0, braking: false, safe: 0, shield: 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, wet: false, parts: c.parts ?? {}, health: healthOf(c), xp: c.parts?.xp ?? 0, gun: null, load: 0, still: 0, charge: 0, lock: false, queue: 0, queueT: 0, spot: null, tank: 1, using: false, sling: 0, slung: 0, jet: false, thrown: false, tossed: 0, airFor: RACE.jump.time, airHigh: RACE.jump.high, airBase: RAMP.high, held: 0, leap: false, fell: 0, stun: 0, deep: false, rough: false, extraHeld: false, wasFast: 0, cold: 0, chill: 0, thaw: 0, burn: 0, jolt: 0, tick: 0, gap: 0, spin: 0, turn: 0, calm: 9, time: 0, best: 0, place: c.id ? c.id : 4 })
 }
 
 /** First to last: those who have finished, then by how far they have come. */
@@ -311,6 +312,7 @@ export function beforeStep(w, car, I, C) {
   const R = w.race, s = car.s
   if (R.count > 0) return [noIn(), C]
   car.wasFast = Math.hypot(s.vx, s.vy)
+  car.braking = I.brake > 0.05
   press(w, car, I)
   car.extraHeld = Boolean(I.extra)
   if (car.held > 0) return [noIn(), C]
@@ -326,6 +328,7 @@ export function beforeStep(w, car, I, C) {
   if (more) C = { ...C, top: C.top * (1 + more) }
   // Oil takes most of the grip for a moment, whatever you do with the stick.
   if (!(car.air > 0) && Math.abs(s.vx) + Math.abs(s.vy) > 30) C = climbing(s, C)
+  if (!(car.air > 0)) C = sectionHandling(s, C)
   if (w.storm) C = inStorm(C, stormy(w, car, C))
   if (w.event) C = eventful(w, car, C)
   if (car.cold > 0) C = { ...C, grip: C.grip * AMMO.ice.grip, driftGrip: C.driftGrip * AMMO.ice.grip, top: C.top * AMMO.ice.top, accel: C.accel * AMMO.ice.accel }
@@ -349,6 +352,7 @@ export function afterStep(w, car) {
   if (d > N / 2) d -= N
   if (d < -N / 2) d += N
   car.prog += d
+  crossSection(w, car, car.seenK, fly)
   car.seenK = s.k
   if (car.chainT > 0 && !(s.boost > 0) && (car.chainT -= DT) <= 0) car.chain = 0
   for (const e of s.ev) {

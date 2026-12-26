@@ -14,6 +14,8 @@ const blank = new THREE.DataTexture(new Uint8Array(2), 1, 1, THREE.RGFormat)
 blank.needsUpdate = true
 /** Shared by every material. */
 export const U = {
+  uSection: { value: new THREE.Vector2() }, uLantern: { value: 0 }, uMotion: { value: 1 }, uPolish: { value: 1 },
+  uBrake: { value: new THREE.Vector4() },
   uAmount: { value: 0 }, uSnow: { value: 0 }, uWet: { value: 0 }, uDust: { value: 0 }, uDustC: { value: rgb('#e0b070') }, uFog: { value: 0 }, uFogC: { value: rgb('#c8d2dc') },
   uSee: { value: new THREE.Vector2(420, 900) }, uMid: { value: new THREE.Vector2() }, uSky: { value: rgb('#9fb6dc') }, uTime: { value: 0 },
   uBeams: { value: 0 }, uCars: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },
@@ -37,12 +39,12 @@ export const sprayOf = (storm) => (storm?.amt > 0.15 ? LOOKS[storm.kind].spray :
 
 /** The land's height at a spot. It comes in two parts, tall steps and what is left, to stay exact in a small texture. */
 const LAND = `
-uniform highp sampler2D uLand; uniform vec4 uBox; uniform float uTall;
+uniform float uTime, uMotion; uniform highp sampler2D uLand; uniform vec4 uBox; uniform float uTall;
 float landAt(vec2 p) { if (uTall < .5) return 0.; vec2 q = texture2D(uLand, (p - uBox.xy) / uBox.zw).rg; return q.r + q.g; }
 vec2 landTilt(vec2 p) { return uTall < .5 ? vec2(0.) : vec2(landAt(p + vec2(20., 0.)) - landAt(p - vec2(20., 0.)), landAt(p + vec2(0., 20.)) - landAt(p - vec2(0., 20.))) / 40.; }
 `
 const COMMON = `
-uniform float uAmount, uSnow, uWet, uFog, uBeams, uDust, uTime; uniform vec3 uFogC, uSky, uDustC, uRock; uniform vec2 uSee, uMid, uPlan; uniform vec4 uCars[4], uGrid; uniform sampler2D uMask, uHaze; uniform vec4 uHazeBox; uniform float uBanks, uIn, uLampOn, uEye; uniform vec3 uLamp;
+uniform vec4 uBrake; uniform vec2 uSection; uniform float uLantern, uPolish, uAmount, uSnow, uWet, uFog, uBeams, uDust, uTime; uniform vec3 uFogC, uSky, uDustC, uRock; uniform vec2 uSee, uMid, uPlan; uniform vec4 uCars[4], uGrid; uniform sampler2D uMask, uHaze; uniform vec4 uHazeBox; uniform float uBanks, uIn, uLampOn, uEye; uniform vec3 uLamp;
 varying vec3 vAt; varying float vUp; varying vec2 vLand;
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float soft21(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y); }
@@ -53,6 +55,10 @@ const surface = (kind) => {
   const lane = kind === 'road' || kind === 'runoff'
   return `
 float pool = 0.;
+${kind === 'surf' ? `
+float wave = sin(vAt.z * .108 + sin(vAt.x * .023 + uTime) + uTime * 2.);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .99, 1.), .68 * smoothstep(.75, 1., wave));` : ''}
+${kind === 'land' ? 'diffuseColor.rgb *= .91 + .18 * soft21(vAt.xz * .007);' : ''}
 ${kind === 'land' ? `// Rock where it is steep, in layers that follow the height.
 float up = vLand.x, rock = 0.; vec3 bare = uRock;
 if (vLand.y > ${(HILLS.steep - 0.15).toFixed(2)}) {
@@ -96,6 +102,50 @@ const air = (kind) => `
     vec3 mirror = uSky * (.3 + .16 * soft21(vAt.xz * vec2(.006, .02))) + uSky * .12 * smoothstep(.86, 1., fract(soft21(vAt.xz * .09) * 7. - uTime * 2.));
     outgoingLight = mix(outgoingLight, mirror, pool * .8);
   }` : ''}
+  ${kind === 'inlay' ? `
+  vec2 lane = vec2(vMapUv.x * (160. / 10.6) - uSection.x, vMapUv.y * 160.);
+  vec3 ink = diffuseColor.rgb;
+  if (abs(lane.y) < 140. && ink.g < .87) {
+    if (uSection.y == 2. || uSection.y == 3.) {
+      float fleck = soft21(vAt.xz * .047);
+      if (uSection.y == 2.) {
+        float phase = lane.x * 1.5 + 2. * sin(lane.y * .07) + fleck * 3. - uTime * 4.;
+        ink = mix(vec3(.01, .32, .58), ink, .5 + .5 * sin(phase));
+        ink += vec3(.8) * smoothstep(.69, .97, sin(phase) + fleck * .2);
+      } else {
+        float crack = abs(fract((lane.x + lane.y * .06) * .12 + fleck * .14) - .5);
+        ink = ink * (.62 + fleck * .35) + .25 * (1. - smoothstep(.0, .025, crack));
+        ink += .18 * smoothstep(.78, 1., sin((vAt.x + vAt.z) * .042));
+      }
+    } else if (uSection.y == 1. || uSection.y == 4.) {
+      float centre = uSection.y == 4. ? (abs(lane.x) > 20. ? -52. : 52.) : 0.;
+      float arrow = fract((lane.x + abs(lane.y - centre) * .042) / 4.);
+      ink = mix(ink, vec3(1., .94, .7), smoothstep(.6, .66, arrow));
+    } else if (uSection.y == 5.) {
+      ink *= .8 + .3 * soft21(lane * vec2(3., .025));
+    }
+  }
+  outgoingLight = ink;` : ''}
+  ${kind === 'road' || kind === 'runoff' || kind === 'inlay' ? `
+  // Ground contact remains visible with shadow maps off. The wet streaks use
+  // car-relative coordinates, so no second camera or reflection pass is needed.
+  for (int i = 0; i < 4; i++) {
+    vec2 q = vAt.xz - uCars[i].xy;
+    float f = dot(q, uCars[i].zw), side = abs(dot(q, vec2(-uCars[i].w, uCars[i].z)));
+    outgoingLight *= .56 + .44 * smoothstep(.45, 1.25, length(vec2(f / 38., side / 23.)));
+    if (uPolish > .5 && f < -22. && f > -150. && side < 28.) {
+      float streak = (1. - smoothstep(0., 11., abs(side - 11.))) * smoothstep(-150., -26., f);
+      outgoingLight += vec3(1., .038, .009) * streak * (.14 + uWet * .85) * (.22 + uBrake[i]);
+    }
+  }
+  if (uLantern > .5 && uPolish > .5) {
+    float edge = abs(fract(vMapUv.y * .01 + .5) - .5) * 100.;
+    float glow = smoothstep(.35, 1., edge) * pow(.5 + .5 * cos(vMapUv.x * 6.), 4.);
+    outgoingLight += vec3(.95, .25, .035) * glow * (.2 + uWet * soft21(vAt.xz * vec2(.1, .32)));
+  }` : ''}
+  ${kind === 'thing' || kind === 'land' || kind === 'road' ? `
+  float luma = dot(outgoingLight, vec3(.21, .72, .07));
+  outgoingLight = max(vec3(0.), mix(vec3(luma), outgoingLight, 1.09));` : ''}
   if (uBanks > 0.) {
     // Banks with clear road between them, white from outside; inside one you see a little way round you. The lighthouse shines through.
     float d = length((vAt.xz - uMid) * vec2(1., 1.2)) + (blots(vAt.xz * .008 + uTime * .1) - .5) * 130.;
@@ -134,6 +184,7 @@ THREE.Material.prototype.onBeforeCompile = function (shader) {
   mvPosition = instanceMatrix * mvPosition;
   #endif
   mvPosition = modelMatrix * mvPosition;
+  ${kind === 'fans' ? 'mvPosition.y += uMotion * 4. * pow(max(0., sin(6. * uTime + mvPosition.x * .025 + mvPosition.z * .018)), 4.);' : ''}
   vAt = mvPosition.xyz;
   ${rigid ? 'vec2 middle = modelMatrix[ 3 ].xz; mvPosition.y += landAt(middle) + dot(landTilt(middle), mvPosition.xz - middle)' : 'mvPosition.y += landAt(mvPosition.xz)'}${kind === 'car' ? ' + uTall * 1.5' : kind === 'runoff' ? ' - uTall * 3.' : ''};
   mvPosition = viewMatrix * mvPosition;
@@ -141,7 +192,7 @@ THREE.Material.prototype.onBeforeCompile = function (shader) {
   gl_Position = projectionMatrix * mvPosition;`)
     .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n#if defined(USE_SHADOWMAP) || defined(DISTANCE)\n${rigid ? 'worldPosition.y += landAt(modelMatrix[ 3 ].xz) + dot(landTilt(modelMatrix[ 3 ].xz), worldPosition.xz - modelMatrix[ 3 ].xz);' : 'worldPosition.y += landAt(worldPosition.xz);'}\n#endif`)
     .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
-  #if defined(LAMBERT) && !defined(FLAT_SHADED)
+  #if (defined(LAMBERT) || defined(PHONG)) && !defined(FLAT_SHADED)
   {
     vec3 n = inverseTransformDirection(transformedNormal, viewMatrix);
     vUp = n.y;

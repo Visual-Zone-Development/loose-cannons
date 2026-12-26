@@ -64,7 +64,7 @@ painted.userData.kind = glow.userData.kind = 'rigid'
 // --- Scenery, as solids to be baked into the ground they stand on ---
 const DARK = '#2b2840'
 export const SCENERY = {
-  pine: () => {
+  pine: (theme) => {
     const parts = [[cyl(4, 7, 26, 5, 0, 12, 0), '#6a4030']]
     for (const [r, h, y, c] of [[34, 46, 30, '#2c6a4a'], [28, 42, 54, '#34784f'], [21, 38, 78, '#3d8654'], [13, 32, 102, '#4c975a']]) {
       const g = new THREE.ConeGeometry(r, h, 9, 1, true), p = g.attributes.position
@@ -73,11 +73,11 @@ export const SCENERY = {
           const odd = (i - 10) % 9 % 2, k = 1 + (odd - 0.5) * 0.34
           p.setXYZ(i, p.getX(i) * k, p.getY(i) - odd * 5, p.getZ(i) * k)
         }
-      parts.push([g.translate(0, y, 0), c])
+      parts.push([g.translate(0, y, 0), theme === 'pinewood' && y >= 78 ? '#e5f6ff' : c])
     }
     return solid(parts)
   },
-  oak: () => solid([[cyl(5, 9, 34, 6, 0, 16, 0), '#6d4736'], ...[[0, 58, 0, 30, '#4f8f45'], [20, 48, 8, 21, '#457f42'], [-19, 50, 10, 22, '#4a8a44'], [4, 50, -20, 22, '#3f783f'], [6, 78, 4, 20, '#66a34c'], [-10, 72, -8, 18, '#5b9a49']].map(([x, y, z, r, c]) => [lumpy(r, 1, 0.12).translate(x, y, z), c])]),
+  oak: (theme) => solid([[cyl(5, 9, 34, 6, 0, 16, 0), '#6d4736'], ...[[0, 58, 0, 30, '#4f8f45'], [20, 48, 8, 21, '#457f42'], [-19, 50, 10, 22, '#4a8a44'], [4, 50, -20, 22, '#3f783f'], [6, 78, 4, 20, '#66a34c'], [-10, 72, -8, 18, '#5b9a49']].map(([x, y, z, r, c]) => [lumpy(r, 1, 0.12).translate(x, y, z), theme === 'timber' ? (y > 55 ? '#ef9e33' : '#bb5329') : c])]),
   palm: () => {
     const parts = []
     for (let i = 0; i < 6; i++) parts.push([cyl(4 - i * 0.3, 5 - i * 0.3, 17, 6, i * i * 0.6, 8 + i * 15, 0), i % 2 ? '#8a6248' : '#7a543f'])
@@ -94,7 +94,7 @@ export const SCENERY = {
   },
   van: (c) => solid([[box(84, 22, 38, 0, 18, 0), c], [box(70, 16, 36, -5, 37, 0), '#f3ede2'], [box(64, 9, 37, -5, 35, 0), '#33405e'], [box(6, 10, 34, 40, 24, 0), '#33405e'], ...[[-26, 19], [26, 19], [-26, -19], [26, -19]].map(([x, z]) => [cyl(8, 8, 6, 8).rotateX(Math.PI / 2).translate(x, 8, z), '#2a2338'])]),
   tent: (c) => solid([[new THREE.ConeGeometry(56, 24, 4, 1).rotateY(Math.PI / 4).translate(0, 60, 0), c], [box(80, 8, 80, 0, 46, 0), new THREE.Color(c).multiplyScalar(0.8)], ...[[-37, -37], [37, -37], [-37, 37], [37, 37]].map(([x, z]) => [box(4, 46, 4, x, 23, z), '#efe7da'])]),
-  hut: (c) => solid([[box(92, 50, 80, 0, 25, 0), c], [new THREE.ExtrudeGeometry(shape([[-52, 0], [52, 0], [0, 40]]), { depth: 96, bevelEnabled: false }).translate(0, 49, -48), '#8a4b5c'], [box(20, 34, 4, -16, 17, 41), '#f7efe2'], [box(24, 18, 4, 20, 28, 41), '#5b8fb8']]),
+  hut: (c, winter = false) => solid([[box(92, 50, 80, 0, 25, 0), c], [new THREE.ExtrudeGeometry(shape([[-52, 0], [52, 0], [0, 40]]), { depth: 96, bevelEnabled: false }).translate(0, 49, -48), winter ? '#f0f8ff' : '#8a4b5c'], [box(20, 34, 4, -16, 17, 41), '#f7efe2'], [box(24, 18, 4, 20, 28, 41), winter ? '#ffb73c' : '#5b8fb8']]),
   tyre: (c) => solid([[new THREE.TorusGeometry(9, 5, 5, 8).rotateX(Math.PI / 2), c]]),
   bale: () => solid([[box(22, 18, 18), '#e0a045']]),
   person: (shirt, head) => solid([[cyl(4.4, 3.2, 17, 5, 0, 9, 0), shirt], [new THREE.IcosahedronGeometry(4.6, 0).translate(0, 21.5, 0), head]]),
@@ -110,7 +110,7 @@ export const PAINT = [['#e8402f', '#fff4e6'], ['#2f7de1', '#fff4e6'], ['#f5b820'
 /** A touring car pointing right: { group, gun, front } with the roof gun and the front wheels free to turn. */
 export function createCar(n) {
   const [c, trim] = PAINT[n], glass = '#46658c'
-  const side = (points, w, b = 1.6) => new THREE.ExtrudeGeometry(shape(points), { depth: w - b * 2, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: 1 }).translate(0, 0, -(w - b * 2) / 2)
+  const side = (points, w, b = 1.6) => new THREE.ExtrudeGeometry(shape(points), { depth: w - b * 2, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: 2 }).translate(0, 0, -(w - b * 2) / 2)
   const wheel = (x, z) => [[cyl(7, 7, 5, 12).rotateX(Math.PI / 2).translate(x, 7, z), '#262033'], [cyl(3.9, 3.9, 5.8, 8).rotateX(Math.PI / 2).translate(x, 7, z), '#e9e2dc']]
   const body = [
     [side([[-28, 5], [28, 5], [29, 11], [26, 15], [10, 17], [-27, 18], [-29, 12]], 30), c],
@@ -121,7 +121,13 @@ export function createCar(n) {
   ]
   for (const z of [-5, 5]) body.push([box(17, 0.7, 4.6, 19, 17.1, z).rotateZ(-0.03), trim], [box(15, 0.7, 4.6, -6, 29.2, z), trim])
   for (const z of [-11, 11]) body.push([box(3, 8, 2, -26, 21, z), DARK], [box(2.4, 3.6, 7, 28.6, 12, z), '#fff3c4'], [box(2, 3.4, 7, -29.4, 13, z), '#ff5a4a'])
-  const group = new THREE.Group(), shell = mesh(body), front = [-14.5, 14.5].map((z) => {
+  for (const z of [-1, 1]) {
+    body.push([box(5, 2, 4, 7, 19, 16 * z), c], [box(3, 3, 2, -27, 26, 15 * z), trim],
+      [box(6, 1, 2, 18, 17.5, z * 10), DARK], [box(24, 2, 1, 0, 7, z * 15), trim])
+  }
+  const lacquer = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 32, specular: '#9699ae' })
+  lacquer.userData.kind = 'rigid'
+  const group = new THREE.Group(), shell = mesh(body, { material: lacquer }), front = [-14.5, 14.5].map((z) => {
     const w = mesh(wheel(0, 0))
     w.position.set(18, 0, z)
     return w
@@ -129,9 +135,20 @@ export function createCar(n) {
   const gun = mesh([[cyl(7, 8, 5, 10), DARK], [box(24, 4.6, 5.4, 13, 3, 0), DARK], [box(5, 6, 7, 25, 3, 0), trim], [cyl(4, 4.4, 4, 8, 0, 4, 0), '#ffcf33']])
   gun.position.set(-6, 31, 0)
   const top = new THREE.Group()
-  top.add(shell, gun)
+  // Reveal the flecks a few at a time. They stay fixed to the paint through jumps.
+  const flecks = mesh(Array.from({ length: 32 }, (_, i) => {
+    const x = (i * 17 % 49) - 24, sign = i % 2 ? 1 : -1
+    const speck = new THREE.IcosahedronGeometry(1.2 + i % 4 * .38, 0)
+    if (i % 3) speck.translate(x, 7 + i * 7 % 8, sign * 15)
+    else speck.scale(1, .48, 1).translate(14 + i % 12, 17.5, sign * (i * 5 % 13))
+    return [speck, i % 2 ? '#784028' : '#a65d32']
+  }), { shadow: false })
+  flecks.visible = false
+  const brakeLights = mesh([-11, 11].map(z => [box(3.2, 4, 7, -29.4, 13, z), '#ff3821']), { shadow: false, material: glow })
+  brakeLights.visible = false
+  top.add(shell, gun, flecks, brakeLights)
   group.add(top, ...front)
-  return { group, top, gun, front }
+  return { group, top, gun, front, lacquer, flecks, brakeLights }
 }
 
 export const createBoomerang = () => mesh([[box(30, 5, 9, 9, 0, -9).rotateY(0.75), '#9dff5a'], [box(30, 5, 9, 9, 0, 9).rotateY(-0.75), '#e9ffd8']], { material: glow })

@@ -1,3 +1,4 @@
+import { MOMENTS, lanes } from './moments.js'
 // A track as a 3D place: road, kerbs, rails, and the trees, stands, tents and crowds around it. All of
 // it stands still, so it is baked into a few big pieces per square of land, and only the squares on
 // screen are drawn.
@@ -13,6 +14,14 @@ import { arenaCrowd, arenaGround, crownSpot } from './arenascene.js'
 import { SCENERY, THREE, box, painted, pick, rampSolid, reseed, rnd, solid, toGeometry } from './models.js'
 
 const TAU = Math.PI * 2
+const PALETTES = {
+  picnic: { grass: '#78b547', grass2: '#acd957', road: '#806e90', runoff: '#f88743', rail: '#f4dfcc' },
+  palm: { grass: '#88bf58', grass2: '#bddc72', road: '#807896', runoff: '#ffe6ab', huts: ['#ff9390', '#5bdacd', '#ffe594'] },
+  timber: { grass: '#91622e', grass2: '#c38839', road: '#ce793c', trees: ['oak', 'pine', 'pine'], rail: '#774027' },
+  driftwood: { grass: '#477873', grass2: '#649578', sky: '#99bbef', road: '#515774', runoff: '#95847d', trees: ['pine'], huts: null, kerb: ['#ff603e', '#fff6dc'] },
+  pinewood: { huts: ['#914a33', '#a56437'], grass: '#b7ccdf', grass2: '#e2eff8', road: '#876d70', sky: '#b7cdff', rail: '#315680', runoff: '#94aabf' },
+  lantern: { grass: '#35435b', grass2: '#505475', sky: '#8983ef', road: '#48436c', rail: '#c13d32', kerb: ['#fa4e36', '#ffd48a'] }
+}
 const SQUARE = 1000
 /** How far the camera leans from straight down shows how much ground a tall thing hides behind it. */
 export const PITCH = (52 * Math.PI) / 180
@@ -46,6 +55,12 @@ const speckled = (base, dark, light, n) =>
   texture(512, 512, (g, s) => {
     g.fillStyle = base
     g.fillRect(0, 0, s, s)
+    // Fine aggregate and occasional clusters in the paving.
+    for (let j = 0; j < 64; j++) {
+      g.globalAlpha = 0.055
+      g.fillStyle = j % 2 ? dark : light
+      g.fillRect((j * 127) % 461, (j * 79) % 491, 14 + j % 34, 2 + j % 9)
+    }
     for (let i = 0; i < n; i++) {
       g.globalAlpha = 0.1 + rnd() * 0.25
       g.fillStyle = rnd() < 0.5 ? dark : light
@@ -111,7 +126,8 @@ function distanceGrid(margin, ways) {
 
 /** Build the current track, resting now and then so whoever asked can get on with something else. Returns { scene, sun, from, dispose }. */
 export function* layScene() {
-  const C = SETTINGS[TRACKS[trackId].setting ?? SETTING_OF[trackId]], scene = new THREE.Scene(), rubbish = []
+  const moment = MOMENTS[trackId]
+  const C = { ...SETTINGS[TRACKS[trackId].setting ?? SETTING_OF[trackId]], ...PALETTES[trackId] }, scene = new THREE.Scene(), rubbish = []
   const keep = (x) => (rubbish.push(x), x)
   reseed(11)
   scene.background = new THREE.Color(C.grass)
@@ -194,6 +210,25 @@ export function* layScene() {
   strip('runoff', R - 22, R + 48, 0.8, 0.8, { sway: 10 })
   yield
   strip('road', -R, R, 1.8, 1.8)
+  if (moment) {
+    const { k, span, colour } = moment
+    // Paint on the same cross-sections as the road, including on steep ground.
+    const band = (a, b, start, end, tint, y = 2.65) =>
+      strip('inlay', a, b, y, y, { skip: i => i < start || i >= end, colour: tint })
+    for (const sign of [-1, 1]) {
+      const o = sign * (R - 12)
+      band(o - 4, o + 4, k - span, k + span, i => i % 8 < 6 ? colour : '#fff3dc')
+    }
+    for (const [delta, off, length, width] of lanes(trackId)) {
+      const lo = off - width, hi = off + width, start = k + delta - length, end = k + delta + length
+      if (trackId === 'timber') {
+        band(lo, hi, start, end, i => ['#985737', '#bf7743', '#ca8957', '#c88449'][i % 4])
+      } else {
+        band(lo, hi, start, end, () => trackId === 'pinewood' ? '#80bddb' : colour)
+      }
+      for (const o of [lo, hi]) band(o - 2, o + 2, start, end, () => '#fff3d7', 2.95)
+    }
+  }
   for (const s of [-1, 1]) {
     yield
     const flat = (a, b, ...rest) => strip('solid', Math.min(s * a, s * b), Math.max(s * a, s * b), ...rest)
@@ -305,12 +340,30 @@ export function* layScene() {
     return !near(x, z, ([a, b, q]) => Math.hypot(a - x, b - z) < q + r)
   }
   const crowdCache = SHIRTS.flatMap((s) => HEADS.slice(0, 4).map((h) => SCENERY.person(s, h)))
-  const person = (x, y, z) => put(pick(crowdCache), x, y, z, rnd() * TAU, 0.9 + rnd() * 0.25)
+  const person = (x, y, z) => put(pick(crowdCache), x, y, z, rnd() * TAU, 0.9 + rnd() * 0.25, undefined, 'fans')
 
   // The landmark goes down first, so everything else makes room for it.
   const mark = arena?.landmark ?? MAPS.find((q) => q.id === trackId)?.landmark, big = mark?.size ?? 1
+  // A local additive halo instead of a full-screen blur.
+  const halo = trackId === 'lantern' && keep(new THREE.SpriteMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    map: keep(texture(64, 64, g => {
+      const ramp = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+      ramp.addColorStop(0, '#ffab69cc')
+      ramp.addColorStop(.34, '#ff743d55')
+      ramp.addColorStop(1, '#ff561300')
+      g.fillStyle = ramp
+      g.fillRect(0, 0, 64, 64)
+    }, false))
+  }))
   const place = (m, x, z, turn = 0, s = 1) => {
     put(m.body, x, 0, z, turn, s)
+    if (halo && m.light && m.r === 18) {
+      const lamp = new THREE.Sprite(halo)
+      lamp.position.set(x + 20 * Math.cos(turn), 51, z - 20 * Math.sin(turn))
+      lamp.scale.setScalar(94)
+      scene.add(lamp)
+    }
     if (m.light) put(m.light, x, 0, z, turn, s, s, 'glow')
   }
   if (mark) {
@@ -334,6 +387,21 @@ export function* layScene() {
     }
   }
   let stands = [], shown = 0
+  if (moment && !arena) {
+    const decor = trimmings(moment.theme)
+    const flag = solid([[box(3, 66, 3, 0, 33, 0), '#382945'], [box(27, 18, 3, 12, 56, 0), moment.colour],
+      [box(5, 18, 3, 20, 56, 0), '#fff6cc']])
+    for (let i = -moment.span; i <= moment.span; i += 9) {
+      for (const sign of [-1, 1]) {
+        const k = moment.k + i, m = decor[Math.abs(i) % decor.length]
+        const [x, z] = side(k, sign * (LIMIT + m.r + 45))
+        if (!room(x, z, m.r, Math.max(m.h, 70))) continue
+        take(x, z, m.r + 6)
+        if ((i + moment.span) % 27 === 0) put(flag, x, 0, z, -dirAt(k))
+        else place(m, x, z, -dirAt(k))
+      }
+    }
+  }
   const bits = mark ? trimmings(arena ? 'timber' : trackId) : []
   if (arena) stands = { length: yield* arenaCrowd(arena, { put, person, take, C, bits: arena.setting === 'forest' ? bits : [], place, free: (x, z, r, h, clear) => room(x, z, r, h, LIMIT + 18 + clear + r * 0.45) }) }
   else {
@@ -418,7 +486,7 @@ export function* layScene() {
       if (away(px, pz) > LIMIT + 14) person(px, 0, pz)
     }
   }
-  const vans = C.van.map(SCENERY.van), tents = C.tent.map(SCENERY.tent), huts = C.huts?.map(SCENERY.hut)
+  const vans = C.van.map(SCENERY.van), tents = C.tent.map(SCENERY.tent), huts = C.huts?.map(c => SCENERY.hut(c, trackId === 'pinewood'))
   for (let i = 0; i < (N / 4) * C.busy; i++) {
     if (i % 60 === 0) yield
     const [x, z] = side(Math.floor(rnd() * N), (rnd() < 0.5 ? -1 : 1) * (LIMIT + 80 + rnd() * 190)), q = rnd(), turn = rnd() * TAU
@@ -428,7 +496,7 @@ export function* layScene() {
     put(model, x, 0, z, t)
   }
   }
-  const trees = Object.fromEntries(['pine', 'oak', 'palm'].map((k) => [k, C.trees.includes(k) ? [1, 2, 3].map(() => SCENERY[k]()) : []]))
+  const trees = Object.fromEntries(['pine', 'oak', 'palm'].map((k) => [k, C.trees.includes(k) ? [1, 2, 3].map(() => SCENERY[k](trackId)) : []]))
   for (let i = 0; i < (W + MARGIN * 2) * (H + MARGIN * 2) * C.density; i++) {
     if (i % 150 === 0) yield
     const x = rnd() * (W + MARGIN * 2) - MARGIN, z = rnd() * (H + MARGIN * 2) - MARGIN, s = 0.8 + rnd() * 0.75, tall = s * (0.9 + rnd() * 0.3), kind = pick(C.trees)
@@ -460,9 +528,13 @@ export function* layScene() {
   // --- Turn the heaps into meshes ---
   const lit = (o) => keep(new THREE.MeshLambertMaterial(o))
   const materials = {
+    fans: Object.assign(keep(painted.clone()), { userData: { kind: 'fans' } }),
     solid: Object.assign(keep(painted.clone()), { userData: { kind: 'thing' } }),
     // The ramp stays clear of snow and sand: it has to be seen.
     clean: Object.assign(keep(painted.clone()), { userData: { kind: 'car' } }),
+    inlay: Object.assign(keep(new THREE.MeshBasicMaterial({
+      vertexColors: true, map: keep(texture(1, 1, g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 1, 1) }))
+    })), { userData: { kind: 'inlay' } }),
     glow: keep(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })),
     runoff: lit({ map: keep(speckled(C.runoff, '#7c3d24', '#f0b070', 9000)) }),
     road: lit({ map: keep(speckled(C.road, '#3e3560', '#d9cfe6', 16000)) }),
@@ -476,8 +548,8 @@ export function* layScene() {
     const g = keep(new THREE.BufferGeometry())
     g.setAttribute('position', new THREE.Float32BufferAttribute(h.position, 3))
     if (h.normal.length) g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(h.normal, (v) => Math.round(v * 127)), 3, true))
-    if (['solid', 'glow', 'clean'].includes(h.kind)) g.setAttribute('color', new THREE.BufferAttribute(Uint16Array.from(h.color, (v) => Math.min(65535, v * 65535)), 3, true))
-    if (h.uv.length && (h.kind === 'road' || h.kind === 'runoff')) g.setAttribute('uv', new THREE.Float32BufferAttribute(h.uv, 2))
+    if (['solid', 'glow', 'clean', 'fans', 'inlay'].includes(h.kind)) g.setAttribute('color', new THREE.BufferAttribute(Uint16Array.from(h.color, (v) => Math.min(65535, v * 65535)), 3, true))
+    if (h.uv.length && (h.kind === 'road' || h.kind === 'runoff' || h.kind === 'inlay')) g.setAttribute('uv', new THREE.Float32BufferAttribute(h.uv, 2))
     const m = new THREE.Mesh(g, materials[h.kind])
     m.castShadow = h.kind === 'solid' || h.kind === 'clean'
     m.receiveShadow = h.kind !== 'rubber'
@@ -533,9 +605,9 @@ export function* layScene() {
   if (C.sea) {
     // The beach and the sea run along the bottom of the map, beside the start.
     const foam = lit({ color: '#eaf6f2' })
-    flat(new THREE.PlaneGeometry(W + 5000, 1200), lit({ color: '#eebd74' }), W / 2, 0.5, H - 125 + 600)
+    flat(new THREE.PlaneGeometry(W + 5000, 1200), lit({ color: C.runoff }), W / 2, 0.5, H - 125 + 600)
     flat(new THREE.PlaneGeometry(W + 5000, 1100), foam, W / 2, 0.8, H - 72 + 550)
-    flat(new THREE.PlaneGeometry(W + 5000, 1100), lit({ color: '#5fbcd0', emissive: '#0e3f58' }), W / 2, 1.1, H - 60 + 550)
+    flat(new THREE.PlaneGeometry(W + 5000, 1100), Object.assign(lit({ color: trackId === 'driftwood' ? '#367b91' : '#28d5c5', emissive: '#0e3f58' }), { userData: { kind: 'surf' } }), W / 2, 1.1, H - 60 + 550)
     flat(new THREE.PlaneGeometry(W + 5000, 4000), lit({ color: '#3a9cc0', emissive: '#0e3f58' }), W / 2, 1.4, H + 30 + 2000)
   }
   for (const [x, z, w, h] of arena?.water ?? []) {
@@ -556,6 +628,7 @@ export function* layScene() {
 
   return {
     scene,
+    halo,
     C,
     hemi,
     plants,
