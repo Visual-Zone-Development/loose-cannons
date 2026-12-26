@@ -1,7 +1,7 @@
 // The lie of the land on tracks that have hills: one height for every spot. Each road lies on a ledge of its own;
 // where two roads are at different heights there is a cliff between them. The land climbs away from the camera, so
 // the cliff faces show and no road is hidden behind one. The rules read slopes here; land.js bends the picture.
-import { palmIsland } from './island.js'
+import { coastalOutline, palmIsland } from './island.js'
 import { course } from './course.js'
 import { WAY } from './ways.js'
 import { MAPS } from './tracks.js'
@@ -23,7 +23,8 @@ const smooth = (x, z) => (H - z) * HILLS.rise + HILLS.sway * (Math.sin(x / 420) 
 function build() {
   const { ways = [], cut } = course(), mark = MAPS.find((q) => q.id === trackId)?.landmark, pts = [], sea = TRACKS[trackId].setting === 'seaside'
   const island = trackId === 'palm' && palmIsland(ways)
-  const elevation = island ? (x, z) => Math.max(0, island.distance(x, z) - 175) * .61 : smooth
+  const cliffs = trackId === 'driftwood' && coastalOutline(trackId, ways)
+  const elevation = cliffs ? (x, z) => 154 + 31 * Math.sin(x / 520) + .64 * Math.max(0, cliffs.distance(x, z)) : island ? (x, z) => Math.max(0, island.distance(x, z) - 175) * .61 : smooth
   // Everything that must lie flat: [x, z, how much nearer than the road it has to be, height].
   const add = (x, z, less) => pts.push(x, z, less - LIMIT - HILLS.ledge, elevation(x, z))
   for (let k = 0; k < N; k += 5) add(...at(k), 0)
@@ -32,11 +33,11 @@ function build() {
   // A landmark stands on level ground.
   if (mark) for (let i = 0; i < 6; i++) pts.push(mark.x, mark.z + 14, -190, elevation(mark.x, mark.z))
   const shore = H - 190
-  if (sea) for (let x = -PAD; x < W + PAD; x += 120) pts.push(x, H - 100, -90, 0)
+  if (sea && !cliffs) for (let x = -PAD; x < W + PAD; x += 120) pts.push(x, H - 100, -90, 0)
   const nx = Math.ceil((W + PAD * 2) / CELL), nz = Math.ceil((H + PAD * 2) / CELL), data = new Float32Array(nx * nz), n = pts.length, road = []
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const x = (i + 0.5) * CELL - PAD, z = (j + 0.5) * CELL - PAD
-    if (sea && z > shore) continue
+    if (cliffs || (sea && z > shore)) continue
     let sum = 0, all = 0, near = 1e9
     for (let q = 0; q < n; q += 4) {
       const dx = pts[q] - x, dz = pts[q + 1] - z, d = Math.max(0, Math.sqrt(dx * dx + dz * dz) + pts[q + 2]) / 60, d2 = d * d, weight = 1 / (d2 * d2 * d2 * d + 0.02)
@@ -55,6 +56,21 @@ function build() {
     const eased = road.map((o) => (data[o] * 2 + data[o - 1] + data[o + 1] + data[o - nx] + data[o + nx]) / 6)
     road.forEach((o, i) => (data[o] = eased[i]))
   }
+  // Leave a rocky shelf beyond the rail, then drop to the breakers.
+  // The lighthouse has a headland of its own, even outside the racing line.
+  if (cliffs) for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const x = (i + .5) * CELL - PAD, z = (j + .5) * CELL - PAD
+    const shelf = Math.max(cliffs.distance(x, z) + 248, 174 - Math.hypot(x - mark.x, z - mark.z))
+    const edge = clamp(1 + shelf / 92, 0, 1)
+    const distance = Math.hypot(x - mark.x, z - mark.z)
+    const flat = Math.max(0, distance - 124) * .6, base = elevation(mark.x, mark.z)
+    data[j * nx + i] = edge * clamp(elevation(x, z), base - flat, base + flat)
+  }
+  // The ice sits on a level basin at the end of the climb.
+  if (trackId === 'pinewood') for (let i = 0; i < data.length; i++) {
+    const above = data[i] - 700
+    data[i] -= clamp(above, -120, 120)
+  }
   // Ease the castle's terrace into the dune without raising the beach.
   if (island) for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const d = Math.hypot((i + .5) * CELL - PAD - mark.x, (j + .5) * CELL - PAD - mark.z)
@@ -67,7 +83,7 @@ function build() {
     return (data[o] * (1 - f) + data[o + 1] * f) * (1 - g) + (data[o + nx] * (1 - f) + data[o + nx + 1] * f) * g
   }
   return {
-    data, nx, nz, x: -PAD, z: -PAD, wide: nx * CELL, deep: nz * CELL, height, smooth: island ? height : smooth,
+    data, nx, nz, x: -PAD, z: -PAD, wide: nx * CELL, deep: nz * CELL, height, smooth: island || cliffs || trackId === 'pinewood' ? height : smooth,
     steep: (x, z) => Math.hypot(height(x + 25, z) - height(x - 25, z), height(x, z + 25) - height(x, z - 25)) / 50,
     /** How steeply the ground climbs in direction h: 0.1 is one up for ten along. */
     slope: (x, z, h) => (height(x + Math.cos(h) * 40, z + Math.sin(h) * 40) - height(x - Math.cos(h) * 40, z - Math.sin(h) * 40)) / 80

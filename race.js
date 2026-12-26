@@ -43,7 +43,7 @@ export const SKILL = [
  */
 export const LEVELS = {
   easy: { name: 'Easy', line: 'Rivals wait for you, and crashes cost little.', top: 0, chase: 0.1, ease: 0.12, slip: 1, miss: 1, rest: 1, hunt: 0, hurt: 1, wreck: 1.1, wall: 0, calm: 1.3 },
-  hard: { name: 'Hard', line: 'Rivals race to win. Walls hurt, and a wreck costs you places.', top: 0.056, chase: 0.12, ease: 0.008, slip: 0.5, miss: 0.7, rest: 0.75, hunt: 0.45, hurt: 1.15, wreck: 1.8, wall: 0.06, calm: 1 },
+  hard: { name: 'Hard', line: 'Rivals race to win. Walls hurt, and a wreck costs you places.', top: 0.06, chase: 0.12, ease: 0.008, slip: 0.5, miss: 0.7, rest: 0.75, hunt: 0.45, hurt: 1.15, wreck: 1.8, wall: 0.06, calm: 1 },
   brutal: { name: 'Brutal', line: 'Faster rivals who go for the leader. Every mistake counts.', top: 0.078, chase: 0.13, ease: 0, slip: 0.2, miss: 0.5, rest: 0.55, hunt: 0.6, hurt: 1.4, wreck: 2.3, wall: 0.1, calm: 0.8 }
 }
 /** How a rival's day is going: added to what its car can do, by turns and by chance. */

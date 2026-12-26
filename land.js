@@ -15,6 +15,7 @@ blank.needsUpdate = true
 /** Shared by every material. */
 export const U = {
   uBeach: { value: 0 },
+  uCliffs: { value: 0 }, uRiver: { value: new THREE.Vector4() },
   uCrossing: { value: new THREE.Vector4() },
   uSection: { value: new THREE.Vector2() }, uLantern: { value: 0 }, uMotion: { value: 1 }, uPolish: { value: 1 },
   uBrake: { value: new THREE.Vector4() },
@@ -46,7 +47,7 @@ float landAt(vec2 p) { if (uTall < .5) return 0.; vec2 q = texture2D(uLand, (p -
 vec2 landTilt(vec2 p) { return uTall < .5 ? vec2(0.) : vec2(landAt(p + vec2(20., 0.)) - landAt(p - vec2(20., 0.)), landAt(p + vec2(0., 20.)) - landAt(p - vec2(0., 20.))) / 40.; }
 `
 const COMMON = `
-uniform float uBeach; uniform vec4 uCrossing, uBrake; uniform vec2 uSection; uniform float uLantern, uPolish, uAmount, uSnow, uWet, uFog, uBeams, uDust, uTime; uniform vec3 uFogC, uSky, uDustC, uRock; uniform vec2 uSee, uMid, uPlan; uniform vec4 uCars[4], uGrid; uniform sampler2D uMask, uHaze; uniform vec4 uHazeBox; uniform float uBanks, uIn, uLampOn, uEye; uniform vec3 uLamp;
+uniform float uBeach, uCliffs; uniform vec4 uRiver; uniform vec4 uCrossing, uBrake; uniform vec2 uSection; uniform float uLantern, uPolish, uAmount, uSnow, uWet, uFog, uBeams, uDust, uTime; uniform vec3 uFogC, uSky, uDustC, uRock; uniform vec2 uSee, uMid, uPlan; uniform vec4 uCars[4], uGrid; uniform sampler2D uMask, uHaze; uniform vec4 uHazeBox; uniform float uBanks, uIn, uLampOn, uEye; uniform vec3 uLamp;
 varying vec3 vAt; varying float vUp; varying vec2 vLand;
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float soft21(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y); }
@@ -120,6 +121,7 @@ const air = (kind) => `
   float inland = field.r * 1020. - 780.;
   float tide = uCrossing.y > 0. ? uCrossing.z : -84.;
   float depth = -200. + (tide + 200.) * field.g - inland;
+  if (uCliffs > .5) depth = -335. - inland;
   float swell = soft21(vAt.xz * .018 + vec2(.38, -.21) * uTime);
   depth += (swell - .5) * 13.;
   if (depth < -58.) discard;
@@ -127,6 +129,7 @@ const air = (kind) => `
   float crest = .5 + .5 * cos(depth * .081 + 2.4 * uTime + 4. * swell);
   vec3 sea = mix(vec3(.16, .89, .72), vec3(.012, .52, .64), smoothstep(0., 190., depth));
   sea = mix(sea, vec3(.008, .19, .45), smoothstep(160., 575., depth));
+  if (uCliffs > .5) sea *= vec3(.38,.64,.85);
   sea *= .85 + .23 * swell + .12 * crest;
   float bubbles = (1. - smoothstep(4., 21., depth)) * (.65 + .45 * shimmer);
   bubbles += smoothstep(.84, 1.13, crest + .22 * shimmer) * (1. - smoothstep(25., 135., depth)) * .8;
@@ -135,18 +138,36 @@ const air = (kind) => `
   diffuseColor.a = mix(.46 * smoothstep(-58., -14., depth), 1., smoothstep(-3., 2., depth));
   sea = mix(vec3(.48, .23, .12), sea, smoothstep(-3., 2., depth));
   outgoingLight = sea * (1. - .72 * uBeams) * (1. - .32 * uAmount);` : ''}
+  ${['land','runoff','road'].includes(kind) ? `
+  if (uSection.y == 5.) {
+    vec2 p = vAt.xz - uRiver.xy;
+    float bank = abs(dot(p,uRiver.zw) + 50.*sin(p.y/175.));
+    float r = soft21(vAt.xz * vec2(.065,.022) - vec2(0.,uTime*1.7));
+    // Same rounded spring and downstream pool as riverDistance in places.js.
+    float width = 1. + .65 * clamp((p.y-370.)/220.,0.,1.);
+    float edge = length(vec2(bank/width, max(0.,max(-p.y-510.,p.y-800.)))) + 9.*r;
+    vec3 water = mix(vec3(.012,.14,.23), vec3(.01,.72,.74), r);
+    water = mix(water,vec3(.89,1.,1.),min(1.,smoothstep(100.,118.,edge)+.5*smoothstep(.8,.99,r)));
+    outgoingLight = mix(outgoingLight,water*(1.-.72*uBeams),1.-smoothstep(117.,124.,edge));
+  }
+  if (uSection.y == 3.) {
+    float d = length((vAt.xz-vec2(2200.,2930.))/vec2(520.,330.));
+    float r = soft21(vAt.xz*.013);
+    vec3 ice = mix(vec3(.07,.41,.66), vec3(.52,.88,1.),r);
+    ice += .32*(1.-smoothstep(.001,.014,abs(r-.5)));
+    ${kind === 'road' ? 'ice = mix(ice,vec3(.87,.95,1.),.84);' : ''}
+    outgoingLight = mix(outgoingLight,ice*(1.-.7*uBeams),1.-smoothstep(.94,1.05,d+.08*r));
+  }` : ''}
   ${kind === 'road' ? `
-  if (uCrossing.z < -200. && abs(vMapUv.y) < 2.) {
-    float k = vMapUv.x * (160. / 10.6) - uCrossing.x;
-    float across = vMapUv.y * 160.;
-    if (abs(k) <= uCrossing.y) {
-      float wave = soft21(vAt.xz * .038 + vec2(uCrossing.w, 0.));
-      float shore = min(53. - abs(across), (uCrossing.y - abs(k)) * 10.);
-      vec3 water = mix(vec3(.012, .16, .27), vec3(.01, .69, .72), wave);
-      float foam = 1. - smoothstep(1., 11., shore) + .45 * smoothstep(.82, .98, wave);
-      outgoingLight = mix(outgoingLight, mix(water, vec3(.88, 1., 1.), min(1., foam)),
-        smoothstep(-2., 2., shore) * .94);
-    }
+  if (uSection.y == 1.) {
+    float lawn = 1.-smoothstep(70.,95.,abs(vMapUv.x*160./10.6-uSection.x));
+    outgoingLight = mix(outgoingLight, vec3(.22,.54,.087)*(.87+.12*cos(vMapUv.x*13.))*(1.-.7*uBeams), lawn*.92);
+  }
+  if (uLantern > .5) {
+    vec2 p = vMapUv*vec2(10.,5.);
+    p.y += .5*mod(floor(p.x),2.);
+    vec2 edge = abs(fract(p)-.5);
+    outgoingLight *= 1.13-.32*smoothstep(.435,.5,max(edge.x,edge.y));
   }` : ''}
   ${kind === 'inlay' ? `
   vec2 lane = vec2(vMapUv.x * (160. / 10.6) - uSection.x, vMapUv.y * 160.);
@@ -288,6 +309,8 @@ export function applyWeather(place, storm, { limit, flash = 0, me = null, far = 
   place.hemi.intensity = less(C.fill, 'fill') + flash * 2.6
   place.sun.color.copy(mix(C.sun, L.sun, NIGHT.sun))
   place.sun.intensity = less(C.power, 'power')
+  U.uCliffs.value = place.cliffs ? 1 : 0
+  if (place.river) U.uRiver.value.set(...place.river)
   U.uBeach.value = place.beach ? 1 : 0
   U.uAmount.value = t
   // Old ruts and rubber don't show through snow.

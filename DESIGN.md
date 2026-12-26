@@ -478,3 +478,15 @@ The simulation lives in `crossings.js`. The train and boards use `crossingview.j
 The outer paths of both forks form the island boundary. The sand at the start, the beach routes and the tidal bend are at sea level. The inland routes climb towards the sandcastle. Flags mark the dune side and buoys the seaward limit. The existing course centre lines, lap checkpoints and gun shortcut are retained.
 
 `island.js` calculates the distance inland for the terrain and the sea. `beach.js` builds the ocean, shoreline markers and timber launch. The animated foam can drift a few units either side of the physical waterline. Regenerate the menu views with `node test/take-pictures.cjs http://localhost:5401 palm skies:palm` against a local game server.
+
+### Cup landscapes
+
+The main landmarks follow the driving sections in `moments.js`. Course props are placed in `places.js` before the remaining roadside scenery. The same camera clearance check applies to the festival balloons and village buildings. Calm mode holds the balloons still.
+
+- Picnic Park opens onto a striped lawn. The pink boost releases confetti and lifts the festival balloons for the rest of the lap.
+- Timber Valley crosses a winding river. Two fixed wooden lanes flank the collapsing centre boards.
+- Driftwood Coast uses its outside forks to define the cliffs and surf. The inside roads climb above the coastal shelf.
+- Pinewood Pass levels out at a frozen lake. Poles mark the course, with extra grip outside the centre lane before the level crossing.
+- Lantern Loop uses stone paving, glowing shop windows and paired shrine posts. The lights turn mint as the player links the gates.
+
+The renderer uses the same course positions for menu shots. Run `node test/take-pictures.cjs http://localhost:5401 timber skies:timber` to refresh one course and its weather variants.

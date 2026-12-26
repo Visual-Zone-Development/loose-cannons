@@ -4,7 +4,7 @@ import { H, N, W, at, clamp } from './sim.js'
 import { CROSSINGS } from './crossings.js'
 
 const CELL = 12, MARGIN = 1200, BLOCK = 8, RANGE = 1350
-let cached
+const cache = new Map()
 
 // A segment further than the nearest vertex plus twice the block radius
 // cannot be nearest to any cell in this block. Allow for segment length too.
@@ -16,7 +16,11 @@ function candidates(edges, x, z) {
 }
 
 export function palmIsland(ways) {
-  if (cached) return cached
+  return coastalOutline('palm', ways)
+}
+
+export function coastalOutline(id, ways) {
+  if (cache.has(id)) return cache.get(id)
   const outline = [], tide = CROSSINGS.palm
   for (let k = 0; k < N; k++) {
     const fork = ways.find(w => w.ka === k)
@@ -62,6 +66,7 @@ export function palmIsland(ways) {
     const i = Math.floor(a), j = Math.floor(b), p = j * nx + i, u = a - i, v = b - j
     return (shore[p] * (1 - u) + shore[p + 1] * u) * (1 - v) + (shore[p + nx] * (1 - u) + shore[p + nx + 1] * u) * v
   }
-  cached = { nx, nz, wide: nx * CELL, deep: nz * CELL, margin: MARGIN, distance, shore, surge }
+  const cached = { nx, nz, wide: nx * CELL, deep: nz * CELL, margin: MARGIN, distance, shore, surge }
+  cache.set(id, cached)
   return cached
 }

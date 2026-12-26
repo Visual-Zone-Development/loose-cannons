@@ -347,7 +347,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
     if (e === 'lifted' || e === 'dropped') burst(12, a.s.x, a.s.y, 170, 0.5, 7, ['#c9ff9a', '#ffffff'], 12)
     if (e === 'struck' && a.id === 0) trauma = Math.min(1, trauma + 0.6)
     if (e === 'dent') burst(14, a, b, 230, 0.4, 7, ['#fff4ee', '#e23a28', PINK], 26)
-    if (e === 'strip') burst(8, a.s.x, a.s.y, 200, 0.35, 6, ['#ff7a1f', '#ffffff'], 10)
+    if (e === 'strip' && trackId === 'picnic') burst(32, a.s.x, a.s.y, 320, .8, 8, ['#ff247a', '#ffdf17', '#54ffdf'], 24)
+    else if (e === 'strip') burst(8, a.s.x, a.s.y, 200, 0.35, 6, ['#ff7a1f', '#ffffff'], 10)
     if (e === 'land') {
       if (a.id === 0) trauma = Math.min(1, trauma + 0.25)
       burst(12, a.s.x, a.s.y, 190, 0.4, 9, ['#f1e6ea', '#ffffff'], 6)
@@ -846,6 +847,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     aimLine.position.set(x, 0, y)
     aimLine.rotation.y = -s.aim
     const crossing = world?.race?.crossing
+    place.animate?.(cam, world?.cars[0], clock, calm)
     place.crossing?.(crossing, cam, puff, dt)
     if (crossing && crossing.kind !== 'train') {
       U.uCrossing.value.set(crossing.k, crossing.reach, crossing.kind === 'tide' ? tideEdge(crossing) : -300, crossing.age)
