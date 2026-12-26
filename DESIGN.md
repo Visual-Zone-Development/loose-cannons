@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.36.0*
+*Status: a test, not the game · Version: 0.37.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -83,13 +83,13 @@ On unless Car setup → Right stick says Nothing. Rules, numbers (`GUNS`) and th
 ## The weapon and the garage
 What makes every cup play out differently. Three shops came before this one (shared with 46 parts, coins and prices, one pick of eight cards); the owner found each
 overwhelming, and mostly picked weapon upgrades (2026-12-24). This one is the owner's pick of four playable mock-ups.
-- **One weapon a cup**, chosen before it from eight (`guns` screen). Learning to hit with one gun is the skill the owner likes. Quick race takes the last one chosen.
+- **One weapon a cup**, chosen before it from eight (`guns` screen). Learning to hit with one gun is the skill the owner likes. Race now takes the last one chosen.
 - **The weapon grows by hitting people**, there and then, mid-race (`grow` in `guns.js`, `TUNE.power`): 150 damage done to others for the second level, 260 more for the
   third. Each level hits harder and loads quicker; the last brings ammo of the weapon's own (`OWN`). It carries over to the next race. A thin gold bar over your health shows how
   near it is, and the model on the roof grows with it. Rivals' weapons grow too.
 - **The garage** (`shop.js` for what is on offer, `carparts.js` for the car): before each race, your car on a turntable and **three parts, never more**. one for speed, one for the
   weapon and a wild card, on tabs that say so; what was just offered comes up last. The part you point at shows on the car at once; the one you pick drops on
-  with a thud. Back takes it off again. Picks not used, as after Quick race, wait for the next visit.
+  with a thud. Back takes it off again. Picks not used, as after Race now, wait for the next visit.
 - **Five parts, each at full strength at once** (`WARES`, `TUNE`; the owner's picks of ten played out as little races, 2026-12-25). The eight before them, of two levels, "don't have a
   noticeable improvement": the first level of the engine was 1.6% more top speed. **A new part must be felt within ten seconds and be something to do**, for speed or for the weapon.
   - **Nitro** (speed): hold R1 or E. A full tank is 2 s at up to 1.6 times the car's top speed; 1.8 s of drifting fills it.
@@ -113,7 +113,7 @@ overwhelming, and mostly picked weapon upgrades (2026-12-24). This one is the ow
   there.
 - **Fire has to be seen** (the owner, 2026-12-24): burning road is a bright patch with a dark edge as wide as what it burns; a burning car has flames, an orange
   health bar behind a flame, a badge, and fire at the edges of its own screen. A puddle puts it out.
-- **Races on their own** have no garage visit: Single race → Your car, free, and each rival gets as much as you do. Best times are kept apart by what is on the car.
+- **Races on their own** have no garage visit: Settings → Driving → Your car, free, and each rival gets as much as you do. Best times are kept apart by what is on the car.
 
 ## Room, then chaos
 The rhythm of a lap, after Mario Kart (asked for 2026-12-23): long forks to breathe and pick a road in, and places where the roads join and it all
@@ -127,7 +127,7 @@ happens at once.
 
 ## The set maps and cups
 Six maps that are always there, the best of thousands, in `tracks.js`: Sunny cup (Picnic Park, Palm Bay, Timber Valley) and Sunset cup (Driftwood Coast,
-Pinewood Pass, Lantern Loop). Quick race starts the Sunny cup the first time. Each map can also be raced alone, with its best time kept.
+Pinewood Pass, Lantern Loop). Race now starts the Sunny cup the first time. Each map can also be raced alone, with its best time kept.
 `test/find-tracks.mjs` finds tracks: two long forks, drifting at least 10% quicker than full stick with the forks and boosts in play, and races of four that all
 finish with nobody ever stuck. Everything a track needs is three numbers, so the list of good ones is small. **Run it again after changing `maker.js`,
 `ways.js`, the road's width or the Kart handling:** the numbers stand for other tracks then, and the set maps would change.
@@ -186,15 +186,16 @@ mock-ups: all six kinds, and "a real change" to the driving. Rules and every num
 - A cup is all day or all night: the hour of the map that lends it its weather, or one time in three for the Surprise and Chaos cups. The old Night storm is now a thunderstorm at night.
 
 ## Races of your own
-The owner's pick of three working mock-ups (2026-12-25): one live picture. `single.js` has what can be chosen, `live` in `menus.js` draws it.
-- **Single race** (title screen): five rows over a picture of that very race: map, time, sky, difficulty, your car. **Start race** is in hand when the screen opens, so it is one press to the last one again.
-  Sky is one row: clear, a storm or a disaster, never two at once. The weather builds up from lap two, as before. A map picked from a cup comes with its own hour and storm.
-- **Surprise me** changes map and sky for others, and the hour by chance.
-- **Your cup** (last card of the cups): the same screen with one more row, for which of the three races is in hand. Each has its own map, hour and sky, gentle in the first race and at its worst in the
+The owner's pick of three working mock-ups (2026-12-25): one live picture; and on 2026-12-26 *Ready to go*, without the rows. `single.js` has what can be chosen, `ready` and `ask` in `menus.js` draw it.
+- **Race** (title screen): a picture of that very race, its name and its weather, and **Start** in hand, so it is one press to the last one again. **Change** asks for the map, the time
+  and the sky, one at a time: left and right change the answer, A goes on, B goes back. A battle works the same way.
+  Sky is clear, a storm or a disaster, never two at once. The weather builds up from lap two, as before. A map picked from a cup comes with its own hour and storm.
+- **Surprise me** changes map and sky for others, and the hour by chance. It is a button in a corner of its own, and Y.
+- **Your cup** (last card of the cups): the same screen, with one more question first: which of the three races. Each has its own map, hour and sky, gentle in the first race and at its worst in the
   third, for points, with the garage before each.
 - After a single race, **Change race** goes back to the screen. Best times are kept apart by map, hour and sky (`timeKey`); those from before still count.
 - **Pictures:** `pictures/sky/` has every map by day and night under every sky. For a new map, or a new look, run `test/take-pictures.cjs` with `skies:<map>`; a test fails while one is missing.
-- "Storms in cups" in the Garage is for the set cups only. The practice tracks moved from the cups to the Garage.
+- "Storms in cups" in Settings is for the set cups only.
 
 ## The Chaos cup
 Three made-up tracks and one disaster for the whole cup, picked by chance, worse in every race (`CHAOS`). The owner asked for events that mix races up, "maybe earthquakes, meteor strikes, supernatural
@@ -225,7 +226,7 @@ Chosen by the owner on 2026-12-25 from several modes, then two arenas from a pag
   pick up stays until you are wrecked. They wreck about twice as many cars a minute as the blasters.
 - **Guns never reload** in a battle (also the owner's: the twin blaster was too weak and the reloading annoying). There is no clip: one steady shot after another, two to
   four hits to a wreck (`battle` in `GUNS`), slow enough that aim still matters. The ring round the car fills up between shots. Nothing grows. Races keep their clips.
-- **Setting it up** is the single race screen: arena, time, sky, difficulty, Surprise me. A storm or disaster builds up as it goes, by the
+- **Setting it up** is the same screen as a race's: arena, time, sky, Surprise me. A storm or disaster builds up as it goes, by the
   points of whoever leads, and every sky works in every arena at either hour.
 - **On screen:** four points along the top, always in the same order, a gold edge round the carrier's; an arrow at the edge of the screen, in the carrier's colour, when
   the crown is out of sight; the arena, its water and the crown on the small map. No place, lap or time. From 45 points the music speeds up.
@@ -235,7 +236,7 @@ Chosen by the owner on 2026-12-25 from several modes, then two arenas from a pag
 
 ## Difficulty
 The owner beat the rivals every time (2026-12-24). Measured, a scripted driver won 16 races of 17: rivals gave away up to 12% of their speed whenever they were ahead.
-- **Three levels** (`LEVELS` in `race.js`; Garage → Difficulty): Easy is the game as it was, Hard is what it starts on, Brutal is for when Hard is won too often. The same scripted driver
+- **Three levels** (`LEVELS` in `race.js`; Settings → Driving → Difficulty): Easy is the game as it was, Hard is what it starts on, Brutal is for when Hard is won too often. The same scripted driver
   comes second or third on average on Hard, and third on Brutal (`test/levels.test.mjs` holds the order).
 - **What changes:** the rivals' speed, how far they wait, how well they drift and shoot, how often they go for the leader, what your car suffers, how long a wreck takes, and how
   often an event strikes. From Hard on, running into a barrier hurts.
@@ -245,11 +246,16 @@ The owner beat the rivals every time (2026-12-24). Measured, a scripted driver w
 The owner picked "Race day" from four looks, with "cards side by side" for the cups (2026-12-23): slanted panels, big italic Archivo, red, gold and dark
 violet, and pictures from the game. `menus.js` draws them; every one is still a `menu.js` menu, so any controls work.
 
-- **Title:** Quick race (straight into the last cup, track or battle), Cups, Single race, Battle, Garage, Settings. The first item has to start play in one press, which is why
-  Quick race is there. *Play online* joins them when there is something behind it.
+- **Calm** (the owner, 2026-12-26: the menus had become crowded and overwhelming). A screen asks one thing; what isn't needed to answer it isn't there. Before adding a row or a
+  line to a screen, look for where it could go instead.
+- **Title:** Race now (straight into the last cup, track or battle), three pictures for Cups, Race and Battle, and Settings and Quit small in the corner. The first item has to
+  start play in one press, which is why Race now is there. *Play online* joins them when there is something behind it.
+- **Settings → Driving** holds difficulty, steering, guns, storms, rivals, the car for single races and the practice tracks. They are the game's own saves, so the
+  screen is made afresh whenever it opens.
+- **The weapon for a cup:** one large, with its name and a line; all eight as plain symbols under it.
 - **Cups → a cup's races → the map → the race.** A cup opens on *Race the cup*; its three maps beside it can be raced alone. The Surprise cup goes
   straight to the map screen, with the new track's outline. Practice holds Switchback and the four fighting tracks.
-- **The map screen** shows the track, what is special about it and the storm to come, before every race and between a cup's races. The next track is
+- **Before a race** (`map`): a picture of the track, its name, which race it is, the weather and Start. The standings are on the result. The next track is
   built while it shows (`keepLaying`, `layScene`), so starting rarely waits.
 - A red and gold sweep covers the change into a race.
 - Pictures are in `pictures/`, taken from the game by `test/take-pictures.cjs`. **Take them again when a map or the look changes.**
@@ -396,6 +402,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.37.0: Calmer menus, picked from working mock-ups: pictures on the title, a race ready to start with Change and Surprise me beside it, one weapon at a time, and only the place, weather and Start before a race. The garage's settings are in Settings.
 - 0.36.0: A battle is one game. Everyone starts with twin blasters, and the other weapons are picked up in the arena.
 - 0.35.0: Battles are simpler: no garage, and guns that hit hard and never reload.
 - 0.34.0: Battle: Keep the crown, in two arenas, over three rounds. Since 0.31.0 a car's body had been drawn as part of its gun: it was missing until the start, turned with the aim, was too large and went away as the weapon grew. Fixed, and the pictures taken again.

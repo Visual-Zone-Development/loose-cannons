@@ -5,8 +5,7 @@ import { EVENTS } from './events.js'
 import { HOURS, STORMS } from './storm.js'
 import { MAPS } from './tracks.js'
 
-const TIPS = { dry: 'Nothing but the race', rain: 'Puddles and lightning', sand: 'Gusts to ride', mud: 'Mud and little grip', fog: 'Banks to hide in', snow: 'Follow the tracks', quake: 'The road breaks open', meteor: 'Watch for shadows', ufo: 'Keep out of the light' }
-export const SKIES = [['dry', { name: 'Clear' }], ...Object.entries(STORMS), ...Object.entries(EVENTS)].map(([id, { name }]) => ({ id, name, tip: TIPS[id] ?? '' }))
+export const SKIES = [['dry', { name: 'Clear' }], ...Object.entries(STORMS), ...Object.entries(EVENTS)].map(([id, { name }]) => ({ id, name }))
 export const RACES = 3
 const has = (id) => SKIES.some((q) => q.id === id)
 

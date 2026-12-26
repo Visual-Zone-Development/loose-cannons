@@ -10,11 +10,11 @@ const where = process.argv[2] ?? 'http://localhost:5173', only = process.argv.sl
   await page.waitForFunction(() => window.__game)
   await page.waitForTimeout(800)
   const [maps, arenas] = await page.evaluate(async () => [(await import('/tracks.js')).MAPS, (await import('/arenas.js')).ARENAS].map((all) => all.map((q) => q.id)))
-  for (const id of [...maps, 'title', 'garage', 'chaos'].filter((q) => !only.length || only.includes(q))) {
+  for (const id of [...maps, 'garage', 'chaos'].filter((q) => !only.length || only.includes(q))) {
     const shots = await page.evaluate(async (id) => {
       window.requestAnimationFrame = () => 0
       const sm = await import('/sim.js'), C = await import('/combat.js'), R = await import('/race.js'), { MAPS } = await import('/tracks.js'), V = window.__game.view, out = {}
-      const title = id === 'title', grid = id === 'garage', map = title ? 'lantern' : grid ? 'picnic' : id, mark = MAPS.find((q) => q.id === map)?.landmark
+      const grid = id === 'garage', map = grid ? 'picnic' : id, mark = MAPS.find((q) => q.id === map)?.landmark
       if (id === 'chaos') {
         // Everything at once, which no race ever has: a crack, a meteor and the saucer.
         const { goodTrack } = await import('/maker.js'), { placed } = await import('/events.js')
@@ -34,7 +34,7 @@ const where = process.argv[2] ?? 'http://localhost:5173', only = process.argv.sl
         return { back: document.getElementById('stage').toDataURL('image/webp', 0.86) }
       }
       sm.setTrack(map)
-      const w = C.newWorld({ rivals: title ? 0 : 3, storm: true, seed: 77773 }), me = w.cars[0].s
+      const w = C.newWorld({ rivals: 3, storm: true, seed: 77773 }), me = w.cars[0].s
       V.reset(me)
       const shot = (W, H, hold) => {
         for (let k = 0; k < 2; k++) V.draw(W, H, { x: 0, y: 0, w: W, h: H }, me, k ? 0 : 0.001, 1, { world: w, quality: 'high', hold })
@@ -46,25 +46,8 @@ const where = process.argv[2] ?? 'http://localhost:5173', only = process.argv.sl
         out.back = shot(1600, 1000, { x: c[0] - 70, y: c[1], z: 3 })
         return out
       }
-      if (!title) {
-        out.mark = shot(1280, 800, { x: mark.x, y: mark.z - 40, z: 1.35 })
-        out.air = shot(1280, 800, { x: sm.W / 2, y: sm.H / 2, z: Math.min(1250 / (sm.W - 300), 760 / ((sm.H - 300) * 0.8)) })
-        return out
-      }
-      // Round to the last lap, by the pagoda, with the headlights on and the storm at its height.
-      let near = 0, best = 1e9
-      for (let i = 0; i < sm.N; i++) {
-        const [x, y] = sm.at(i), d = Math.hypot(x - mark.x, y - mark.z)
-        if (d < best) [best, near] = [d, i]
-      }
-      for (let n = 0; n < 120 * 95 && w.cars[0].prog < 2 * sm.N + near; n++) {
-        C.stepWorld(w, R.racer(w, w.cars[0], R.SKILL[0]), 'go', sm.KART)
-        w.ev.length = 0
-        if (n % 4 === 0 && w.cars[0].prog > 2 * sm.N + near - 70) V.draw(320, 200, { x: 0, y: 0, w: 320, h: 200 }, me, 1 / 30, 1, { world: w, quality: 'high' })
-      }
-      w.cars[0].safe = w.cars[0].shield = 0
-      w.storm.strikes = []
-      out.back = shot(1920, 1200, { x: me.x - 90, y: me.y + 40, z: 1.25 })
+      out.mark = shot(1280, 800, { x: mark.x, y: mark.z - 40, z: 1.35 })
+      out.air = shot(1280, 800, { x: sm.W / 2, y: sm.H / 2, z: Math.min(1250 / (sm.W - 300), 760 / ((sm.H - 300) * 0.8)) })
       return out
     }, id)
     for (const [kind, data] of Object.entries(shots)) writeFileSync(join(__dirname, '..', 'pictures', kind === 'back' ? `${id}.webp` : `${id}-${kind}.webp`), Buffer.from(data.split(',')[1], 'base64'))

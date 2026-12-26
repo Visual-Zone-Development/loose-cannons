@@ -17,7 +17,7 @@ const dice = (seed) => {
 
 test('every storm and event is a sky to choose, and clear is one too', () => {
   assert.deepEqual(SKIES.map((q) => q.id), ['dry', ...Object.keys(STORMS), ...Object.keys(EVENTS)])
-  assert.ok(SKIES.every((q) => q.name && q.tip))
+  assert.ok(SKIES.every((q) => q.name))
 })
 test('every map has its picture by day and night under every sky', () => {
   assert.equal(allPictures().length, MAPS.length * 2 * SKIES.length)
