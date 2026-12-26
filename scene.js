@@ -1,3 +1,5 @@
+import { buildCrossing } from './crossingview.js'
+import { CROSSINGS } from './crossings.js'
 import { MOMENTS, lanes } from './moments.js'
 // A track as a 3D place: road, kerbs, rails, and the trees, stands, tents and crowds around it. All of
 // it stands still, so it is baked into a few big pieces per square of land, and only the squares on
@@ -202,6 +204,15 @@ export function* layScene() {
   // --- The road and its edges ---
   const arena = arenaHere()
   const { cut, traps, ways = [] } = course(), hills = hillsHere(), steep = hills ? hills.steep : () => 0, lie = hills ? hills.height : () => 0
+  const crossing = CROSSINGS[trackId]
+  const washed = i => crossing && crossing.kind !== 'train' && Math.abs(i - crossing.k) <= crossing.reach
+  const railway = crossing?.kind === 'train' ? [...at(crossing.k), dirAt(crossing.k)] : null
+  const onRailway = (x, z, r) => {
+    if (!railway) return false
+    const [a, b, h] = railway, dx = x - a, dz = z - b
+    return Math.abs(dx * Math.cos(h) + dz * Math.sin(h)) < 42 + r &&
+      Math.abs(dz * Math.cos(h) - dx * Math.sin(h)) < 360 + r
+  }
   const R = HALF, bend = (i, w = 18) => wrap(dirAt(i + w) - dirAt(i - w))
   if (arena) yield* arenaGround(arena, { heap, put, C })
   else {
@@ -222,7 +233,9 @@ export function* layScene() {
     for (const [delta, off, length, width] of lanes(trackId)) {
       const lo = off - width, hi = off + width, start = k + delta - length, end = k + delta + length
       if (trackId === 'timber') {
-        band(lo, hi, start, end, i => ['#985737', '#bf7743', '#ca8957', '#c88449'][i % 4])
+        const bridge = CROSSINGS.timber, board = i => ['#985737', '#bf7743', '#ca8957', '#c88449'][i % 4]
+        band(lo, hi, start, k - bridge.reach, board)
+        band(lo, hi, k + bridge.reach, end, board)
       } else {
         band(lo, hi, start, end, () => trackId === 'pinewood' ? '#80bddb' : colour)
       }
@@ -238,7 +251,7 @@ export function* layScene() {
     if (C.kerb) flat(R - 2, R + 13, 3.4, 3.4, { colour: (i) => C.kerb[Math.floor(i / 3) % 2], skip: fork })
     const o = s * (LIMIT + 6), top = C.rail === '#f2ede4' ? 20 : 26
     // The rail breaks where the shortcut's gates hang.
-    const skip = (i) => inCut(cut, ...side(i, o), -4) || inWays(ways, ...side(i, o), 6)
+    const skip = (i) => onRailway(...side(i, o), 6) || inCut(cut, ...side(i, o), -4) || inWays(ways, ...side(i, o), 6)
     for (const [y0, y1] of top === 20 ? [[0, 20]] : [[9, 15], [19, top]]) {
       strip('solid', o - 2.5, o - 2.5, y0, y1, { colour: () => C.rail, skip })
       strip('solid', o + 2.5, o + 2.5, y0, y1, { colour: () => C.rail, skip })
@@ -307,10 +320,11 @@ export function* layScene() {
     })
     for (const w of [34, 20])
       for (let i = 0; i < N; i++) {
+        if (washed(i)) continue
         const q = [[i, -w], [i, w], [i + 1, -w], [i + 1, w]].map(([k, d]) => side(k, line[k % N] + d)), h = heap(q[0][0], q[0][1], 'rubber')
         for (const j of [0, 1, 2, 1, 3, 2]) h.position.push(q[j][0], w === 34 ? 2.1 : 2.3, q[j][1])
       }
-  } else for (const o of [-36, -20, 20, 38]) strip('ruts', o - 5, o + 5, 2.2, 2.2, { sway: 7 })
+  } else for (const o of [-36, -20, 20, 38]) strip('ruts', o - 5, o + 5, 2.2, 2.2, { sway: 7, skip: washed })
   }
 
   yield
@@ -328,6 +342,7 @@ export function* layScene() {
   }
   /** Room for something r wide and h tall, clear of the road, that hides neither the road nor a sign from the camera. */
   const room = (x, z, r, h = 0, clear = LIMIT + 18 + r * 0.7) => {
+    if (onRailway(x, z, r)) return false
     if (C.sea && z + r > H - 70) return false
     for (const q of traps) if (Math.abs(q.x - x) < r + 75 && z - q.y > -50 - r && z - q.y < h * HIDES + r + 60) return false
     if (inCut(cut, x, z, r + 26)) return false
@@ -377,6 +392,7 @@ export function* layScene() {
   if (hills) {
     const spots = []
     for (let x = 200; x < W; x += 60) for (let z = 260; z < H - 420; z += 40) {
+      if (onRailway(x, z, 130)) continue
       if (steep(x, z) < HILLS.steep + 0.1 || away(x, z) < LIMIT + 60 || away(x, z + 165) < LIMIT + 62 || away(x, z - 150) < LIMIT + 52 || inCut(cut, x, z, 170) || (mark && Math.hypot(x - mark.x, z - mark.z) < 330)) continue
       spots.push([lie(x, z - 110) - lie(x, z + 110), x, z])
     }
@@ -519,6 +535,7 @@ export function* layScene() {
     if (Math.abs(b) < 0.22) continue
     const o = (rnd() - 0.5) * 190, sweep = Math.sign(b) * (30 + rnd() * 70), n = 14 + Math.floor(rnd() * 18), edge = (v) => Math.max(8 - HALF, Math.min(HALF - 8, v))
     for (const w of [-14, 14]) for (let j = 0; j < n; j++) {
+      if (washed(from + j)) continue
       const f = (t) => o + w + Math.sin((t / n) * 2.6) * sweep, q = [[j, -4], [j, 4], [j + 1, -4], [j + 1, 4]].map(([t, e]) => side(from + t, edge(f(t) + e))), h = heap(q[0][0], q[0][1], 'rubber')
       for (const m of [0, 1, 2, 1, 3, 2]) h.position.push(q[m][0], 2.5 + (i % 5) * 0.06, q[m][1])
     }
@@ -629,6 +646,7 @@ export function* layScene() {
   return {
     scene,
     halo,
+    crossing: buildCrossing(scene, keep),
     C,
     hemi,
     plants,

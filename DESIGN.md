@@ -462,3 +462,13 @@ The four combat tracks keep their handling. The dusk lanterns on Test Loop, picn
 For a playtest, ask drivers to describe the bend they remember after one lap without showing the map name. On the next lap, watch whether they change line before the HUD cue. If Driftwood still blends into Palm Bay, try a sweeping lighthouse beam synchronized to the charged turns. If the two gate sequences feel alike, try splitting Switchback into two simultaneous scoring lines. These are playtest ideas.
 
 The positions, widths and rewards live in `moments.js`. Run `node --test test/*.test.mjs` after moving a feature. Check the geometry against both forks, the ramp and any new shortcuts. Compare Bare and High on the same bend with four cars, including rain at night. Hardware frame times still need measuring on Steam Deck.
+
+### Moving crossings
+
+The first car to enter the approach each lap triggers a shared change. Rivals plan around that same state. The race clock freezes during pauses. Crossing cues take priority over the usual section tip, and airborne cars pass over hazards.
+
+* **Pinewood Pass** has a signal crossing at the end of the ice. Red warns of a train that reverses direction each lap. Brake for the tail or slip past the nose. Contact takes speed and boost without trapping the car.
+* **Timber Valley** has a twelve-plank bridge on the fast line. The middle drops on lap two, then the approaches drop on lap three. Both outer lanes stay open. A car caught in the gap can drive out of the shallow ford.
+* **Palm Bay** has a moving shoreline just before the wave jump. The water reaches farther across the road each lap. It slows the car and reduces grip, leaving a dry strip on the left.
+
+The simulation lives in `crossings.js`. The train and boards use `crossingview.js`; `land.js` draws the water using the same section coordinates and tide height.

@@ -1,3 +1,4 @@
+import { crossingHint } from './crossings.js'
 import { MOMENTS } from './moments.js'
 // Top-Down Racer: a handling and weapons test and a drift race. Five tracks, up to three rivals, three ways to steer,
 // and the numbers behind the handling, all changeable from a controller. The driving is sim.js, the
@@ -1283,8 +1284,9 @@ function drawRaceHud(s) {
   const going = R.count <= 0 && R.t < 0.8
   // Under the lights at the start, so neither covers the cars.
   if (flashT > 0) plate(flash, fit.w / 2, R.count > 0 || going ? fit.h * (world.crown ? 0.82 : 0.55) : low + 14, { align: 'center' })
-  const section = MOMENTS[trackId]
-  if (section?.hint && !me.time && !sim.on && !going && R.count <= 0 && flashT <= 0 &&
+  const section = MOMENTS[trackId], warning = crossingHint(R.crossing, sim)
+  if (warning && !me.time && flashT <= 0) plate(warning, fit.w / 2, low + 14, { align: 'center', size: 21 })
+  else if (section?.hint && !me.time && !sim.on && !going && R.count <= 0 && flashT <= 0 &&
       sim.k >= section.k - section.span - 55 && sim.k <= section.k + section.span) {
     const gates = me.gateLap === sim.laps ? me.gates : 0
     const hint = section.surface === 4 && gates ? (gates === 7 ? 'All three! Boost' : 'Gates ' + gates.toString(2).replaceAll('0', '').length + '/3') : section.hint

@@ -1,3 +1,4 @@
+import { advanceCrossing, crossingHandling, crossingLane, newCrossing } from './crossings.js'
 import { sectionHandling, crossSection } from './moments.js'
 // The drift race: grid, countdown, positions, finish, the jump, boost chains, and the drivers who race you.
 // No shooting. Like combat.js it only wraps the driving in sim.js; stepWorld() there calls in here.
@@ -97,7 +98,7 @@ export function lineUp(w, round = 2, guns = false, storm = false, event = null, 
   // Who is quick today: the three rivals' skills, dealt out afresh each race.
   const deal = shuffled(w, SKILL.slice(1)), made = TRACKS[trackId].made
   for (const c of w.cars) c.skill = c.id ? { ...deal[c.id - 1], top: deal[c.id - 1].top + (roll(w) - 0.5) * 2 * FORM - (made ? NEW.slower + (2 - round) * NEW.warming : 0), fluff: made ? NEW.fluff : 0 } : SKILL[0]
-  w.race = { count: RACE.count, laps: TRACKS[trackId].race, t: 0, order: [], ramp: rampAt(), twists: shuffled(w, Object.keys(TWISTS)), strips, twisted: 0 }
+  w.race = { crossing: newCrossing(), count: RACE.count, laps: TRACKS[trackId].race, t: 0, order: [], ramp: rampAt(), twists: shuffled(w, Object.keys(TWISTS)), strips, twisted: 0 }
   w.event = event ? newEvent(w, event, stage) : null
   const kind = storm && !event && (typeof storm === 'string' ? storm : stormHere(w.seed))
   w.storm = kind ? newStorm(w, kind, stage) : null
@@ -193,6 +194,7 @@ export function racer(w, car, skill = car.skill ?? SKILL[car.id], how = 'drift')
     const dx = q.x - s.x, dy = q.y - s.y, f = dx * c + dy * n, r = dy * c - dx * n
     if (f > 0 && f < 130 && Math.abs(r) < 48) lane = clamp(ai.lane - (Math.abs(r) < 6 ? (car.id % 2 ? 1 : -1) : Math.sign(r)) * 60, -66 * wide, 66 * wide)
   }
+  if (!way) lane = crossingLane(w.race.crossing, k, lane, v)
   ai.lane += clamp(lane - ai.lane, -150 * DT, 150 * DT)
   // Straight at the ramp, from the middle of the road.
   const { ramp } = w.race, before = ramp ? (ramp.k - k + N) % N : N, lining = !way && before < 42 || car.air > 0
@@ -329,6 +331,7 @@ export function beforeStep(w, car, I, C) {
   // Oil takes most of the grip for a moment, whatever you do with the stick.
   if (!(car.air > 0) && Math.abs(s.vx) + Math.abs(s.vy) > 30) C = climbing(s, C)
   if (!(car.air > 0)) C = sectionHandling(s, C)
+  C = crossingHandling(w, car, C)
   if (w.storm) C = inStorm(C, stormy(w, car, C))
   if (w.event) C = eventful(w, car, C)
   if (car.cold > 0) C = { ...C, grip: C.grip * AMMO.ice.grip, driftGrip: C.driftGrip * AMMO.ice.grip, top: C.top * AMMO.ice.top, accel: C.accel * AMMO.ice.accel }
@@ -468,6 +471,7 @@ function meet(w, car) {
 
 /** Once a step for the race itself: the lights, then the clock. */
 export function moveRace(w) {
+  advanceCrossing(w)
   const R = w.race
   for (const z of w.hazards) z.age += DT
   if (w.hazards.some((z) => z.age >= z.life)) w.hazards = w.hazards.filter((z) => z.age < z.life)

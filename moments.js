@@ -5,10 +5,10 @@ import { at, dirAt, trackId, DT } from './sim.js'
 // Shader surface codes: 1 chevrons, 2 surf, 3 ice, 4 staggered gates, 5 boards.
 export const MOMENTS = {
   picnic: { hint: 'Aim for pink', surface: 1, k: 976, span: 37, theme: 'picnic', colour: '#ff4565', note: 'Balloon Dash • Hit the pink carpet for a run at the jump.' },
-  palm: { hint: 'Jump the wave', surface: 2, k: 532, span: 35, theme: 'palm', colour: '#42e6ef', note: 'Surf Break • Hop the turquoise wave or hug the edges.' },
-  timber: { hint: 'Ride the boards', surface: 5, k: 142, span: 64, theme: 'timber', colour: '#ffc35b', note: 'Saw Run • Stay on the narrow plank road for extra speed.' },
+  palm: { hint: 'Jump the wave', surface: 2, k: 532, span: 35, theme: 'palm', colour: '#42e6ef', note: 'Surf Break • Follow the dry line as the tide rises, then jump.' },
+  timber: { hint: 'Ride the boards', surface: 5, k: 142, span: 64, theme: 'timber', colour: '#ffc35b', note: 'Saw Run • Race the boards before the bridge gives way.' },
   driftwood: { hint: 'Drift for charge', k: 747, span: 94, theme: 'driftwood', colour: '#76f7da', note: 'Breaker Bends • Drift between the buoys to charge faster.' },
-  pinewood: { hint: 'Ice • Grip at edges', surface: 3, k: 535, span: 82, theme: 'pinewood', colour: '#a2eaff', note: 'Frozen Lake • Slide across blue ice or grip the outer edges.' },
+  pinewood: { hint: 'Ice • Grip at edges', surface: 3, k: 535, span: 82, theme: 'pinewood', colour: '#a2eaff', note: 'Frozen Lake • Slide over the ice and dodge the crossing train.' },
   lantern: { hint: 'Link the gates', surface: 4, k: 1440, span: 98, theme: 'lantern', colour: '#ff9838', note: 'Lantern Run • Link three golden gates for a longer boost.' },
   switchback: { hint: 'Weave for boost', surface: 4, k: 121, span: 76, theme: 'lantern', colour: '#fb77d6', note: 'Ribbon Run • Weave between pink gates before the jump.' },
   short: { note: 'Lantern Bend • A tight dusk circuit for testing your setup.', k: 306, span: 34, theme: 'lantern', colour: '#ff9966' },

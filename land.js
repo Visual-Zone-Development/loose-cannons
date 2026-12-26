@@ -14,6 +14,7 @@ const blank = new THREE.DataTexture(new Uint8Array(2), 1, 1, THREE.RGFormat)
 blank.needsUpdate = true
 /** Shared by every material. */
 export const U = {
+  uCrossing: { value: new THREE.Vector4() },
   uSection: { value: new THREE.Vector2() }, uLantern: { value: 0 }, uMotion: { value: 1 }, uPolish: { value: 1 },
   uBrake: { value: new THREE.Vector4() },
   uAmount: { value: 0 }, uSnow: { value: 0 }, uWet: { value: 0 }, uDust: { value: 0 }, uDustC: { value: rgb('#e0b070') }, uFog: { value: 0 }, uFogC: { value: rgb('#c8d2dc') },
@@ -44,7 +45,7 @@ float landAt(vec2 p) { if (uTall < .5) return 0.; vec2 q = texture2D(uLand, (p -
 vec2 landTilt(vec2 p) { return uTall < .5 ? vec2(0.) : vec2(landAt(p + vec2(20., 0.)) - landAt(p - vec2(20., 0.)), landAt(p + vec2(0., 20.)) - landAt(p - vec2(0., 20.))) / 40.; }
 `
 const COMMON = `
-uniform vec4 uBrake; uniform vec2 uSection; uniform float uLantern, uPolish, uAmount, uSnow, uWet, uFog, uBeams, uDust, uTime; uniform vec3 uFogC, uSky, uDustC, uRock; uniform vec2 uSee, uMid, uPlan; uniform vec4 uCars[4], uGrid; uniform sampler2D uMask, uHaze; uniform vec4 uHazeBox; uniform float uBanks, uIn, uLampOn, uEye; uniform vec3 uLamp;
+uniform vec4 uCrossing, uBrake; uniform vec2 uSection; uniform float uLantern, uPolish, uAmount, uSnow, uWet, uFog, uBeams, uDust, uTime; uniform vec3 uFogC, uSky, uDustC, uRock; uniform vec2 uSee, uMid, uPlan; uniform vec4 uCars[4], uGrid; uniform sampler2D uMask, uHaze; uniform vec4 uHazeBox; uniform float uBanks, uIn, uLampOn, uEye; uniform vec3 uLamp;
 varying vec3 vAt; varying float vUp; varying vec2 vLand;
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float soft21(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y); }
@@ -101,6 +102,23 @@ const air = (kind) => `
   ${kind === 'road' || kind === 'runoff' ? `if (pool > 0.) {
     vec3 mirror = uSky * (.3 + .16 * soft21(vAt.xz * vec2(.006, .02))) + uSky * .12 * smoothstep(.86, 1., fract(soft21(vAt.xz * .09) * 7. - uTime * 2.));
     outgoingLight = mix(outgoingLight, mirror, pool * .8);
+  }` : ''}
+  ${kind === 'road' ? `
+  // The same centre, span and moving waterline as the driving model.
+  if (uCrossing.y > 0. && abs(vMapUv.y) < 2.) {
+    float k = vMapUv.x * (160. / 10.6) - uCrossing.x;
+    float across = vMapUv.y * 160.;
+    if (abs(k) <= uCrossing.y) {
+      float wave = soft21(vAt.xz * .038 + vec2(uCrossing.w, 0.));
+      bool ford = uCrossing.z < -200.;
+      float edge = mix(uCrossing.z, 160., pow(abs(k / uCrossing.y), 4.));
+      float depth = ford ? 53. - abs(across) : across - edge + (wave - .5) * 14.;
+      float shore = min(depth, (uCrossing.y - abs(k)) * 10.);
+      vec3 water = mix(vec3(.012, .16, .27), vec3(.01, .69, .72), wave);
+      float foam = 1. - smoothstep(1., 11., shore) + .45 * smoothstep(.82, .98, wave);
+      outgoingLight = mix(outgoingLight, mix(water, vec3(.88, 1., 1.), min(1., foam)),
+        smoothstep(-2., 2., shore) * .94);
+    }
   }` : ''}
   ${kind === 'inlay' ? `
   vec2 lane = vec2(vMapUv.x * (160. / 10.6) - uSection.x, vMapUv.y * 160.);

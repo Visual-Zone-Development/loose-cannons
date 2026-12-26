@@ -1,3 +1,4 @@
+import { tideEdge } from './crossings.js'
 import { MOMENTS } from './moments.js'
 // Draws the race in 3D: the camera, the cars, everything that moves, and the effects. The track
 // itself is scene.js and the models models.js. Nothing here changes the game; it only looks at it.
@@ -842,6 +843,11 @@ export function createView(canvas, { quality = 'high' } = {}) {
     aimLine.visible = Boolean(s.aiming) && !(world?.race && me.gun?.kind === 'mines') && (!world?.race || Boolean(me.gun)) && !(me && (me.spin > 0 || me.charge > 0 || me.spot))
     aimLine.position.set(x, 0, y)
     aimLine.rotation.y = -s.aim
+    const crossing = world?.race?.crossing
+    place.crossing?.(crossing, cam, puff, dt)
+    if (crossing && crossing.kind !== 'train') {
+      U.uCrossing.value.set(crossing.k, crossing.reach, crossing.kind === 'tide' ? tideEdge(crossing) : -300, crossing.age)
+    } else U.uCrossing.value.set(0, 0, 0, 0)
     if (world) drawWorld(world, dt)
     events(world, dt, { puff })
     // The ground shaking, without the shake for anyone who asked for calm.
