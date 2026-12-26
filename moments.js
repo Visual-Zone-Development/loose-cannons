@@ -5,7 +5,7 @@ import { at, dirAt, trackId, DT } from './sim.js'
 // Shader surface codes: 1 chevrons, 2 surf, 3 ice, 4 staggered gates, 5 boards.
 export const MOMENTS = {
   picnic: { hint: 'Aim for pink', surface: 1, k: 976, span: 37, theme: 'picnic', colour: '#ff4565', note: 'Balloon Dash • Hit the pink carpet for a run at the jump.' },
-  palm: { hint: 'Jump the wave', surface: 2, k: 532, span: 35, theme: 'palm', colour: '#42e6ef', note: 'Surf Break • Follow the dry line as the tide rises, then jump.' },
+  palm: { hint: 'Hit the boardwalk ramp', surface: 2, k: 532, span: 35, theme: 'palm', colour: '#42e6ef', note: 'Surf Break • Take the beach or climb the dunes. Jump off the boardwalk.' },
   timber: { hint: 'Ride the boards', surface: 5, k: 142, span: 64, theme: 'timber', colour: '#ffc35b', note: 'Saw Run • Race the boards before the bridge gives way.' },
   driftwood: { hint: 'Drift for charge', k: 747, span: 94, theme: 'driftwood', colour: '#76f7da', note: 'Breaker Bends • Drift between the buoys to charge faster.' },
   pinewood: { hint: 'Ice • Grip at edges', surface: 3, k: 535, span: 82, theme: 'pinewood', colour: '#a2eaff', note: 'Frozen Lake • Slide over the ice and dodge the crossing train.' },
@@ -17,10 +17,19 @@ export const MOMENTS = {
   grand: { note: 'Beach Club • Look for the parasols on the long seaside run.', k: 2120, span: 90, theme: 'palm', colour: '#5bedcb' }
 }
 
+export const BOARD_HEIGHT = 13
+export const BOARD_LENGTH = 6
+export const BOARD_HALF = 106
+export function boardHeight(s) {
+  const d = MOMENTS.palm.k - s.k
+  return !s.on && d >= 0 && d <= BOARD_LENGTH && Math.abs(offset(s)) <= BOARD_HALF
+    ? BOARD_HEIGHT * (1 - d / BOARD_LENGTH) : 0
+}
+
 export function lanes(id) {
   switch (id) {
     case 'picnic': return [[0, 0, 6, 76]]
-    case 'palm': return [[0, 0, 5, 106]]
+    case 'palm': return [[0, 0, BOARD_LENGTH, BOARD_HALF]]
     case 'timber': return [[0, 0, 64, 52]]
     case 'pinewood': return [[0, 0, 82, 88]]
     case 'lantern': case 'switchback':
@@ -60,7 +69,7 @@ export function crossSection(w, car, previous, fly) {
     if (car.gates & (1 << index)) continue
     car.gates |= 1 << index
     if (trackId === 'palm') {
-      fly(car, 0.31, 29)
+      fly(car, 0.31, 29, BOARD_HEIGHT)
       w.ev.push(['jump', car])
     } else {
       const duration = trackId === 'picnic' ? 0.85 : car.gates === 7 ? 1.15 : 0.42

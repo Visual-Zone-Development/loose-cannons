@@ -1,6 +1,7 @@
 // The lie of the land on tracks that have hills: one height for every spot. Each road lies on a ledge of its own;
 // where two roads are at different heights there is a cliff between them. The land climbs away from the camera, so
 // the cliff faces show and no road is hidden behind one. The rules read slopes here; land.js bends the picture.
+import { palmIsland } from './island.js'
 import { course } from './course.js'
 import { WAY } from './ways.js'
 import { MAPS } from './tracks.js'
@@ -21,13 +22,15 @@ const smooth = (x, z) => (H - z) * HILLS.rise + HILLS.sway * (Math.sin(x / 420) 
 
 function build() {
   const { ways = [], cut } = course(), mark = MAPS.find((q) => q.id === trackId)?.landmark, pts = [], sea = TRACKS[trackId].setting === 'seaside'
+  const island = trackId === 'palm' && palmIsland(ways)
+  const elevation = island ? (x, z) => Math.max(0, island.distance(x, z) - 175) * .61 : smooth
   // Everything that must lie flat: [x, z, how much nearer than the road it has to be, height].
-  const add = (x, z, less) => pts.push(x, z, less - LIMIT - HILLS.ledge, smooth(x, z))
+  const add = (x, z, less) => pts.push(x, z, less - LIMIT - HILLS.ledge, elevation(x, z))
   for (let k = 0; k < N; k += 5) add(...at(k), 0)
   for (const w of ways) for (let i = 0; i < w.pts.length; i += 5) add(...w.pts[i], LIMIT - WAY.half - WAY.verge)
   if (cut) for (let t = 0; t <= cut.long; t += 45) add(cut.x + cut.ux * t, cut.y + cut.uy * t, 60)
   // A landmark stands on level ground.
-  if (mark) for (let i = 0; i < 6; i++) pts.push(mark.x, mark.z + 14, -190, smooth(mark.x, mark.z))
+  if (mark) for (let i = 0; i < 6; i++) pts.push(mark.x, mark.z + 14, -190, elevation(mark.x, mark.z))
   const shore = H - 190
   if (sea) for (let x = -PAD; x < W + PAD; x += 120) pts.push(x, H - 100, -90, 0)
   const nx = Math.ceil((W + PAD * 2) / CELL), nz = Math.ceil((H + PAD * 2) / CELL), data = new Float32Array(nx * nz), n = pts.length, road = []
@@ -44,12 +47,19 @@ function build() {
     if (near < 0.5) road.push(j * nx + i)
     // Rough where nobody drives.
     const rough = Math.min(1, near)
-    data[j * nx + i] = sum / all + rough * (Math.sin(x / 31 + Math.sin(z / 47) * 2) * 7 + Math.sin(z / 29 + Math.sin(x / 53) * 2.3) * 7 + Math.sin(x / 95) * Math.cos(z / 110) * 16)
+    const level = island ? Math.min(sum / all, elevation(x, z)) : sum / all
+    data[j * nx + i] = level + (island && level < 30 ? 0 : rough) * (Math.sin(x / 31 + Math.sin(z / 47) * 2) * 7 + Math.sin(z / 29 + Math.sin(x / 53) * 2.3) * 7 + Math.sin(x / 95) * Math.cos(z / 110) * 16)
   }
   // Where two roads join, their ledges meet: ease one into the other.
   for (let pass = 0; pass < 10; pass++) {
     const eased = road.map((o) => (data[o] * 2 + data[o - 1] + data[o + 1] + data[o - nx] + data[o + nx]) / 6)
     road.forEach((o, i) => (data[o] = eased[i]))
+  }
+  // Ease the castle's terrace into the dune without raising the beach.
+  if (island) for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const d = Math.hypot((i + .5) * CELL - PAD - mark.x, (j + .5) * CELL - PAD - mark.z)
+    const w = clamp((215 - d) / 100, 0, 1)
+    if (w) data[j * nx + i] += (elevation(mark.x, mark.z) - data[j * nx + i]) * w
   }
   /** Height of the ground at a spot, as the picture has it. */
   const height = (x, z) => {
@@ -57,7 +67,7 @@ function build() {
     return (data[o] * (1 - f) + data[o + 1] * f) * (1 - g) + (data[o + nx] * (1 - f) + data[o + nx + 1] * f) * g
   }
   return {
-    data, nx, nz, x: -PAD, z: -PAD, wide: nx * CELL, deep: nz * CELL, height, smooth,
+    data, nx, nz, x: -PAD, z: -PAD, wide: nx * CELL, deep: nz * CELL, height, smooth: island ? height : smooth,
     steep: (x, z) => Math.hypot(height(x + 25, z) - height(x - 25, z), height(x, z + 25) - height(x, z - 25)) / 50,
     /** How steeply the ground climbs in direction h: 0.1 is one up for ten along. */
     slope: (x, z, h) => (height(x + Math.cos(h) * 40, z + Math.sin(h) * 40) - height(x - Math.cos(h) * 40, z - Math.sin(h) * 40)) / 80

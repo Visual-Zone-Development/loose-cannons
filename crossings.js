@@ -5,7 +5,7 @@ import { DT, at, dirAt, clamp, trackId } from './sim.js'
 export const CROSSINGS = {
   pinewood: { kind: 'train', k: 624, reach: 4, alert: 68 },
   timber: { kind: 'bridge', k: 142, reach: 12, alert: 64 },
-  palm: { kind: 'tide', k: 507, reach: 17, alert: 54 }
+  palm: { kind: 'tide', k: 507, reach: 36, alert: 54 }
 }
 
 export function newCrossing() {
@@ -28,9 +28,9 @@ export function advanceCrossing(w) {
 export const trainOffset = q => (q.lap % 2 ? -1 : 1) * (q.age * 430 - 525)
 export const trainMoving = q => q.lap >= 0 && Math.abs(trainOffset(q)) < 475
 export function tideEdge(q, k = q.k) {
-  const middle = [84, -12, -62][clamp(q.lap, 0, 2)] + 24 * Math.sin(q.age * 3)
-  // A curved shoreline narrows to the verge at either end of the bend.
-  return middle + (160 - middle) * ((k - q.k) / q.reach) ** 4
+  const middle = [-84, 12, 62][clamp(q.lap, 0, 2)] + 24 * Math.sin(q.age * 3)
+  const t = Math.min(1, Math.abs(k - q.k) / q.reach)
+  return -200 + (middle + 200) * (1 - t*t)**2
 }
 export function plankFall(q, row) {
   // The centre fails first. The approaches hold until the last lap.
@@ -52,7 +52,7 @@ export function incident(q, s) {
     return trainMoving(q) && Math.abs(along) < 40 && Math.abs(across - trainOffset(q)) < 110
   }
   const off = local(s, s.k)[1]
-  if (q.kind === 'tide') return off > tideEdge(q, s.k)
+  if (q.kind === 'tide') return off < tideEdge(q, s.k)
   return Math.abs(off) < 53 && plankFall(q, plankRow(q, s.k)) > .45
 }
 
@@ -83,7 +83,7 @@ export function crossingHandling(w, car, C) {
 
 export function crossingLane(q, k, lane, speed) {
   if (!q || q.k - k > q.alert || k > q.k + q.reach) return lane
-  if (q.kind === 'tide') return Math.min(lane, tideEdge(q) - 36)
+  if (q.kind === 'tide') return Math.max(lane, tideEdge(q) + 36)
   if (q.kind === 'bridge' && q.lap >= 1) return 110
   if (q.kind === 'train' && trainMoving(q)) {
     const arrival = q.age + Math.max(0, q.k - k) * 10.6 / Math.max(200, speed)
@@ -95,7 +95,7 @@ export function crossingLane(q, k, lane, speed) {
 
 export function crossingHint(q, s) {
   if (!q || s.on || !(s.k >= q.k - q.alert && s.k <= q.k + q.reach)) return ''
-  if (q.kind === 'tide') return q.lap > 0 ? 'High tide • Stay left' : 'Low tide • Watch the surf'
+  if (q.kind === 'tide') return q.lap > 0 ? 'High tide • Stay right' : 'Low tide • Watch the surf'
   if (q.kind === 'bridge') return q.lap > 0 ? 'Bridge out • Take either side' : 'Bridge • Fast centre'
   return trainMoving(q) ? (q.lap % 2 ? 'Train from right' : 'Train from left') : 'Crossing clear'
 }

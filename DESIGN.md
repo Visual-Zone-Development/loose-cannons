@@ -450,7 +450,7 @@ The six fixed races draw their layouts from the same generator. Palm Bay and Dri
 | Track | What to learn on lap one | What to try on lap two |
 | --- | --- | --- |
 | Picnic Park | The pink carpet leads into the existing ramp. | Straighten early and take the boost through the jump. |
-| Palm Bay | The white crest lifts a car into the air. | Ride it for a landing boost, or keep steering on the outside. |
+| Palm Bay | The outer forks follow the beach. The inner routes climb the dunes. | Stay right of the foam and hit the wooden ramp for a landing boost. |
 | Timber Valley | The boards let you accelerate harder and run faster. | Hold the narrow line as the road begins to turn. |
 | Driftwood Coast | The mint edge markers follow a series of bends. | Build extra drift charge and pick a release point before the reversal. |
 | Pinewood Pass | The ice down the middle has less grip. | Carry a slide across it or use the grippy shoulder to change direction. |
@@ -469,6 +469,12 @@ The first car to enter the approach each lap triggers a shared change. Rivals pl
 
 * **Pinewood Pass** has a signal crossing at the end of the ice. Red warns of a train that reverses direction each lap. Brake for the tail or slip past the nose. Contact takes speed and boost without trapping the car.
 * **Timber Valley** has a twelve-plank bridge on the fast line. The middle drops on lap two, then the approaches drop on lap three. Both outer lanes stay open. A car caught in the gap can drive out of the shallow ford.
-* **Palm Bay** has a moving shoreline just before the wave jump. The water reaches farther across the road each lap. It slows the car and reduces grip, leaving a dry strip on the left.
+* **Palm Bay** has a moving shoreline just before the boardwalk jump. The sea reaches farther up the sand each lap. It slows the car and reduces grip, leaving a dry strip on the right.
 
 The simulation lives in `crossings.js`. The train and boards use `crossingview.js`; `land.js` draws the water using the same section coordinates and tide height.
+
+### Palm Bay
+
+The outer paths of both forks form the island boundary. The sand at the start, the beach routes and the tidal bend are at sea level. The inland routes climb towards the sandcastle. Flags mark the dune side and buoys the seaward limit. The existing course centre lines, lap checkpoints and gun shortcut are retained.
+
+`island.js` calculates the distance inland for the terrain and the sea. `beach.js` builds the ocean, shoreline markers and timber launch. The animated foam can drift a few units either side of the physical waterline. Regenerate the menu views with `node test/take-pictures.cjs http://localhost:5401 palm skies:palm` against a local game server.

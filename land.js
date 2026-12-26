@@ -14,6 +14,7 @@ const blank = new THREE.DataTexture(new Uint8Array(2), 1, 1, THREE.RGFormat)
 blank.needsUpdate = true
 /** Shared by every material. */
 export const U = {
+  uBeach: { value: 0 },
   uCrossing: { value: new THREE.Vector4() },
   uSection: { value: new THREE.Vector2() }, uLantern: { value: 0 }, uMotion: { value: 1 }, uPolish: { value: 1 },
   uBrake: { value: new THREE.Vector4() },
@@ -45,7 +46,7 @@ float landAt(vec2 p) { if (uTall < .5) return 0.; vec2 q = texture2D(uLand, (p -
 vec2 landTilt(vec2 p) { return uTall < .5 ? vec2(0.) : vec2(landAt(p + vec2(20., 0.)) - landAt(p - vec2(20., 0.)), landAt(p + vec2(0., 20.)) - landAt(p - vec2(0., 20.))) / 40.; }
 `
 const COMMON = `
-uniform vec4 uCrossing, uBrake; uniform vec2 uSection; uniform float uLantern, uPolish, uAmount, uSnow, uWet, uFog, uBeams, uDust, uTime; uniform vec3 uFogC, uSky, uDustC, uRock; uniform vec2 uSee, uMid, uPlan; uniform vec4 uCars[4], uGrid; uniform sampler2D uMask, uHaze; uniform vec4 uHazeBox; uniform float uBanks, uIn, uLampOn, uEye; uniform vec3 uLamp;
+uniform float uBeach; uniform vec4 uCrossing, uBrake; uniform vec2 uSection; uniform float uLantern, uPolish, uAmount, uSnow, uWet, uFog, uBeams, uDust, uTime; uniform vec3 uFogC, uSky, uDustC, uRock; uniform vec2 uSee, uMid, uPlan; uniform vec4 uCars[4], uGrid; uniform sampler2D uMask, uHaze; uniform vec4 uHazeBox; uniform float uBanks, uIn, uLampOn, uEye; uniform vec3 uLamp;
 varying vec3 vAt; varying float vUp; varying vec2 vLand;
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float soft21(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y); }
@@ -56,6 +57,15 @@ const surface = (kind) => {
   const lane = kind === 'road' || kind === 'runoff'
   return `
 float pool = 0.;
+${lane ? `if (uBeach > .5) {
+  float row = floor((vMapUv.y + 50.) / 100.);
+  float d = abs(vMapUv.y - 100. * row) * 160.;
+  float ripple = soft21(vAt.xz * vec2(.032, .085));
+  float wind = soft21(vAt.xz * .011);
+  float verge = smoothstep((row > .5 ? 120. : 155.) - 58., row > .5 ? 120. : 155., d + 23. * (wind - .5));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.91, .62, .27), verge * .95);
+  diffuseColor.rgb *= .88 + .16 * wind + .11 * ripple;
+}` : ''}
 ${kind === 'surf' ? `
 float wave = sin(vAt.z * .108 + sin(vAt.x * .023 + uTime) + uTime * 2.);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .99, 1.), .68 * smoothstep(.75, 1., wave));` : ''}
@@ -103,17 +113,35 @@ const air = (kind) => `
     vec3 mirror = uSky * (.3 + .16 * soft21(vAt.xz * vec2(.006, .02))) + uSky * .12 * smoothstep(.86, 1., fract(soft21(vAt.xz * .09) * 7. - uTime * 2.));
     outgoingLight = mix(outgoingLight, mirror, pool * .8);
   }` : ''}
+  ${kind === 'ocean' ? `
+  // Read the coastline through the material's UVs. Ocean, breakers and
+  // receding foam all share the same moving contour as the tyre contact.
+  vec2 field = texture2D(map, vec2(vMapUv.x, 1. - vMapUv.y)).rg;
+  float inland = field.r * 1020. - 780.;
+  float tide = uCrossing.y > 0. ? uCrossing.z : -84.;
+  float depth = -200. + (tide + 200.) * field.g - inland;
+  float swell = soft21(vAt.xz * .018 + vec2(.38, -.21) * uTime);
+  depth += (swell - .5) * 13.;
+  if (depth < -58.) discard;
+  float shimmer = soft21(vAt.xz * vec2(.053, .13) - vec2(.7, .33) * uTime);
+  float crest = .5 + .5 * cos(depth * .081 + 2.4 * uTime + 4. * swell);
+  vec3 sea = mix(vec3(.16, .89, .72), vec3(.012, .52, .64), smoothstep(0., 190., depth));
+  sea = mix(sea, vec3(.008, .19, .45), smoothstep(160., 575., depth));
+  sea *= .85 + .23 * swell + .12 * crest;
+  float bubbles = (1. - smoothstep(4., 21., depth)) * (.65 + .45 * shimmer);
+  bubbles += smoothstep(.84, 1.13, crest + .22 * shimmer) * (1. - smoothstep(25., 135., depth)) * .8;
+  sea = mix(sea, vec3(.97, 1., .93), min(1., bubbles + .66 * smoothstep(.86, .97, shimmer)));
+  // The strand darkens where the previous breaker receded.
+  diffuseColor.a = mix(.46 * smoothstep(-58., -14., depth), 1., smoothstep(-3., 2., depth));
+  sea = mix(vec3(.48, .23, .12), sea, smoothstep(-3., 2., depth));
+  outgoingLight = sea * (1. - .72 * uBeams) * (1. - .32 * uAmount);` : ''}
   ${kind === 'road' ? `
-  // The same centre, span and moving waterline as the driving model.
-  if (uCrossing.y > 0. && abs(vMapUv.y) < 2.) {
+  if (uCrossing.z < -200. && abs(vMapUv.y) < 2.) {
     float k = vMapUv.x * (160. / 10.6) - uCrossing.x;
     float across = vMapUv.y * 160.;
     if (abs(k) <= uCrossing.y) {
       float wave = soft21(vAt.xz * .038 + vec2(uCrossing.w, 0.));
-      bool ford = uCrossing.z < -200.;
-      float edge = mix(uCrossing.z, 160., pow(abs(k / uCrossing.y), 4.));
-      float depth = ford ? 53. - abs(across) : across - edge + (wave - .5) * 14.;
-      float shore = min(depth, (uCrossing.y - abs(k)) * 10.);
+      float shore = min(53. - abs(across), (uCrossing.y - abs(k)) * 10.);
       vec3 water = mix(vec3(.012, .16, .27), vec3(.01, .69, .72), wave);
       float foam = 1. - smoothstep(1., 11., shore) + .45 * smoothstep(.82, .98, wave);
       outgoingLight = mix(outgoingLight, mix(water, vec3(.88, 1., 1.), min(1., foam)),
@@ -260,10 +288,11 @@ export function applyWeather(place, storm, { limit, flash = 0, me = null, far = 
   place.hemi.intensity = less(C.fill, 'fill') + flash * 2.6
   place.sun.color.copy(mix(C.sun, L.sun, NIGHT.sun))
   place.sun.intensity = less(C.power, 'power')
+  U.uBeach.value = place.beach ? 1 : 0
   U.uAmount.value = t
   // Old ruts and rubber don't show through snow.
   place.rubber.opacity = 0.15 * (1 - (L.snow ?? 0) * t)
-  place.ruts.opacity = 0.45 * (1 - (L.snow ?? 0) * t * 0.85)
+  place.ruts.opacity = (place.beach ? .17 : .45) * (1 - (L.snow ?? 0) * t * 0.85)
   for (const [u, k] of [['uSnow', 'snow'], ['uWet', 'wet'], ['uDust', 'dust'], ['uFog', 'fog']]) U[u].value = (L[k] ?? 0) * t
   // Snow throws the headlights back: half as bright there, or it is only white.
   U.uBeams.value = dark ? 1 - 0.55 * (L.snow ?? 0) * t : 0

@@ -87,7 +87,7 @@ test('tide moves in across laps, with an open dry line and no airborne penalty',
   for (let t = 0; t < 3; t += .1) {
     q.age = t
     const lane = crossingLane(q, q.k, 0, 600)
-    assert.ok(lane > -135 && lane < tideEdge(q))
+    assert.ok(lane < 135 && lane > tideEdge(q))
     place(me, 0, lane)
     assert.equal(incident(q, me.s), false)
   }

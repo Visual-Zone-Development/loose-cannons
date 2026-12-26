@@ -459,6 +459,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     // As many puffs a second whatever the frame rate.
     if (Math.random() > dt * (feel === TUNING ? 60 : 100) * tier.puffs) return
     const o = Math.random() < 0.5 ? -14 : 14, a = rx - n * o, b = ry + c * o
+    if (!spray && trackId === 'palm' && sp > 180) puff(a, b, -s.vx * .1, -s.vy * .1, .32, marking ? 10 : 5, cars[id].wetSand ? '#d6ffff' : '#ffe2aa', 5, 22)
     if (!spray && sp > 180 && (trackId === 'timber' || trackId === 'forest')) {
       puff(a, b, -s.vx * .09, -s.vy * .09, .42, marking ? 13 : 7, '#de9e5d', 5, 23)
       if (marking) puff(a, b, -s.vx * .19 + o * 6, -s.vy * .19, .23, 3, '#81512f', 6, 55)
@@ -827,6 +828,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     list.forEach((car, i) => {
       const [cx, cy, ch] = pose(car.s)
       const model = cars[car.id]
+      model.wetSand = car.inCrossing
       model.brakeLights.visible = Boolean(car.braking)
       if (world?.storm?.kind === 'mud' && world.storm.amt > .1 && !(car.air > 0)) {
         model.mud = Math.min(.52, model.mud + dt * world.storm.amt * Math.hypot(car.s.vx, car.s.vy) * .000055)

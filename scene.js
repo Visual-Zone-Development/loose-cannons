@@ -1,3 +1,5 @@
+import { palmIsland } from './island.js'
+import { ocean, beachProps } from './beach.js'
 import { buildCrossing } from './crossingview.js'
 import { CROSSINGS } from './crossings.js'
 import { MOMENTS, lanes } from './moments.js'
@@ -18,7 +20,7 @@ import { SCENERY, THREE, box, painted, pick, rampSolid, reseed, rnd, solid, toGe
 const TAU = Math.PI * 2
 const PALETTES = {
   picnic: { grass: '#78b547', grass2: '#acd957', road: '#806e90', runoff: '#f88743', rail: '#f4dfcc' },
-  palm: { grass: '#88bf58', grass2: '#bddc72', road: '#807896', runoff: '#ffe6ab', huts: ['#ff9390', '#5bdacd', '#ffe594'] },
+  palm: { grass: '#f6ce85', grass2: '#ffe2a1', road: '#e6ac65', runoff: '#f4c77f', kerb: null, busy: .55, density: .00007, huts: ['#ff9390', '#5bdacd', '#ffe594'] },
   timber: { grass: '#91622e', grass2: '#c38839', road: '#ce793c', trees: ['oak', 'pine', 'pine'], rail: '#774027' },
   driftwood: { grass: '#477873', grass2: '#649578', sky: '#99bbef', road: '#515774', runoff: '#95847d', trees: ['pine'], huts: null, kerb: ['#ff603e', '#fff6dc'] },
   pinewood: { huts: ['#914a33', '#a56437'], grass: '#b7ccdf', grass2: '#e2eff8', road: '#876d70', sky: '#b7cdff', rail: '#315680', runoff: '#94aabf' },
@@ -86,7 +88,7 @@ const grassy = (C) =>
     }
     for (let i = 0; i < 110; i++) {
       g.globalAlpha = 0.1
-      g.fillStyle = rnd() < 0.55 ? C.grass2 : '#23502c'
+      g.fillStyle = rnd() < 0.55 ? C.grass2 : trackId === 'palm' ? '#cd944b' : '#23502c'
       const a = 30 + rnd() * 120, b = 20 + rnd() * 60, turn = rnd() * 3
       wrapped(rnd() * s, rnd() * s, () => {
         g.beginPath()
@@ -204,8 +206,9 @@ export function* layScene() {
   // --- The road and its edges ---
   const arena = arenaHere()
   const { cut, traps, ways = [] } = course(), hills = hillsHere(), steep = hills ? hills.steep : () => 0, lie = hills ? hills.height : () => 0
+  const beach = trackId === 'palm' && palmIsland(ways)
   const crossing = CROSSINGS[trackId]
-  const washed = i => crossing && crossing.kind !== 'train' && Math.abs(i - crossing.k) <= crossing.reach
+  const washed = i => !beach && crossing && crossing.kind !== 'train' && Math.abs(i - crossing.k) <= crossing.reach
   const railway = crossing?.kind === 'train' ? [...at(crossing.k), dirAt(crossing.k)] : null
   const onRailway = (x, z, r) => {
     if (!railway) return false
@@ -221,7 +224,7 @@ export function* layScene() {
   strip('runoff', R - 22, R + 48, 0.8, 0.8, { sway: 10 })
   yield
   strip('road', -R, R, 1.8, 1.8)
-  if (moment) {
+  if (moment && !beach) {
     const { k, span, colour } = moment
     // Paint on the same cross-sections as the road, including on steep ground.
     const band = (a, b, start, end, tint, y = 2.65) =>
@@ -242,7 +245,7 @@ export function* layScene() {
       for (const o of [lo, hi]) band(o - 2, o + 2, start, end, () => '#fff3d7', 2.95)
     }
   }
-  for (const s of [-1, 1]) {
+  if (!beach) for (const s of [-1, 1]) {
     yield
     const flat = (a, b, ...rest) => strip('solid', Math.min(s * a, s * b), Math.max(s * a, s * b), ...rest)
     // No edge where a way turns off.
@@ -271,7 +274,7 @@ export function* layScene() {
     strip('runoff', -W2 - 30, -W2 + 8, 0.7, 0.7, { on, row: w + 1 })
     strip('runoff', W2 - 8, W2 + 30, 0.7, 0.7, { on, row: w + 1 })
     strip('road', -W2, W2, 1.6, 1.6, { on, row: w + 1 })
-    for (const s of [-1, 1]) {
+    if (!beach) for (const s of [-1, 1]) {
       const flat = (a, b, ...rest) => strip('solid', Math.min(s * a, s * b), Math.max(s * a, s * b), ...rest), joined = nearer(R + 6, s * W2)
       flat(W2 - 9, W2 - 3, 2.5, 2.5, { colour: () => C.edge, skip: joined, on })
       if (C.kerb) flat(W2 - 2, W2 + 11, 3.3, 3.3, { colour: (i) => C.kerb[Math.floor(i / 3) % 2], skip: joined, on })
@@ -342,6 +345,7 @@ export function* layScene() {
   }
   /** Room for something r wide and h tall, clear of the road, that hides neither the road nor a sign from the camera. */
   const room = (x, z, r, h = 0, clear = LIMIT + 18 + r * 0.7) => {
+    if (beach && beach.distance(x, z) < 90 + r) return false
     if (onRailway(x, z, r)) return false
     if (C.sea && z + r > H - 70) return false
     for (const q of traps) if (Math.abs(q.x - x) < r + 75 && z - q.y > -50 - r && z - q.y < h * HIDES + r + 60) return false
@@ -389,7 +393,7 @@ export function* layScene() {
   }
   // Water down the tallest cliffs that are clear of the roads.
   const falls = []
-  if (hills) {
+  if (hills && !beach) {
     const spots = []
     for (let x = 200; x < W; x += 60) for (let z = 260; z < H - 420; z += 40) {
       if (onRailway(x, z, 130)) continue
@@ -403,7 +407,8 @@ export function* layScene() {
     }
   }
   let stands = [], shown = 0
-  if (moment && !arena) {
+  if (beach) beachProps(beach, ways, put, take, room)
+  if (moment && !arena && !beach) {
     const decor = trimmings(moment.theme)
     const flag = solid([[box(3, 66, 3, 0, 33, 0), '#382945'], [box(27, 18, 3, 12, 56, 0), moment.colour],
       [box(5, 18, 3, 20, 56, 0), '#fff6cc']])
@@ -423,7 +428,7 @@ export function* layScene() {
   else {
   for (let k = 20; bits.length && k < N; k += 26) {
     if (k % 240 < 30) yield
-    const s = rnd() < 0.5 ? -1 : 1, m = pick(bits), [x, z] = side(k, s * (LIMIT + 30 + m.r))
+    const s = beach ? 1 : rnd() < 0.5 ? -1 : 1, m = pick(bits), [x, z] = side(k, s * (LIMIT + 30 + m.r))
     if (!room(x, z, m.r, m.h)) continue
     take(x, z, m.r + 4)
     place(m, x, z, m.light ? 0 : (rnd() - 0.5) * 1.2)
@@ -431,7 +436,7 @@ export function* layScene() {
 
   // Grandstands, each facing the road.
   const stand = SCENERY.stand(C.roof)
-  for (let k = 40; k < N; k += 60)
+  if (!beach) for (let k = 40; k < N; k += 60)
     for (const s of [-1, 1]) {
       if (k % 180 !== 40 && rnd() < 0.4) continue
       const [x, z] = side(k, s * (LIMIT + 95)), turn = -dirAt(k) + (s > 0 ? Math.PI : 0)
@@ -461,7 +466,7 @@ export function* layScene() {
     }))
   )
   const face = keep(new THREE.PlaneGeometry(132, 44)), frame = solid([[box(136, 48, 4, 0, 48, -3), '#4a3a55'], [box(5, 40, 5, -50, 16, -4), '#4a3a55'], [box(5, 40, 5, 50, 16, -4), '#4a3a55']])
-  for (let k = 0; k < N; k += 22) {
+  if (!beach) for (let k = 0; k < N; k += 22) {
     const b = bend(k)
     if (Math.abs(b) < 0.4) continue
     const s = b > 0 ? -1 : 1, [x, z] = side(k, s * (LIMIT + 36)), h = dirAt(k)
@@ -478,7 +483,7 @@ export function* layScene() {
     scene.add(m)
   }
   const tyres = (C.kerb ?? ['#3a3048', '#e8604c']).map((c) => SCENERY.tyre(c))
-  for (let k = 0; k < N; k += 2) {
+  if (!beach) for (let k = 0; k < N; k += 2) {
     const b = bend(k)
     if (Math.abs(b) < 0.62) continue
     const [x, z] = side(k, (b > 0 ? -1 : 1) * (LIMIT - 8))
@@ -486,7 +491,7 @@ export function* layScene() {
     for (const y of [6, 17]) put(tyres[Math.floor(k / 12) % 2], x, y, z)
   }
   const bale = SCENERY.bale()
-  for (let k = 30; k < N; k += 80) {
+  if (!beach) for (let k = 30; k < N; k += 80) {
     const [x, z] = side(k, (rnd() < 0.5 ? 1 : -1) * (LIMIT + 34))
     if (!room(x, z, 16, 30)) continue
     take(x, z, 26)
@@ -506,7 +511,7 @@ export function* layScene() {
   for (let i = 0; i < (N / 4) * C.busy; i++) {
     if (i % 60 === 0) yield
     const [x, z] = side(Math.floor(rnd() * N), (rnd() < 0.5 ? -1 : 1) * (LIMIT + 80 + rnd() * 190)), q = rnd(), turn = rnd() * TAU
-    const [model, r, h, t] = huts && q > 0.68 ? [pick(huts), 82, 90, pick([0, 0.3, -0.3])] : q < C.vans ? [pick(vans), 48, 46, turn] : [pick(tents), 48, 72, turn]
+    const [model, r, h, t] = huts && (beach || q > 0.68) ? [pick(huts), 82, 90, pick([0, 0.3, -0.3])] : q < C.vans ? [pick(vans), 48, 46, turn] : [pick(tents), 48, 72, turn]
     if (!room(x, z, r, h)) continue
     take(x, z, r)
     put(model, x, 0, z, t)
@@ -523,7 +528,7 @@ export function* layScene() {
 
   // Meadows, grass and stones wherever nothing else is, and rubber from races gone by.
   yield
-  const plants = yield* plantMeadows(C, { away, steep, lie, free: (x, z) => away(x, z) > LIMIT + 26 && steep(x, z) < HILLS.steep - 0.1 && !(C.sea && z > H - 200) && !inCut(cut, x, z, 30) && !near(x, z, ([a, b, r]) => Math.hypot(a - x, b - z) < r * 0.9) }, keep)
+  const plants = yield* plantMeadows(C, { away, steep, lie, free: (x, z) => (!beach || beach.distance(x, z) > 300) && away(x, z) > LIMIT + 26 && steep(x, z) < HILLS.steep - 0.1 && !(C.sea && z > H - 200) && !inCut(cut, x, z, 30) && !near(x, z, ([a, b, r]) => Math.hypot(a - x, b - z) < r * 0.9) }, keep)
   for (const m of plants) scene.add(m)
   const stone = solid([[new THREE.IcosahedronGeometry(13, 0).scale(1.2, 0.7, 1).translate(0, 4, 0), '#8f889c']])
   for (let i = 0; i < 420; i++) {
@@ -554,7 +559,7 @@ export function* layScene() {
     })), { userData: { kind: 'inlay' } }),
     glow: keep(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })),
     runoff: lit({ map: keep(speckled(C.runoff, '#7c3d24', '#f0b070', 9000)) }),
-    road: lit({ map: keep(speckled(C.road, '#3e3560', '#d9cfe6', 16000)) }),
+    road: lit({ map: keep(speckled(C.road, beach ? '#96572d' : '#3e3560', beach ? '#fff4b0' : '#d9cfe6', 16000)) }),
     rubber: keep(new THREE.MeshBasicMaterial({ color: '#2b2140', transparent: true, opacity: 0.15, depthWrite: false })),
     ruts: lit({ color: '#8f4c28', transparent: true, opacity: 0.45, depthWrite: false })
   }
@@ -619,7 +624,8 @@ export function* layScene() {
     flat(new THREE.CircleGeometry(1, 40).scale(a, b, 1), water, x, 1.5, z, -tilt)
   }
   for (const [c, a, b, y, x, z] of grounds) flat(new THREE.RingGeometry(0, 1, 40, hills ? 9 : 1).scale(a, b, 1), lit({ color: c }), x, y, z)
-  if (C.sea) {
+  if (beach) ocean(beach, scene, keep)
+  else if (C.sea) {
     // The beach and the sea run along the bottom of the map, beside the start.
     const foam = lit({ color: '#eaf6f2' })
     flat(new THREE.PlaneGeometry(W + 5000, 1200), lit({ color: C.runoff }), W / 2, 0.5, H - 125 + 600)
@@ -646,6 +652,7 @@ export function* layScene() {
   return {
     scene,
     halo,
+    beach: Boolean(beach),
     crossing: buildCrossing(scene, keep),
     C,
     hemi,

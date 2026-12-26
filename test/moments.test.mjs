@@ -47,7 +47,7 @@ test('the festival carpet only fires once per lap and only going forward', () =>
   assert.ok(s.boost > 0)
 })
 
-test('the wave launches cars, with an escape lane on either side', () => {
+test('the boardwalk launches cars, with an escape lane on either side', () => {
   const { drive, car } = setup('palm')
   drive(0, -120)
   drive(0, 120)

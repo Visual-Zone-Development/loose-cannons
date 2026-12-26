@@ -1,5 +1,5 @@
 import { advanceCrossing, crossingHandling, crossingLane, newCrossing } from './crossings.js'
-import { sectionHandling, crossSection } from './moments.js'
+import { boardHeight, sectionHandling, crossSection } from './moments.js'
 // The drift race: grid, countdown, positions, finish, the jump, boost chains, and the drivers who race you.
 // No shooting. Like combat.js it only wraps the driving in sim.js; stepWorld() there calls in here.
 import { side } from './course.js'
@@ -401,6 +401,7 @@ export function afterStep(w, car) {
       w.ev.push(['jump', car])
     }
   }
+  if (trackId === 'palm' && !car.air && !(car.held > 0)) car.height = Math.max(car.height, boardHeight(s))
   meet(w, car)
   // No laps and no line in a battle: see battle.js.
   if (w.crown) return

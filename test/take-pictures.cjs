@@ -46,8 +46,10 @@ const where = process.argv[2] ?? 'http://localhost:5173', only = process.argv.sl
         out.back = shot(1600, 1000, { x: c[0] - 70, y: c[1], z: 3 })
         return out
       }
-      out.mark = shot(1280, 800, { x: mark.x, y: mark.z - 40, z: 1.35 })
-      out.air = shot(1280, 800, { x: sm.W / 2, y: sm.H / 2, z: Math.min(1250 / (sm.W - 300), 760 / ((sm.H - 300) * 0.8)) })
+      // The north beach shows the boardwalk and surf together.
+      const [beachX, beachZ] = sm.at(512)
+      out.mark = shot(1280, 800, id === 'palm' ? { x: beachX, y: beachZ, z: 1.06 } : { x: mark.x, y: mark.z - 40, z: 1.35 })
+      out.air = shot(1280, 800, id === 'palm' ? { x: 1700, y: 2850, z: .15 } : { x: sm.W / 2, y: sm.H / 2, z: Math.min(1250 / (sm.W - 300), 760 / ((sm.H - 300) * 0.8)) })
       return out
     }, id)
     for (const [kind, data] of Object.entries(shots)) writeFileSync(join(__dirname, '..', 'pictures', kind === 'back' ? `${id}.webp` : `${id}-${kind}.webp`), Buffer.from(data.split(',')[1], 'base64'))
@@ -74,6 +76,7 @@ async function skyShot(name) {
     const [x, y] = sm.at(i), d = Math.hypot(x - mark.x, y - mark.z)
     if (d < best) [best, k] = [d, i]
   }
+  if (id === 'palm') k = 507
   const w = C.newWorld({ guns: true, rivals: 3, storm: weather ?? false, event, stage: 2, hour, seed: 77773 }), spot = (d, off) => (A ? { way: null, k: 0, off: 0, x: A.crown[0] + d * 13, y: A.crown[1] + off, h: 0 } : placed(null, (k + d + sm.N) % sm.N, off))
   for (let i = 0; i < 120 * 14; i++) {
     C.stepWorld(w, A ? null : R.racer(w, w.cars[0], R.SKILL[0]), 'go', sm.KART)
@@ -94,7 +97,7 @@ async function skyShot(name) {
   })
   if (A) Object.assign(w.crown, { by: w.cars[2], t: 9 })
   if (w.storm) Object.assign(w.storm, { strikes: [], gust: sky === 'sand' ? 0.8 : 0 })
-  const [x, y] = A ? A.crown : sm.at(k), to = A ? (id === 'ring' ? 0.42 : 0) : 0.42
+  const [x, y] = A ? A.crown : sm.at(k), to = id === 'palm' ? 0 : A ? (id === 'ring' ? 0.42 : 0) : 0.42
   V.reset(w.cars[0].s)
   // A few moments, for the rain and the fog to be where they should.
   for (let i = 0; i < 14; i++) V.draw(1120, 700, { x: 0, y: 0, w: 1120, h: 700 }, w.cars[0].s, i < 13 ? 0.05 : 0, 1, { world: w, quality: 'high', hold: { x: x + (mark.x - x) * to, y: y + (mark.z - y) * to, z: A ? 0.86 : 1.07 } })
