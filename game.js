@@ -1078,9 +1078,12 @@ function playerEvent(e) {
   }
 }
 
+/** The title's first moment takes only A, a click or a tap: a stick already leaning as the game opens would move off Race now. */
+let opening = 1.2
+const calmInput = Object.create(input, { navX: { value: 0 }, navY: { value: 0 }, pressed: { value: (b) => b === 'a' && input.pressed(b) } })
 /** One frame of a menu, with a tick as the choice moves and a note as one is made. */
-function turn(menu, dt) {
-  const was = menu.selected, choice = menu.update(input, dt)
+function turn(menu, dt, by = input) {
+  const was = menu.selected, choice = menu.update(by, dt)
   if (menu.selected !== was) sounds.event(['move'])
   if (choice) sounds.event([choice === 'back' ? 'back' : 'pick'])
   return choice
@@ -1098,7 +1101,7 @@ function update(dt) {
   if (laying && state.screen !== 'playing' && state.screen !== 'paused') keepLaying()
   switch (state.screen) {
     case 'title': {
-      const choice = turn(titleMenu, dt)
+      const choice = turn(titleMenu, dt, (opening -= dt) > 0 ? calmInput : input)
       if (choice === 'play') sweepTo(drive)
       if (choice === 'cups') state.screen = 'cups'
       if (choice === 'single') openSingle()

@@ -249,7 +249,7 @@ violet, and pictures from the game. `menus.js` draws them; every one is still a 
 - **Calm** (the owner, 2026-12-26: the menus had become crowded and overwhelming). A screen asks one thing; what isn't needed to answer it isn't there. Before adding a row or a
   line to a screen, look for where it could go instead.
 - **Title:** Race now (straight into the last cup, track or battle), three pictures for Cups, Race and Battle, and Settings and Quit small in the corner. The first item has to
-  start play in one press, which is why Race now is there. *Play online* joins them when there is something behind it.
+  start play in one press, which is why Race now is there; for its first second the title takes only that, so a stick leaning as the game opens moves nothing. *Play online* joins them when there is something behind it.
 - **Settings → Driving** holds difficulty, steering, guns, storms, rivals, the car for single races and the practice tracks. They are the game's own saves, so the
   screen is made afresh whenever it opens.
 - **The weapon for a cup:** one large, with its name and a line; all eight as plain symbols under it.
