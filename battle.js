@@ -1,11 +1,11 @@
 // Keep the crown: whoever carries it scores a point a second, and the first to WIN has won. Wreck the carrier and it is yours.
 // Carrying it changes nothing about a car. Arenas are in arenas.js; what a car, a gun or a part can do is the same as in a race.
 import { JUMP, arenaHere, chart, clear, inward, lined, rampUnder, room, wet } from './arenas.js'
-import { gunplay } from './guns.js'
+import { gunplay, giveGun } from './guns.js'
 import { fly, inFront, roll } from './race.js'
 import { DT, N, TUNING, clamp, noIn, wrap } from './sim.js'
 import { crackSpan } from './events.js'
-import { has } from './parts.js'
+import { GUN_IDS, has } from './parts.js'
 
 export const BATTLE = {
   win: 60, last: 45, // points to win, and from when it is nearly over
@@ -13,7 +13,36 @@ export const BATTLE = {
   away: 520, // at least this far from the crown a wrecked car comes back
   sunk: 1.4, // seconds before a car that fell in the river is back
   heat: [10, 25], // held for this long the others come harder for it, and from then on as hard as they can
+  again: 7, // seconds before another weapon lies where one was taken
   owed: 4 // a car that wrecks itself this soon after being hit was wrecked by whoever hit it
+}
+
+/** What everyone starts with, and has again after a wreck. */
+const FIRST = { gun: 'blaster', twin: 1 }
+/** Put a weapon in a car's hands: one picked up, or twin blasters when none is named. It stays until the car is wrecked. */
+export function arm(car, kind) {
+  car.parts = kind ? { gun: kind } : FIRST
+  if (car.gun) giveGun(car, kind ?? FIRST.gun)
+  Object.assign(car, { charge: 0, lock: false, queue: 0, spot: null })
+}
+/** Another weapon for a spot: one that lies nowhere else. */
+const another = (w) => {
+  const free = GUN_IDS.filter((id) => id !== FIRST.gun && !w.lying.some((q) => q.kind === id))
+  return free[Math.floor(roll(w) * free.length)]
+}
+/** Weapons lying about: { x, y, kind, wait }, wait being the seconds until it is there. */
+function moveGuns(w) {
+  for (const q of w.lying) {
+    if (q.wait > 0) {
+      q.wait -= DT
+      continue
+    }
+    const car = w.cars.find((c) => !(c.spin > 0) && !(c.held > 0) && c.height < 30 && Math.hypot(c.s.x - q.x, c.s.y - q.y) < BATTLE.reach)
+    if (!car) continue
+    arm(car, q.kind)
+    w.ev.push(['armed', car, q.kind])
+    Object.assign(q, { wait: BATTLE.again, kind: another(w) })
+  }
 }
 
 /** Make a world of a race on an arena into a battle. */
@@ -22,8 +51,11 @@ export function setBattle(w) {
   w.arena = A
   w.crown = { x: A.crown[0], y: A.crown[1], by: null, t: 0 }
   w.over = null
+  w.lying = []
+  for (const [x, y] of A.guns) w.lying.push({ x, y, wait: 0, kind: another(w) })
   w.race.strips = A.strips.map(([x, y, h]) => ({ x, y, h, k: 0, off: 0, down: 0 }))
   w.cars.forEach((c, i) => {
+    arm(c)
     // steady: a gun without a clip, which doesn't grow either (guns.js).
     Object.assign(c, { steady: true, points: 0, kept: 0, now: 0, wrecked: 0, stuck: 0, hurtBy: null, hurtAt: -9 })
     Object.assign(c.ai, { think: i * 0.06, way: null, to: null, field: null })
@@ -47,6 +79,7 @@ function take(w, car, from = null) {
 export function loseCrown(w, car, by) {
   if ((!by || by === car) && w.t - car.hurtAt < BATTLE.owed) by = car.hurtBy
   car.hurtBy = null
+  arm(car)
   if (by && by !== car) by.wrecked++
   if (w.crown.by !== car) return
   if (by && by !== car && !(by.spin > 0)) return take(w, by, car)
@@ -99,6 +132,7 @@ function sink(w, car) {
 export function moveCrown(w) {
   const q = w.crown
   if (w.race.count > 0 || w.over) return
+  moveGuns(w)
   q.t += DT
   if (!q.by) {
     const near = w.cars.filter((c) => !(c.spin > 0) && !(c.held > 0) && c.height < 30 && Math.hypot(c.s.x - q.x, c.s.y - q.y) < BATTLE.reach)
@@ -154,7 +188,10 @@ export function battler(w, car) {
     if (!mine) {
       // Where the crown will be, not where it is; each looks further ahead than the next, so that they come from more sides than one.
       const q = holder?.s ?? w.crown, far = holder ? Math.min(0.9, Math.hypot(q.x - s.x, q.y - s.y) / 900) * [0.6, 0.9, 0.3, 1.2][car.id] : 0
-      ai.field = map.field(q.x + (q.vx ?? 0) * far, q.y + (q.vy ?? 0) * far)
+      // With nothing but its blasters it takes a weapon that lies near its way, unless the crown is as near.
+      const by = car.parts === FIRST && w.lying.filter((g) => !(g.wait > 0)).map((g) => [Math.hypot(g.x - s.x, g.y - s.y), g]).sort((a, b) => a[0] - b[0])[0]
+      if (by && by[0] < 420 && by[0] < Math.hypot(q.x - s.x, q.y - s.y)) ai.field = map.field(by[1].x, by[1].y)
+      else ai.field = map.field(q.x + (q.vx ?? 0) * far, q.y + (q.vy ?? 0) * far)
     } else {
       const own = map.field(s.x, s.y), theirs = foes.map((q) => map.field(q.s.x, q.s.y))
       let best = null, top = -1e9

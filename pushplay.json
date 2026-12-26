@@ -3,8 +3,9 @@
   "id": "top-down-racer",
   "name": "Top-Down Racer",
   "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Pick your road at every fork, pick a weapon that grows as you hit people, bolt nitro, jump jets or twin guns on your car before each race, and shoot open the shortcut. Six hilly maps in two cups, with cliffs and waterfalls, each with its own landmark and its own storm, a Surprise cup with a different track every race, and a Chaos cup with earthquakes, meteors or flying saucers. Every cup starts gentle and ends wild. Or make your own: any map, by day or night, in any weather. Or battle for the crown in two arenas: keep it to score, wreck the carrier to take it. On four more tracks you can fight as well. Duel with charged shots everyone sees coming, set off traps beside the track, or lob bombs where they are about to be. This is a test build: try it all and tune the car until it feels right.",
-  "version": "0.35.0",
+  "version": "0.36.0",
   "whatsNew": {
+    "0.36.0": "Battles are now one quick game: everyone starts with twin blasters, and rockets, mines, boomerangs and more lie about the arena to pick up",
     "0.35.0": "Battles are simpler and hit harder: guns never need reloading, a few good shots wreck a car, and there are no parts to pick between rounds",
     "0.34.0": "Battle: keep the crown for 60 seconds in all to win, and wreck whoever has it to take it. Two new arenas, three rounds, any weather, day or night. Also fixed: cars had lost their bodies on the start line, and turned with your aim",
     "0.33.0": "Single race: pick any map, day or night, and any weather, disaster or clear skies, and see it before you start. Press Surprise me to leave it to chance, or make your own cup of three races",
@@ -23,8 +24,7 @@
     "0.21.0": "Your shots show as a ring round your car, and a big badge says what each crate gave you",
     "0.20.0": "New sounds from real recordings, engines you can hear, and music that speeds up on the last lap",
     "0.19.0": "You always have a gun now: a blaster with six shots that reloads by itself. Crates hold upgrades instead: scatter, rockets, bouncer, a turbo, a shield that stops one hit, or faster reloading",
-    "0.18.0": "A whole new look for the menus. Choose your cup or a single map from pictures, see the track and its weather before every race, and visit the garage. Quick race puts you straight back into the last one you played",
-    "0.17.0": "Storms are much tougher: far less grip, slides that cost you speed, more puddles, stronger gusts, twice the lightning, and thicker fog and sand. Every race now goes round clockwise. Changing track on the title screen no longer freezes the game"
+    "0.18.0": "A whole new look for the menus. Choose your cup or a single map from pictures, see the track and its weather before every race, and visit the garage. Quick race puts you straight back into the last one you played"
   },
   "entry": {
     "web": "index.html"

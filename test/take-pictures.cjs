@@ -9,7 +9,7 @@ const where = process.argv[2] ?? 'http://localhost:5173', only = process.argv.sl
   await page.goto(`${where}/?graphics=high`)
   await page.waitForFunction(() => window.__game)
   await page.waitForTimeout(800)
-  const maps = await page.evaluate(async () => [...(await import('/tracks.js')).MAPS, ...(await import('/arenas.js')).ARENAS].map((q) => q.id))
+  const [maps, arenas] = await page.evaluate(async () => [(await import('/tracks.js')).MAPS, (await import('/arenas.js')).ARENAS].map((all) => all.map((q) => q.id)))
   for (const id of [...maps, 'title', 'garage', 'chaos'].filter((q) => !only.length || only.includes(q))) {
     const shots = await page.evaluate(async (id) => {
       window.requestAnimationFrame = () => 0
@@ -34,7 +34,6 @@ const where = process.argv[2] ?? 'http://localhost:5173', only = process.argv.sl
         return { back: document.getElementById('stage').toDataURL('image/webp', 0.86) }
       }
       sm.setTrack(map)
-      const arena = (await import('/arenas.js')).arenaOf(map)
       const w = C.newWorld({ rivals: title ? 0 : 3, storm: true, seed: 77773 }), me = w.cars[0].s
       V.reset(me)
       const shot = (W, H, hold) => {
@@ -45,12 +44,6 @@ const where = process.argv[2] ?? 'http://localhost:5173', only = process.argv.sl
         // The four cars waiting, over to the right of the words.
         const c = w.cars.reduce((a, q) => [a[0] + q.s.x / 4, a[1] + q.s.y / 4], [0, 0])
         out.back = shot(1600, 1000, { x: c[0] - 70, y: c[1], z: 3 })
-        return out
-      }
-      if (arena) {
-        // All of it, for the screen before a round, a little to the left of the words; and the crown where it starts.
-        out.mark = shot(1280, 800, { x: arena.crown[0], y: arena.crown[1] - 60, z: 1.1 })
-        out.air = shot(1280, 800, { x: arena.cx, y: arena.cy + 20, z: Math.min(1230 / arena.size[0], 700 / (arena.size[1] * 0.8)) })
         return out
       }
       if (!title) {
@@ -77,7 +70,7 @@ const where = process.argv[2] ?? 'http://localhost:5173', only = process.argv.sl
     for (const [kind, data] of Object.entries(shots)) writeFileSync(join(__dirname, '..', 'pictures', kind === 'back' ? `${id}.webp` : `${id}-${kind}.webp`), Buffer.from(data.split(',')[1], 'base64'))
     console.log(id)
   }
-  const skies = !only.length || only.includes('skies') ? maps : maps.filter((id) => only.includes(`skies:${id}`))
+  const skies = !only.length || only.includes('skies') ? [...maps, ...arenas] : [...maps, ...arenas].filter((id) => only.includes(`skies:${id}`))
   mkdirSync(join(__dirname, '..', 'pictures', 'sky'), { recursive: true })
   for (const id of skies) for (const name of await page.evaluate(async (id) => [...(await import('/single.js')).allPictures(), ...(await import('/single.js')).battlePictures()].filter((q) => q.startsWith(`sky/${id}-`)), id)) {
     const data = await page.evaluate(skyShot, name)

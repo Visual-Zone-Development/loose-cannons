@@ -178,6 +178,7 @@ export function createCarSounds(audio) {
       big: () => (s('blast', 0.6, { rate: 0.9 }), t(150, 0.3, 0.45, { to: 50, type: 'sine' })),
       bang: () => (s('blast', 0.8, { rate: 0.6, room: true }), s('debris', 0.45, { at: 0.08 }), t(70, 0.6, 0.6, { to: 26, type: 'sine' })),
       crown: () => (t(784, 0.12, 0.2), t(988, 0.12, 0.2, { at: 0.09 }), t(1318, 0.3, 0.22, { at: 0.18 })),
+      armed: () => (s('clip2', 0.6, { rate: 0.9 }), s('conf1', 0.34, { at: 0.06 })),
       home: () => (t(660, 0.16, 0.14), t(440, 0.24, 0.14, { at: 0.12 })),
       sunk: () => (s('splash1', 0.9, { rate: 0.75 }), n(500, 0.6, 0.4, { to: 160 })),
       primed: () => (s('air', 0.2, { rate: 1.3 }), t(523, 0.14, 0.13), t(784, 0.2, 0.13, { at: 0.09 })),

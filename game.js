@@ -18,9 +18,9 @@ import { AMMO_IDS, GROWN, GUN_IDS, OWN, TUNE as TUNED, WARES, lineOf, replaces }
 import { dealParts, openShop, rivalPick, startCars, take } from './shop.js'
 import { goodTrack } from './maker.js'
 import { CUPS as SET_CUPS, GOOD, MAPS } from './tracks.js'
-import { ARENAS, arenaOf, wallsOf } from './arenas.js'
+import { ARENAS, wallsOf } from './arenas.js'
 import { BATTLE } from './battle.js'
-import { BOTH, RACES, SKIES, mended, mendedBattle, mendedCup, nextPictures, ownRace, pictureOf, roundsOf, skyName, surprise, surpriseBattle, surpriseCup, timeKey, weatherOf } from './single.js'
+import { RACES, SKIES, mended, mendedBattle, mendedCup, nextPictures, ownRace, pictureOf, skyName, surprise, surpriseBattle, surpriseCup, timeKey, weatherOf } from './single.js'
 import { LEVELS, POINTS, TWISTS, isRace, placeOf, standings } from './race.js'
 import { TOOLS, TOOL_NAMES } from './tools.js'
 import { HOURS, STORMS } from './storm.js'
@@ -49,8 +49,8 @@ const sounds = createCarSounds(audio)
 const music = createMusic(audio)
 // custom: the player's own tuning, kept beside the three presets once they change a number.
 const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, mode: 'duel', aim: 'off', rush: true, track: 'sunny', met: '', cups: 0, won: {}, guns: true, level: 'hard', storms: true, placed: {}, kit: {}, single: null, mine: null, battle: null })
-/** The cups there are, and the one the player makes: three races of their own. A battle is a cup too, of three rounds in the arenas. */
-const CUPS = { ...SET_CUPS, mine: { name: 'Your cup', get maps() { return save.data.mine.map((q) => q.map) }, get skies() { return save.data.mine.map((q) => ({ ...q })) }, note: 'Pick three races yourself: map, day or night, and sky.' }, battle: { name: 'Battle', battle: true, get maps() { return roundsOf(save.data.battle).map((q) => q.map) }, get skies() { return roundsOf(save.data.battle) }, note: '' } }
+/** The cups there are, and the one the player makes: three races of their own. A battle is one of a single game, in an arena. */
+const CUPS = { ...SET_CUPS, mine: { name: 'Your cup', get maps() { return save.data.mine.map((q) => q.map) }, get skies() { return save.data.mine.map((q) => ({ ...q })) }, note: 'Pick three races yourself: map, day or night, and sky.' }, battle: { name: 'Battle', battle: true, get maps() { return [save.data.battle.map] }, get skies() { return [{ ...save.data.battle }] }, note: '' } }
 
 /** The five numbers a player can change: label, lowest, highest, step. */
 const RANGES = { grip: ['Grip', 1, 14, 0.5], driftGrip: ['Grip in a drift', 0.5, 5, 0.1], turn: ['Turning', 2, 6, 0.1], accel: ['Acceleration', 250, 1200, 10], top: ['Top speed', 300, 800, 10] }
@@ -136,12 +136,9 @@ function startCup() {
 function arm(gun = save.data.gun) {
   Object.assign(cup, { armed: true, used: [0, 0, 0, 0], parts: startCars(gun) })
 }
-/** What a cup's races are called, whether there are guns, and how many rivals: a battle always has both. */
-const raceWord = () => (cup?.battle ? 'Round' : 'Race')
+/** Whether there are guns, and how many rivals: a battle always has both. */
 const withGuns = () => Boolean(cup?.battle) || save.data.guns
 const rivals = () => (cup?.battle && !save.data.rivals ? 3 : save.data.rivals)
-/** A set map or an arena, by its id. */
-const placeCalled = (id) => MAPS.find((q) => q.id === id) ?? arenaOf(id)
 /** Which track comes next, or null when it is still to be drawn. */
 const coming = () => (!cup ? save.data.track : cup.maps ? cup.maps[cup.race] : laying && !laying.placed ? null : trackId)
 const racing = () => Boolean(CUPS[save.data.track]) || isRace(save.data.track)
@@ -329,7 +326,7 @@ const titleMenu = createMenu(
     },
     { id: 'cups', label: 'Cups', description: 'Three races for points. Pick a cup, or make your own.' },
     { id: 'single', label: 'Single race', description: 'Any map, by day or night, under any sky.' },
-    { id: 'battle', label: 'Battle', description: `Keep the crown: the first to ${BATTLE.win} points wins. Three rounds.` },
+    { id: 'battle', label: 'Battle', description: `Keep the crown: the first to ${BATTLE.win} points wins.` },
     { id: 'garage', label: 'Garage', description: 'Difficulty, how you steer, guns, rivals and the practice tracks.' },
     { id: 'settings', label: 'Settings', description: 'Sound, picture, text size and buttons.' }
   ],
@@ -349,7 +346,7 @@ const trackCard = (id) => {
   const map = MAPS.find((q) => q.id === id)
   return { id, label: TRACKS[id].name, card: { name: TRACKS[id].name, get line() { const t = save.data.best[isRace(id) ? raceKey(id, map && ownRace(id)) : '']; return t ? `Best: ${t.toFixed(2)}` : map ? STORMS[map.storm].name : isRace(id) ? 'Race' : 'Drive and shoot' }, ...(map ? { picture: `${id}-mark` } : { road: outline(id), ground: GROUNDS[id] }) } }
 }
-const cupName = () => (cup.battle ? 'the battle' : cup.id === 'mine' ? 'your own cup' : `the ${cup.name}`)
+const cupName = () => (cup.id === 'mine' ? 'your own cup' : `the ${cup.name}`)
 /** The races of a cup, made when it is opened: all three for points, or one on its own. */
 let racesMenu = null
 let opened = 'sunny'
@@ -376,7 +373,7 @@ const setRace = (key) => (v) => {
 const choice = (id, label, options, onChange) => ({ id, label, type: 'choice', value: options[0].value, options, onChange })
 const raceItem = choice('race', 'Race', Array.from({ length: RACES }, (_, i) => ({ value: i, label: `${i + 1} of ${RACES}` })), (i) => ((state.race = i), showSingle()))
 const mapItem = choice('map', 'Map', MAPS.map((q) => ({ value: q.id, label: q.name })), setRace('map'))
-const arenaItem = choice('map', 'Arena', [...ARENAS.map((q) => ({ value: q.id, label: q.name })), { value: BOTH, label: 'Both in turn' }], setRace('map'))
+const arenaItem = choice('map', 'Arena', ARENAS.map((q) => ({ value: q.id, label: q.name })), setRace('map'))
 const hourItem = choice('hour', 'Time', Object.entries(HOURS).map(([value, { name }]) => ({ value, label: name })), setRace('hour'))
 const skyItem = choice('sky', 'Sky', SKIES.map((q) => ({ value: q.id, label: q.name })), setRace('sky'))
 /** What is on the car for single races, in a few words. */
@@ -408,11 +405,11 @@ function openSingle(own = 'race') {
   showSingle()
 }
 function aboutSingle() {
-  const q = inHand(), own = state.own, best = own === 'race' && save.data.best[raceKey(q.map, q)], chips = own === 'cup' ? save.data.mine : own === 'battle' && q.map === BOTH ? roundsOf(q) : null
+  const q = inHand(), own = state.own, best = own === 'race' && save.data.best[raceKey(q.map, q)], chips = own === 'cup' && save.data.mine
   return {
     title: { race: 'Single race', cup: CUPS.mine.name, battle: 'Battle' }[own], picture: pictureOf(q), say: own === 'battle' && q.sky === 'dry' ? 'Nothing but the crown' : SKIES.find((s) => s.id === q.sky).tip,
     best: own === 'cup' ? 'Worse every race' : own === 'battle' ? (save.data.won.battle ? wins(save.data.won.battle) : '') : best ? `Best: ${best.toFixed(2)}` : '',
-    ...(chips ? { races: chips.map((r, i) => ({ name: TRACKS[r.map].name, line: skyName(r), picture: pictureOf(r), now: own === 'cup' && i === state.race })) } : {})
+    ...(chips ? { races: chips.map((r, i) => ({ name: TRACKS[r.map].name, line: skyName(r), picture: pictureOf(r), now: i === state.race })) } : {})
   }
 }
 function choosingRace(dt) {
@@ -430,18 +427,19 @@ function choosingRace(dt) {
   }
   if (choice !== 'start') return
   if (state.own === 'race') return sweepTo(drive)
+  if (state.own === 'battle') return save.data.track === 'battle' || pickTrack('battle'), sweepTo(drive)
   // Afresh, with the three as they are now.
-  pickTrack(state.own === 'battle' ? 'battle' : 'mine')
+  pickTrack('mine')
   goShopping()
 }
 /** Everything the map screen says about the race to come. */
 function aboutRace() {
-  const id = coming(), map = placeCalled(id), arena = arenaOf(id), here = id && id === trackId && (!laying || laying.placed), road = arena ? {} : here ? { road: S, ways: isRace() ? course().ways.map((w) => w.pts) : [] } : id && TRACKS[id].P ? { road: outline(id) } : {}
+  const id = coming(), map = MAPS.find((q) => q.id === id), here = id && id === trackId && (!laying || laying.placed), road = here ? { road: S, ways: isRace() ? course().ways.map((w) => w.pts) : [] } : id && TRACKS[id].P ? { road: outline(id) } : {}
   return {
     name: id ? TRACKS[id].name : 'Somewhere new',
     picture: map ? `${id}-air` : null,
     ground: GROUNDS[id] ?? '#4b7a45',
-    line: arena ? `Round ${cup.race + 1} of ${CUP_RACES}, on ${LEVELS[save.data.level].name}. A second with the crown is a point: ${BATTLE.win} win.` : cup ? `Race ${cup.race + 1} of ${CUP_RACES} in ${cupName()}, on ${LEVELS[save.data.level].name}.` : 'Practice',
+    line: cup ? `Race ${cup.race + 1} of ${CUP_RACES} in ${cupName()}, on ${LEVELS[save.data.level].name}.` : 'Practice',
     note: map ? map.note : cup ? 'A track nobody has seen before.' : noteOf(id),
     storm: cup ? strength() : '',
     ...(cup ? { races: cupRaces(), table: cupTable() } : {}),
@@ -554,30 +552,29 @@ function drive() {
   state.screen = 'playing'
   const key = ['nitro', 'jets'].find((id) => world.cars[0].parts[id])
   if (cup?.battle) {
-    return say(cup.race ? `Round ${cup.race + 1} of ${CUP_RACES}: ${trackName()}` : 'Get the crown, or wreck whoever has it', 6)
+    return say('Get the crown, or wreck whoever has it', 6)
   }
   if (world.guns && key) return say(keyLine(save.data.style, key), 6)
   say(cup?.race ? `Race ${cup.race + 1} of ${CUP_RACES}: ${trackName()}` : cup ? raceLine(save.data.style, save.data.guns) : world.race ? raceLine(save.data.style, save.data.guns) : modeLine(save.data.style, save.data.mode), 6)
 }
 /** On from a result: the next race of the cup, a new cup, or the same race again. */
 function goOn() {
-  if (!cup) return drive()
+  if (!cup || cup.battle) return drive()
   if (++cup.race >= CUP_RACES) startCup()
   layAhead(placeTrack)
   goShopping()
 }
 /** The weapon for a whole cup, chosen before its first shop. The last one chosen is in hand already. */
 const gunsMenu = createMenu([...GUN_IDS.map((id) => ({ id, label: WARES[id].name, gun: id })), { id: 'back', label: 'Back' }], { style: 'console' })
-gunsMenu.place({ look: look.guns(gunFacts, () => (cup?.battle ? 'For all three rounds. It hits hard and never needs reloading.' : 'You keep it for the whole cup. Hitting people makes it grow.')) })
+gunsMenu.place({ look: look.guns(gunFacts) })
 /** What a gun is good at, each against the best of them. */
 function gunFacts(id) {
   const facts = (k) => {
     const X = GUNS[k], each = X.harm * (X.spray?.[0] ?? X.quick?.[0] ?? 1)
-    if (cup?.battle) return [each * X.battle[1], k === 'mines' ? 0 : X.reach ?? X.speed * X.life, 1 / (X.battle[0] + (X.time ?? 0))]
     return [each, k === 'mines' ? 0 : X.reach ?? X.speed * X.life, X.shots / (X.shots * X.gap + X.reload + (X.time ?? 0) * X.shots)]
   }
   const all = GUN_IDS.map(facts)
-  return { facts: ['Damage', 'Range', 'Shots a minute'].map((name, i) => [name, facts(id)[i] / Math.max(...all.map((q) => q[i]))]), last: cup?.battle ? null : WARES[OWN[id]].name }
+  return { facts: ['Damage', 'Range', 'Shots a minute'].map((name, i) => [name, facts(id)[i] / Math.max(...all.map((q) => q[i]))]), last: WARES[OWN[id]].name }
 }
 /**
  * The garage before a race of a cup: three parts, one to pick. shop: what is on offer; fresh: what was just put on, to take off again with Back;
@@ -598,8 +595,6 @@ function goShopping() {
     state.screen = 'guns'
     return
   }
-  // A battle is simple: the weapon, and nothing on the car.
-  if (cup.battle) return openMap()
   fresh = null
   offer()
   state.screen = 'shop'
@@ -627,11 +622,10 @@ const brings = (i = cup.race) => {
 }
 /** How strong it is in race i. */
 const MUCH = ['gentle', 'stronger', 'at its worst']
-/** In a battle it builds within each round, so it has no strength to tell. */
-const strength = (i = cup.race) => (brings(i).kind && !cup.battle ? `${brings(i).name}, ${MUCH[i]}` : brings(i).name)
+const strength = (i = cup.race) => (brings(i).kind ? `${brings(i).name}, ${MUCH[i]}` : brings(i).name)
 /** The three races of the cup in hand, `next` being the one to come: what each is, or how it went. */
 const cupRaces = (next = cup.race) => Array.from({ length: CUP_RACES }, (_, i) => {
-  const id = cup.maps?.[i], map = placeCalled(id), done = i < next
+  const id = cup.maps?.[i], map = MAPS.find((q) => q.id === id), done = i < next
   return { name: map ? map.name : done ? 'Track raced' : i === cup.race && coming() ? trackName() : 'Somewhere new', picture: map ? `${id}-mark` : null, now: i === next, done, line: done ? `You came ${ordinal(cup.came[i])}` : cup.skies ? brings(i).name : brings().kind ? ['Gentle', 'Stronger', 'At its worst'][i] : 'Dry' }
 })
 /** Everyone in the cup, first to last. Nobody has a place before the first race. */
@@ -656,7 +650,7 @@ function aboutShop() {
 }
 /** Back to where the cup in hand was chosen. */
 function beforeCup() {
-  if (cup.skies) Object.assign(state, { own: cup.battle ? 'battle' : 'cup', race: 0, screen: 'single' }), showSingle()
+  if (cup.skies) Object.assign(state, { own: 'cup', race: 0, screen: 'single' }), showSingle()
   else if (cup.maps) openRaces(cup.id)
   else state.screen = 'cups'
 }
@@ -725,13 +719,12 @@ function shopping() {
   change = { parts, drop: choice }
 }
 function openMap() {
-  mapMenu.items[0].label = cup?.battle ? 'Start round' : 'Start race'
-  mapMenu.items[1].label = !cup?.race ? 'Back' : cup.battle ? 'Quit battle' : 'Quit cup'
+  mapMenu.items[1].label = cup?.race ? 'Quit cup' : 'Back'
   mapMenu.select('start')
   state.screen = 'map'
 }
 function pause() {
-  pauseMenu.items.find((it) => it.id === 'restart').label = world.crown ? 'Start the round again' : 'Back to start line'
+  pauseMenu.items.find((it) => it.id === 'restart').label = world.crown ? 'Start again' : 'Back to start line'
   pauseMenu.select('resume')
   state.setup = false
   state.screen = 'paused'
@@ -841,7 +834,14 @@ function raceTurn(dt) {
     say(`${first === me ? 'You need' : `${CAR_NAMES[first.id]} needs`} ${BATTLE.win - BATTLE.last} more`, 3)
   }
   if (!me.time || (overT += dt) < 1.8) return
-  if (cup) {
+  if (cup?.battle) {
+    // One game, and its points are the seconds with the crown.
+    result.table = standings(world).map((c) => [c.id, Math.floor(c.points)])
+    if (world.over === me) {
+      save.data.won.battle = (save.data.won.battle ?? 0) + 1
+      save.save()
+    }
+  } else if (cup) {
     // Whoever is still on the road scores by where they are now.
     const order = standings(world)
     order.forEach((c, i) => (cup.points[c.id] += POINTS[i]))
@@ -863,11 +863,12 @@ function raceTurn(dt) {
       sounds.event(['finish'])
     }
   }
-  overMenu.items.find((it) => it.id === 'again').label = !cup ? 'Race again' : result.last ? (cup.battle ? 'Battle again' : 'Cup again') : cup.battle ? 'Next round' : withGuns() ? 'Pick a part' : 'Next race'
-  // After a single race, back to choosing is one press away.
+  overMenu.items.find((it) => it.id === 'again').label = !cup ? 'Race again' : cup.battle ? 'Battle again' : result.last ? 'Cup again' : withGuns() ? 'Pick a part' : 'Next race'
+  changeItem.label = cup ? 'Change battle' : 'Change race'
+  // After a single race or a battle, back to choosing is one press away.
   const i = overMenu.items.indexOf(changeItem)
   if (i >= 0) overMenu.items.splice(i, 1)
-  if (alone()) overMenu.items.splice(1, 0, changeItem)
+  if (alone() || cup?.battle) overMenu.items.splice(1, 0, changeItem)
   overMenu.select('again')
   state.screen = 'gameover'
 }
@@ -976,6 +977,14 @@ function playerEvent(e) {
   if (kind === 'crown') {
     say(a === me ? (b ? `You took the crown from ${CAR_NAMES[b.id]}` : 'You have the crown. Run!') : b === me ? `${CAR_NAMES[a.id]} took your crown` : `${CAR_NAMES[a.id]} has the crown`, 2.2)
     if (a === me) buzz(0.3, 0.6, 260)
+  }
+  if (kind === 'armed') {
+    view.event(e)
+    if (a === me) {
+      got = { badge: { text: WARES[b].name, icon: b, colour: COLOURS[b] }, t: world.t }
+      buzz(0.2, 0.5, 140)
+    }
+    return sounds.event(e, a === me ? 0 : away(a.s.x, a.s.y))
   }
   if (kind === 'home') say('The crown is back where it began', 2.2)
   if (kind === 'sunk' && a === me) {
@@ -1141,8 +1150,8 @@ function update(dt) {
       advance(dt, noIn(), 'go', KART)
       world.ev.length = 0
       const choice = turn(overMenu, dt)
-      if (choice === 'again') cup ? goOn() : sweepTo(goOn)
-      if (choice === 'change') openSingle()
+      if (choice === 'again') cup && !cup.battle ? goOn() : sweepTo(goOn)
+      if (choice === 'change') openSingle(cup ? 'battle' : 'race')
       if (choice === 'title' || choice === 'back') toTitle()
       return
     }
@@ -1539,11 +1548,11 @@ function drawGarage() {
 /** The result: how you came, big; the times; the cup's points down the right. */
 function drawResult() {
   const { place, time, lap, old, best } = result, me = world.cars[0], battle = Boolean(world.crown), points = (c) => Math.floor(c.points), first = standings(world)[0], many = world.cars.length > 1, x = fit.safe.left + 134, right = fit.w - fit.safe.right
-  look.side(ctx, cup ? (result.last ? cup.name : `${raceWord()} ${cup.race + 1} of ${CUP_RACES}`) : trackName(), { size: 60, back: 0.86 })
+  look.side(ctx, cup && !battle ? (result.last ? cup.name : `Race ${cup.race + 1} of ${CUP_RACES}`) : trackName(), { size: 60, back: 0.86 })
   const main = result.last ? ordinal(result.cupPlace) : many ? ordinal(place) : time.toFixed(2), won = (result.last ? result.cupPlace : place) === 1 && many
   look.write(ctx, main.toUpperCase(), x - 22, fit.safe.top + 254, { face: 'Race Black', size: 190, fixed: true, colour: won ? '#ffcf33' : '#fff', max: 560 })
-  const badge = result.last && result.cupPlace === 1 && many ? (cup.battle ? 'Battle won' : 'Cup won') : best ? 'Best time' : ''
-  const words = result.last ? `You came ${ordinal(place)} in the last ${raceWord().toLowerCase()}.` : battle ? (place > 1 ? `${points(first) - points(me)} points behind ${CAR_NAMES[first.id]}.` : `First to ${BATTLE.win} points.`) : place > 1 ? `${(time - first.time).toFixed(2)} s behind the winner.` : best && old ? `${(old - time).toFixed(2)} s quicker than before.` : ''
+  const badge = battle && place === 1 ? 'You won' : result.last && result.cupPlace === 1 && many ? 'Cup won' : best ? 'Best time' : ''
+  const words = result.last ? `You came ${ordinal(place)} in the last race.` : battle ? (place > 1 ? `${points(first) - points(me)} points behind ${CAR_NAMES[first.id]}.` : `First to ${BATTLE.win} points.`) : place > 1 ? `${(time - first.time).toFixed(2)} s behind the winner.` : best && old ? `${(old - time).toFixed(2)} s quicker than before.` : ''
   let y = fit.safe.top + 356
   if (badge) {
     look.slab(ctx, x - 42, y, 230, 54, '#f03d2e')
@@ -1551,7 +1560,7 @@ function drawResult() {
     y += 60
   }
   if (words) y = look.lines(ctx, words, x - 56, y, 560, { size: 27, colour: '#e9e4f7', tall: 40 }) + 6
-  const facts = battle ? [['Points', String(points(me))], ['Longest hold', `${me.kept.toFixed(0)} s`], ['Wrecks', String(me.wrecked)]] : [['Time', time.toFixed(2)], ['Best lap', lap.toFixed(2)], ...(!cup ? [['Best time', secs(save.data.best[bestKey()])]] : [])]
+  const facts = battle ? [['Longest hold', `${me.kept.toFixed(0)} s`], ['Wrecks', String(me.wrecked)]] : [['Time', time.toFixed(2)], ['Best lap', lap.toFixed(2)], ...(!cup ? [['Best time', secs(save.data.best[bestKey()])]] : [])]
   facts.forEach(([label, value], i) => {
     const at = x - 64 + i * 190
     // Larger text only grows these as far as there is room above the buttons.
@@ -1561,7 +1570,7 @@ function drawResult() {
   })
   if (result.table) {
     const w = 460, h = 84, top = fit.safe.top + 150, at = right - w - 130
-    look.write(ctx, result.last ? 'Final points' : cup.battle ? 'After this round' : 'Cup points', at + 4 * h * 0.2126 + 40, top - 34, { size: 30, max: w })
+    look.write(ctx, battle ? 'Points' : result.last ? 'Final points' : 'Cup points', at + 4 * h * 0.2126 + 40, top - 34, { size: 30, max: w })
     result.table.forEach(([id, points], i) => {
       const ty = top + i * (h + 12), tx = at + (3 - i) * (h + 12) * 0.2126, mine = id === 0, colour = mine ? '#17132b' : '#fff'
       look.slab(ctx, tx, ty, w, h, mine ? '#ffcf33' : '#17132be8')
@@ -1572,17 +1581,17 @@ function drawResult() {
     })
   }
   // What the rest of the cup has in store.
-  if (cup && !result.last) look.races(ctx, cupRaces(cup.race + 1), fit.safe.left + 500, fit.h - fit.safe.bottom - 120, fit.w - fit.safe.left - fit.safe.right - 540, 80)
+  if (cup && !battle && !result.last) look.races(ctx, cupRaces(cup.race + 1), fit.safe.left + 500, fit.h - fit.safe.bottom - 120, fit.w - fit.safe.left - fit.safe.right - 540, 80)
   overMenu.draw(ctx, { ui })
 }
 function drawPause() {
   look.side(ctx, 'Paused', { back: 0.8 })
   pauseMenu.draw(ctx, { ui })
   const w = 470, x = fit.w - fit.safe.right - w - 110, y = fit.safe.top + 210
-  const facts = world.crown ? [['This round', String(Math.floor(world.cars[0].points))], ['In the battle', String(cup.points[0])]] : [['Last lap', secs(sim.last)], cup ? ['Points', String(cup.points[0])] : ['Best', secs(save.data.best[bestKey()])], ...(world.race ? [] : [['Hits', String(world.cars[0].hits)]])]
+  const facts = world.crown ? [['Points', String(Math.floor(world.cars[0].points))]] : [['Last lap', secs(sim.last)], cup ? ['Points', String(cup.points[0])] : ['Best', secs(save.data.best[bestKey()])], ...(world.race ? [] : [['Hits', String(world.cars[0].hits)]])]
   look.slab(ctx, x + 62, y, w - 20, 74, '#f03d2e')
   look.write(ctx, trackName(), x + 104, y + 39, { size: 34, max: w - 90 })
-  look.lines(ctx, cup ? `${raceWord()} ${cup.race + 1} of ${CUP_RACES} in ${cupName()}` : world.race ? `${world.race.laps} laps` : `${MODES[save.data.mode]}, ${save.data.preset}`, x + 70, y + 88, w - 60, { size: 25, tall: 76 })
+  look.lines(ctx, world.crown ? `First to ${BATTLE.win} points` : cup ? `Race ${cup.race + 1} of ${CUP_RACES} in ${cupName()}` : world.race ? `${world.race.laps} laps` : `${MODES[save.data.mode]}, ${save.data.preset}`, x + 70, y + 88, w - 60, { size: 25, tall: 76 })
   facts.forEach(([label, value], i) => {
     look.write(ctx, label, x + 46 - i * 20, y + 210 + i * 92, { face: 'Race Text', size: 26, colour: '#e9e4f7', max: 190 })
     look.write(ctx, value, x + w - 10 - i * 20, y + 210 + i * 92, { face: 'Race Black', size: 46, align: 'right', max: 230 })

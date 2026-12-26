@@ -6,17 +6,17 @@ import { existsSync } from 'node:fs'
 import { DT, KART, noIn, setTrack } from '../sim.js'
 import { newWorld, stepWorld } from '../combat.js'
 import { ARENAS, JUMP, arenaOf, chart, clear, room, wallsOf, wet } from '../arenas.js'
-import { BATTLE, battler, heatOf } from '../battle.js'
-import { GUNS, giveGun, harm } from '../guns.js'
+import { BATTLE, arm, battler, heatOf } from '../battle.js'
+import { GUNS, harm } from '../guns.js'
 import { ringOf } from '../gunmarks.js'
 import { GUN_IDS, healthOf } from '../parts.js'
 import { MAPS } from '../tracks.js'
 import { standings } from '../race.js'
-import { BOTH, RACES, SKIES, battlePictures, mendedBattle, nextPictures, pictureOf, roundsOf, surpriseBattle, weatherOf } from '../single.js'
+import { SKIES, battlePictures, mendedBattle, nextPictures, pictureOf, surpriseBattle, weatherOf } from '../single.js'
 
 const world = (id = 'ring', more = {}) => {
   setTrack(id)
-  return newWorld({ guns: true, rivals: 3, storm: false, seed: 77773, parts: [{ gun: 'blaster' }, { gun: 'burst' }, { gun: 'long' }, { gun: 'scatter' }], ...more })
+  return newWorld({ guns: true, rivals: 3, storm: false, seed: 77773, ...more })
 }
 /** Past the lights, with everyone parked in corners of their own. */
 function ready(id, more) {
@@ -91,16 +91,17 @@ test('the longer someone keeps the crown, the harder the others come for it, and
 })
 test('no gun runs out or stops to reload in a battle, and each wrecks a car in a few hits', () => {
   for (const kind of GUN_IDS) {
-    const w = ready('ring', { parts: [{ gun: kind }, {}, {}, {}] }), [me] = w.cars, X = GUNS[kind], ev = []
-    giveGun(me, kind)
+    const w = ready(), [me] = w.cars, X = GUNS[kind], ev = [], twin = kind === 'blaster' ? 2 : 1
+    w.lying = []
+    arm(me, twin > 1 ? undefined : kind)
     // A charge has to be let go of; the others fire for as long as the trigger is held.
     for (let i = 0; i < 12 / DT; i++) ev.push(...go(w, DT, () => {}, { ...noIn(), ax: 1, ay: 0, fire: kind !== 'charge' || !(me.charge >= 1) }))
     const shots = ev.filter((e) => e[0] === 'shot' && e[1] === me).length / (X.quick?.[0] ?? 1)
     assert.ok(shots >= Math.floor(12 / (X.battle[0] + (X.time ?? 0) + 0.05)) - 1, `${kind}: ${shots} shots`)
     assert.ok(!kinds(ev).includes('empty') && !kinds(ev).includes('loaded'), kind)
     assert.equal(ringOf(me).size, 1)
-    const hits = healthOf() / (X.harm * X.battle[1] * (X.spray?.[0] ?? X.quick?.[0] ?? 1))
-    assert.ok(hits > 1.5 && hits <= 5.5, `${kind}: ${hits.toFixed(1)} hits to a wreck`)
+    const hits = healthOf() / (X.harm * X.battle[1] * (X.spray?.[0] ?? X.quick?.[0] ?? twin))
+    assert.ok(hits > 1 && hits <= 5.5, `${kind}: ${hits.toFixed(1)} hits to a wreck`)
   }
 })
 test('weapons do not grow in a battle, and are the same as ever in a race', () => {
@@ -204,25 +205,47 @@ test('a storm builds up as someone nears the win', () => {
 test('no laps in a battle, and the player drives as in a race', () => {
   const w = world(), ev = go(w, 20, () => {}, null)
   assert.ok(!kinds(ev).includes('lap'))
-  assert.ok(Object.keys(battler(w, w.cars[0])).every((k) => k in noIn() || k === 'extra'))
+  assert.ok(Object.keys(battler(w, w.cars[0])).every((k) => k in noIn() || ['extra', 'far'].includes(k)))
 })
-test('a battle is three rounds, in one arena or in both in turn', () => {
-  assert.deepEqual(roundsOf({ map: 'river', hour: 'night', sky: 'snow' }), Array(RACES).fill({ map: 'river', hour: 'night', sky: 'snow' }))
-  assert.deepEqual(new Set(roundsOf({ map: BOTH, hour: 'day', sky: 'dry' }).map((q) => q.map)), new Set(ARENAS.map((q) => q.id)))
-  const q = { map: 'ring', hour: 'night', sky: 'ufo' }
+test('everyone starts with twin blasters, and finds other weapons lying in the arena, each a different one', () => {
+  for (const A of ARENAS) {
+    const w = world(A.id, { parts: [{ gun: 'rocket', nitro: 1 }, {}, {}, {}] })
+    for (const c of w.cars) assert.deepEqual(c.parts, { gun: 'blaster', twin: 1 })
+    assert.equal(w.lying.length, A.guns.length)
+    assert.equal(new Set(w.lying.map((q) => q.kind)).size, w.lying.length)
+    assert.ok(w.lying.every((q) => q.kind !== 'blaster' && room(A, q.x, q.y) > 90 && !wet(A, q.x, q.y, -60)), A.id)
+  }
+})
+test('a weapon is picked up by driving over it, stays until you are wrecked, and another lies there after a while', () => {
+  const w = ready(), [me, blue] = w.cars, q = w.lying[0], { kind } = q
+  put(me, q.x, q.y)
+  assert.ok(go(w, 2 * DT).some((e) => e[0] === 'armed' && e[1] === me && e[2] === kind))
+  assert.deepEqual(me.parts, { gun: kind })
+  assert.equal(me.gun.kind, kind)
+  assert.ok(q.wait > 0 && q.kind !== kind)
+  put(me, w.arena.cx - 700, w.arena.cy - 640)
+  go(w, 1)
+  assert.equal(me.parts.gun, kind)
+  harm(w, me, 500, blue)
+  assert.deepEqual(me.parts, { gun: 'blaster', twin: 1 })
+  w.lying.forEach((o) => o !== q && (o.wait = 99))
+  go(w, BATTLE.again)
+  assert.ok(q.wait <= 0)
+})
+test('a battle keeps its arena, hour and sky, and a surprise is always another arena and sky', () => {
+  const q = { map: 'river', hour: 'night', sky: 'ufo' }
   assert.deepEqual(mendedBattle(q), q)
-  assert.deepEqual(mendedBattle({ map: 'gone', hour: 'noon', sky: 'frogs' }), { map: BOTH, hour: 'day', sky: 'dry' })
+  for (const old of [{ map: 'gone', hour: 'noon', sky: 'frogs' }, { map: 'both', hour: 'day', sky: 'dry' }, null]) assert.deepEqual(mendedBattle(old), { map: ARENAS[0].id, hour: 'day', sky: 'dry' })
   for (let i = 1; i < 50; i++) {
     const s = surpriseBattle(q, () => (i * 0.0197) % 1)
     assert.deepEqual(mendedBattle(s), s)
-    assert.notEqual(s.sky, q.sky)
+    assert.ok(s.sky !== q.sky && s.map !== q.map)
   }
 })
 test('every arena has its pictures, and no map shares its name', () => {
   assert.equal(battlePictures().length, ARENAS.length * 2 * SKIES.length)
-  for (const name of [...battlePictures(), ...ARENAS.flatMap((q) => [`${q.id}-mark`, `${q.id}-air`])]) assert.ok(existsSync(new URL(`../pictures/${name}.webp`, import.meta.url)), `${name}: run test/take-pictures.cjs with <arena> skies:<arena>`)
+  for (const name of battlePictures()) assert.ok(existsSync(new URL(`../pictures/${name}.webp`, import.meta.url)), `${name}: run test/take-pictures.cjs with skies:<arena>`)
   assert.ok(MAPS.every((q) => !arenaOf(q.id)))
-  const q = { map: BOTH, hour: 'day', sky: 'dry' }
-  assert.ok(existsSync(new URL(`../pictures/${pictureOf(q)}.webp`, import.meta.url)))
+  const q = { map: 'ring', hour: 'day', sky: 'dry' }
   assert.ok(nextPictures(q).includes(pictureOf({ ...q, map: 'river' })))
 })

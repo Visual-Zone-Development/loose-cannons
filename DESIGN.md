@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.35.0*
+*Status: a test, not the game · Version: 0.36.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -214,23 +214,24 @@ time bubbles. Rules and numbers are in `events.js` (`EVENT`), the look in `event
 ## Battle: Keep the crown
 Chosen by the owner on 2026-12-25 from several modes, then two arenas from a page where each could be driven: **The ring** and **Split river**. Rules in
 `battle.js`, arenas in `arenas.js`, what stands in them in `arenascene.js`.
-- **The rule:** whoever has the crown gets a point a second; the first to 60 wins the round. **Wreck the carrier and it is yours** (whoever hit them last
+- **The rule:** whoever has the crown gets a point a second; the first to 60 wins. **Wreck the carrier and it is yours** (whoever hit them last
   within 4 s, if they finish themselves off). With nobody to thank for it, or in the river, it goes back to where it began.
 - **Carrying it changes nothing** about a car (the owner's choice). `test/battle.test.mjs` compares a drive with and without it.
 - **Rivals** go for the crown and shoot only at whoever has it. The longer someone keeps it the harder they come: from 10 s, as hard as they can from 25 s
   (`BATTLE.heat`). Before that, 13 of 144 battles had someone sit on it for over 40 s; now 2 do. A battle takes about 2 to 3 minutes and the crown changes hands some 20 times.
 - **Wrecked** cars are back in a couple of seconds, on the nearest open ground at least 520 from the crown. Walls hurt half as much as in a race: they are everywhere.
-- **Guns never reload** in a battle (the owner, 2026-12-26: the twin blaster was too weak and the reloading annoying). There is no clip: one steady shot after another, each worth two
-  to five hits to a wreck (`battle` in `GUNS`), slow enough that aim still matters. The ring round the car fills up between shots. Nothing grows. The blaster went from
-  about 2.5 wrecks a battle, the weakest by far, to about 7, in the middle. Races keep their clips.
-- **Three rounds**, like a cup: a weapon first, no garage and no parts (also the owner's), and 10, 7, 4 and 2 points for the places. It always has guns, and three rivals if none are chosen.
-- **Setting it up** is the single race screen: arena (or both in turn), time, sky, difficulty, Surprise me. A storm or disaster builds up *within* each round, by the
+- **One game** (the owner, 2026-12-26: no rounds, no parts, simpler). Set it up, start, and at the end: again, or change it.
+- **Weapons:** everyone starts with **twin blasters**; the other seven lie about the arena (`guns` in `arenas.js`), each spot showing another one 7 s after it is taken. One you
+  pick up stays until you are wrecked. They wreck about twice as many cars a minute as the blasters.
+- **Guns never reload** in a battle (also the owner's: the twin blaster was too weak and the reloading annoying). There is no clip: one steady shot after another, two to
+  four hits to a wreck (`battle` in `GUNS`), slow enough that aim still matters. The ring round the car fills up between shots. Nothing grows. Races keep their clips.
+- **Setting it up** is the single race screen: arena, time, sky, difficulty, Surprise me. A storm or disaster builds up as it goes, by the
   points of whoever leads, and every sky works in every arena at either hour.
 - **On screen:** four points along the top, always in the same order, a gold edge round the carrier's; an arrow at the edge of the screen, in the carrier's colour, when
   the crown is out of sight; the arena, its water and the crown on the small map. No place, lap or time. From 45 points the music speeds up.
 - **Split river** has one wide bridge and two pairs of ramps: 400 or faster flies over, slower gets wet.
-- **A new arena** is one entry in `DRAWN`: its size, blocks, water, jumps, strips and where the crown starts. To the rest of the game it is a track. Then run
-  `test/take-pictures.cjs <arena> skies:<arena>`; the tests ask for the pictures and play it out under every sky.
+- **A new arena** is one entry in `DRAWN`: its size, blocks, water, jumps, strips, weapons and where the crown starts. To the rest of the game it is a track. Then run
+  `test/take-pictures.cjs skies:<arena>`; the tests ask for the pictures and play it out under every sky.
 
 ## Difficulty
 The owner beat the rivals every time (2026-12-24). Measured, a scripted driver won 16 races of 17: rivals gave away up to 12% of their speed whenever they were ahead.
@@ -395,6 +396,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.36.0: A battle is one game. Everyone starts with twin blasters, and the other weapons are picked up in the arena.
 - 0.35.0: Battles are simpler: no garage, and guns that hit hard and never reload.
 - 0.34.0: Battle: Keep the crown, in two arenas, over three rounds. Since 0.31.0 a car's body had been drawn as part of its gun: it was missing until the start, turned with the aim, was too large and went away as the weapon grew. Fixed, and the pictures taken again.
 - 0.33.0: Single race: any map, by day or night, under any sky, chosen over a picture of it. Surprise me, and a cup of your own.

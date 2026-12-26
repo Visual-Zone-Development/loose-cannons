@@ -11,6 +11,7 @@ import { createEventView } from './eventview.js'
 import { createGarage, dressedCar } from './carparts.js'
 import { AMMO, GUNS } from './guns.js'
 import { COLOURS } from './gunmarks.js'
+import { drawPart } from './icons.js'
 import { healthOf } from './parts.js'
 import { WAY, waySide } from './ways.js'
 import { RACE } from './race.js'
@@ -167,6 +168,32 @@ export function createView(canvas, { quality = 'high' } = {}) {
   const crown = createCrown(), halo = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffcf33', opacity: 0.95, transparent: true, depthWrite: false, toneMapped: false }))
   halo.renderOrder = 3
   moving.add(crown, halo)
+  // Weapons to pick up in a battle: the symbol on a disc that faces the camera, over a ring of the same colour.
+  const discs = {}, discOf = (id) => {
+    if (discs[id]) return discs[id]
+    const c = document.createElement('canvas'), g = c.getContext('2d')
+    c.width = c.height = 256
+    g.fillStyle = '#17132b'
+    g.beginPath()
+    g.arc(128, 128, 124, 0, TAU)
+    g.fill()
+    g.lineWidth = 14
+    g.strokeStyle = COLOURS[id]
+    g.stroke()
+    drawPart(g, id, 128, 128, 150, COLOURS[id])
+    const map = new THREE.CanvasTexture(c)
+    map.colorSpace = THREE.SRGBColorSpace
+    map.anisotropy = 4
+    return (discs[id] = new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false }))
+  }
+  const armoury = pool(moving, () => {
+    const g = new THREE.Group(), disc = new THREE.Mesh(new THREE.PlaneGeometry(78, 78)), ground = new THREE.Mesh(new THREE.RingGeometry(0.84, 1, 40).rotateX(-Math.PI / 2).scale(46, 1, 46), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }))
+    disc.rotation.x = -(Math.PI / 2 - PITCH)
+    ground.position.y = 4.2
+    g.add(ground, disc)
+    g.userData = { disc, ground }
+    return g
+  }, away)
   const wind = pool(moving, () => new THREE.Mesh(box(70, 1.5, 2.6, 0, 0, 0), flat('#ffffff', 0.5)), away)
   let gusts = []
   const signs = Object.fromEntries(['speed', 'shield', 'ammo'].map((perk) => [perk, pool(moving, () => {
@@ -347,6 +374,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     }
     if (e === 'big') burst(10, a.s.x, a.s.y, 200, 0.35, 9, ['#ff6a1a', '#ffcf33'], 30)
     if (e === 'crown') burst(22, a.s.x, a.s.y, 260, 0.6, 9, ['#ffcf33', '#ffffff', '#ff7a1f'], 40)
+    if (e === 'armed') burst(14, a.s.x, a.s.y, 210, 0.45, 8, [COLOURS[b], '#ffffff'], 30)
     if (e === 'home') burst(16, a, b, 200, 0.6, 8, ['#ffcf33', '#ffffff'], 30)
     if (e === 'sunk') {
       if (a.id === 0) trauma = Math.min(1, trauma + 0.5)
@@ -523,6 +551,16 @@ export function createView(canvas, { quality = 'high' } = {}) {
       m.position.set(p.x + Math.cos(h) * f, p.y + 10, p.z + Math.sin(h) * f)
       m.rotation.y = i * 1.7 + world.t * 3
       m.scale.set(0.95, k, 0.95)
+    })
+    const lie = world.lying ?? []
+    armoury(lie.length, (g, i) => {
+      const q = lie[i], { disc, ground } = g.userData, up = !(q.wait > 0)
+      g.position.set(q.x, 0, q.y)
+      disc.visible = up
+      if (up) disc.material = discOf(q.kind)
+      disc.position.y = 50 + Math.sin(clock * 2.6 + i) * 5
+      ground.material.color.set(up ? COLOURS[q.kind] : '#ffffff')
+      ground.material.opacity = up ? 0.95 : 0.22
     })
     const top = world.crown
     crown.visible = halo.visible = Boolean(top)
