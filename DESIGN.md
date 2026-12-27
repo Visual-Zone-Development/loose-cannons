@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.38.0*
+*Status: a test, not the game · Version: 0.39.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -33,7 +33,7 @@ attacks. Driving skill comes first, items second. References: GeneRally and Circ
 | Controller | Point and go | Point to steer, Classic |
 |---|---|---|
 | Left stick | Steers and sets speed | Picks the direction / turns the car |
-| RT | The gun you picked up in a race; power shot (hold), trap shot, lob or blaster elsewhere | Accelerate (analogue) |
+| RT | Twin blasters in a race or battle; power shot (hold), trap shot, lob or blaster elsewhere | Accelerate (analogue) |
 | LT | Drift | Brake (analogue) |
 | LB | Block (pulling the stick back hard brakes) | Drift |
 | Left stick click | – | Block |
@@ -62,17 +62,18 @@ drive, so neither is listed, and the title screen says a controller or keyboard 
 
 ## Guns in the races
 On unless Car setup → Right stick says Nothing. Rules, numbers (`GUNS`) and the rivals' use of them are in `guns.js`; the driving is untouched.
-- **Every car always has a blaster** (the owner, 2026-12-23: being without a gun was annoying): six shots, then 1.8 s to reload by itself. A half-used
-  clip fills after 1.4 s without firing. The clip is what keeps it from being a spray of shots, which spoiled an early version.
-- **Other guns** are chosen before a cup, and special ammo comes with a fully grown one (next section). There are no crates (the owner, 2026-12-24). Shots keep the car's own speed
-  (point at a car and you hit it).
+- **Everyone has the same twin blasters, always, and nothing else** (the owner, 2026-12-27: "remove all the picking of parts and extra weapons"). One pull is two shots side by side.
+  Nothing is chosen, found, bought or grown, in a race or a battle. **Don't add weapons, parts or pickups back** unless the owner asks.
+- **Tuned against 120 health** (same day: "with the extra health … the twin blaster needs to compensate"): 14 pulls to a clip (6 before), one every 0.15 s (0.2), 8 a shot (7) and 1.6 s to
+  reload (1.8). Eight pulls that hit wreck a car, so one clip does it even when nearly half miss. A half-used clip fills after 1.2 s without firing. The clip stays: it is what keeps it from being a
+  spray of shots, which spoiled an early version. Shots keep the car's own speed (point at a car and you hit it).
 - **The gun shows at the car, not in a corner** (the owner, 2026-12-23: ring and badge chosen from three of each, played over real footage). A ring round
-  your car has one piece for each shot, in the gun's own colour, and fills in white as it reloads (`gunmarks.js`). With ammo in, the ring has the ammo's colour. A badge jumps out
-  over the car for what matters: frozen, on fire, shocked, a wreck that pays. The shield's thin circle lies inside the ring.
-- **Health is 120** (100 before 0.31.0) and a blaster hit takes 7. A hit does nothing to the driving. At nothing the car spins for 1.1 s and comes back whole,
-  2.5 s untouchable. Yours always shows as a bar above the ring (under it, it could not be seen); a small bar shows over a rival that has lost some; under 35 it smokes. In scripted races the
-  player takes about ten hits a race and is wrecked in one race of every five or six.
-- **Things to shoot**: only the **gate** of the shortcut, under its pink symbol. It takes three hits (or one rocket), counted for everyone, and then stays open for 9 s.
+  your car has one piece for each shot, and fills in white as it reloads (`gunmarks.js`). A badge jumps out
+  over the car when you wreck someone. The shield's thin circle lies inside the ring.
+- **Health is 120** (`BODY` in `body.js`). A hit does nothing to the driving. At nothing the car spins for 1.1 s and comes back whole,
+  2.5 s untouchable. Yours always shows as a bar above the ring (under it, it could not be seen); a small bar shows over a rival that has lost some; under 35 it smokes.
+  Scripted races on Hard have the player wrecked about 2.4 times and each rival 1.1 to 1.6 times.
+- **Things to shoot**: only the **gate** of the shortcut, under its pink symbol. It takes three pulls that hit, counted for everyone, and then stays open for 9 s.
   Nothing shuts one road and opens another in one shot (asked for that way, 2026-12-23).
 - **Nothing to pick up, nothing else to shoot** (the owner, 2026-12-25): hay and the repairs on the road were "too much mental load". Crates, tyres, oil and perk
   signs went before them. A race asks you to drive, pick a road and hit people. Health comes back only with a wreck.
@@ -80,40 +81,15 @@ On unless Car setup → Right stick says Nothing. Rules, numbers (`GUNS`) and th
   About two made tracks in three have one.
 - **Rivals** shoot at whoever they pick at random, not at someone just hit, and now and then at the gate. They take an open shortcut about two times in three, and sometimes miss the turning.
 
-## The weapon and the garage
-What makes every cup play out differently. Three shops came before this one (shared with 46 parts, coins and prices, one pick of eight cards); the owner found each
-overwhelming, and mostly picked weapon upgrades (2026-12-24). This one is the owner's pick of four playable mock-ups.
-- **One weapon a cup**, chosen before it from eight (`guns` screen). Learning to hit with one gun is the skill the owner likes. Race now takes the last one chosen.
-- **The weapon grows by hitting people**, there and then, mid-race (`grow` in `guns.js`, `TUNE.power`): 150 damage done to others for the second level, 260 more for the
-  third. Each level hits harder and loads quicker; the last brings ammo of the weapon's own (`OWN`). It carries over to the next race. A thin gold bar over your health shows how
-  near it is, and the model on the roof grows with it. Rivals' weapons grow too.
-- **The garage** (`shop.js` for what is on offer, `carparts.js` for the car): before each race, your car on a turntable and **three parts, never more**. one for speed, one for the
-  weapon and a wild card, on tabs that say so; what was just offered comes up last. The part you point at shows on the car at once; the one you pick drops on
-  with a thud. Back takes it off again. Picks not used, as after Race now, wait for the next visit.
-- **Five parts, each at full strength at once** (`WARES`, `TUNE`; the owner's picks of ten played out as little races, 2026-12-25). The eight before them, of two levels, "don't have a
-  noticeable improvement": the first level of the engine was 1.6% more top speed. **A new part must be felt within ten seconds and be something to do**, for speed or for the weapon.
-  - **Nitro** (speed): hold R1 or E. A full tank is 2 s at up to 1.6 times the car's top speed; 1.8 s of drifting fills it.
-  - **Slingshot** (speed): 1.2 s behind a car winds it up, "Pull out!" says so, and leaving its wake flings you past for 1.4 s.
-  - **Jump jets** (speed): R1 or E on a full tank. Almost a second over cars, cracks and craters, and the landing shoves and hurts everyone near.
-  - **Twin guns** (weapon): two shots for every one, from the same clip, with any weapon.
-  - **Big last shot** (weapon): the last of a clip is a big one that throws the car it hits into the air (not again for 4 s). That shot never reloads by itself, so you can wait for the moment. Its
-    piece of the ring is fat and orange.
-- **One button**: nitro and jets share R1, so one takes the other's place, and the card says so. The tank is an arc under the ring.
-- **Built into every car**, and off the list (the owner, same day): 120 health in place of 100, and 10 to 18% off what storms, wind, holes, fire and shock do (`TUNE.ease`). Never the dry handling, and
-  not ice, whose whole point is to slow.
-- **Every car wears its parts in the race**, so you can see what a rival has.
-- **Never an item for one thing only** (the owner, 2026-12-24): no part is for one storm or event.
-- **What is coming and how you stand** (asked for 2026-12-24): the garage says what is next and your place; the map before a race and the result have the cup's three races and the standings.
-- **No part changes how a car drives until it is used** (a test). The old limit of a tenth on how much quicker a part may make a car went with the old parts: it was why nobody noticed them.
-- **Guns that are more than a shot:** mines drop three across behind you, with room to go round; a boomerang may hit going and coming, and is ready again
-  when caught; a burst is three shots from one pull; the charge cannon fires when let go, and its line shows everyone.
-- **Gone:** the mortar (hard to use, then with lock-on no skill at all), Long clip, Gold ammo, Bouncer, Tail gun; choosing ammo, except for races on their own.
+### What was taken out
+Four shops came and went (46 parts with coins and prices; one pick of eight cards; a garage with three parts; weapons lying in the arena). The owner found each of them overwhelming, and the
+simplest version is the one that was asked for in the end. Worth keeping from them:
+- **Low mental load comes first:** a race asks you to drive, pick a road and hit people.
+- **Learning to hit with one gun** is the skill the owner likes. Aim that does the work for you (lock-on), or a gun that is hard to use (the mortar), was not.
+- **A small gain isn't noticed:** the first engine upgrade was 1.6% more top speed.
+- **Built into every car** (`BODY.ease`): 10 to 18% off what storms, holes and lightning do. Never the dry handling.
 - **Watch the balance:** measure damage from health lost, once a step, not per hit.
-- **Ice slows** (the owner, 2026-12-24): top speed to 62% for 0.6 s a blaster hit, 1.8 s at most, then 1.5 s in which it can't freeze again, so nobody is held
-  there.
-- **Fire has to be seen** (the owner, 2026-12-24): burning road is a bright patch with a dark edge as wide as what it burns; a burning car has flames, an orange
-  health bar behind a flame, a badge, and fire at the edges of its own screen. A puddle puts it out.
-- **Races on their own** have no garage visit: Settings → Driving → Your car, free, and each rival gets as much as you do. Best times are kept apart by what is on the car.
+- **What is coming and how you stand** (asked for 2026-12-24): the map before a race and the result have the cup's three races and the standings.
 
 ## Room, then chaos
 The rhythm of a lap, after Mario Kart (asked for 2026-12-23): long forks to breathe and pick a road in, and places where the roads join and it all
@@ -146,8 +122,11 @@ They are scenery only: nothing to hit or shoot. `landmarks.js` holds the models,
 `test/landmarks.test.mjs` checks that none is on a road or hides one. Stretch: maps drawn by hand.
 
 ## Storms
+**Every storm or event is something to dodge, or something that hides the road** (the owner, 2026-12-27). Wind was neither, so the Sandstorm and the Autumn gale are gone. Three are left:
+thunderstorm (dodge the lightning and the puddles), fog and blizzard (both hide the road).
+
 Asked for by the owner after seeing No Plates (2026-12-23), which has seasons and weather; a storm arriving mid-race is our own. Picked from
-mock-ups: all six kinds, and "a real change" to the driving. Rules and every number are in `storm.js` (`STORMS`, `WEATHER`).
+mock-ups: "a real change" to the driving. Rules and every number are in `storm.js` (`STORMS`, `WEATHER`).
 - **In a cup, one storm for all three races**, picked by chance from the storms of its maps (the owner, 2026-12-25: chaos should build from race to race, not from lap to
   lap). It is there from the start and stays the same all race: 25%, then 65%, then full strength (`STAGES`). The race chips say Gentle, Stronger, At its worst. The table below
   is what each map brings on its own.
@@ -158,22 +137,22 @@ mock-ups: all six kinds, and "a real change" to the driving. Rules and every num
 | Map | Storm | What is special |
 |---|---|---|
 | Picnic Park | Thunderstorm | Puddles slow you; lightning marks a spot for 1.5 s, then strikes it |
-| Palm Bay | Sandstorm | A gust every 4.6 s pushes every car the same way. An arrow at your car shows which way a second before; from behind it adds up to 17% speed |
-| Timber Valley | Autumn gale | The least grip after snow, and puddles of mud |
-| Driftwood Coast | Sea fog | Lies in banks with clear road between. In a bank you see a little way, and no gun's aim bends towards you. The lighthouse beam goes round and shines through |
-| Pinewood Pass | Blizzard | Fresh snow is deep, slow and the slipperiest; where cars have been it is nearly dry for about 38 s, so whoever leads ploughs for the rest |
+| Palm Bay | Thunderstorm | As Picnic Park, on sand and beside the tide |
+| Timber Valley | Fog | As Driftwood Coast, without the lighthouse |
+| Driftwood Coast | Fog | Lies in banks with clear road between. In a bank you see a little way, and no gun's aim bends towards you. The lighthouse beam goes round and shines through |
+| Pinewood Pass | Blizzard | Fresh snow is deep, slow and the slipperiest; where cars have been it is nearly dry for about 38 s, so whoever leads ploughs for the rest. It hides the far half of the screen (since 0.39.0) |
 | Lantern Loop | Thunderstorm, at night | As Picnic Park, by headlights |
 
 - **What it does to the car:** at full strength the grip is 26 to 48% of dry, a drift holds less, cars pick up speed more slowly, and a slide
   gives back less of its speed (`carry`). That last one is what costs time: less grip alone cost a good driver about a second a race, and 0.17.0 made
-  it five or six after the owner asked for tougher. Drifting is still the way to win (a test checks all six). The dry handling (`KART`) is never changed.
+  it five or six after the owner asked for tougher. Drifting is still the way to win (a test checks every map). The dry handling (`KART`) is never changed.
 - **What you see is what the car feels:** puddles and cleared snow are one small picture (`mask`), written by the rules and drawn on the road by
   `land.js`. A puddle never covers the whole road.
-- **Each storm should have a trick that counts** (the owner's picks, 2026-12-24, after a page that measured them): the gusts cost 0.3 s a lap and following
-  tracks saved 0.5 s, so neither mattered. Now about 1 s and 2 to 4 s. The last lap costs a scripted driver 2 to 8 s against the dry.
-- **Rivals see no more than you** (same day): in fog, dark, dust and snow (`dim`, `blind`) they ease off sooner, wander and miss more bends.
+- **Each storm should have a trick that counts** (the owner's picks, 2026-12-24, after a page that measured them): following
+  tracks in the snow saved 0.5 s, which didn't matter. Now it is 2 to 4 s. The last lap costs a scripted driver 2 to 8 s against the dry.
+- **Rivals see no more than you** (same day): in fog, dark and snow (`dim`, `blind`) they ease off sooner, wander and miss more bends.
 - **The fog is one coarse picture** (`haze`), read by the rules (`fogAt`, `hidden`) and drawn by `land.js`, like the puddles.
-- **Fair to see:** cars show through sand and a little through fog, the ramp stays clear of snow, and rivals steer round the same lightning and puddles. Reduced shake also softens the flash.
+- **Fair to see:** cars show a little through fog, the ramp stays clear of snow, and rivals steer round the same lightning and puddles. Reduced shake also softens the flash.
 - Surprise cup tracks have one about half the time, chosen by their setting. Switchback and the four fighting tracks have none.
 - Car setup → Storms turns them off. Best times with and without are kept apart.
 
@@ -181,19 +160,19 @@ mock-ups: all six kinds, and "a real change" to the driving. Rules and every num
 **Every map can be raced by day or night, in any storm, any event or none, and so must every new one** (the owner, 2026-12-25). The hour is a matter of its own (`HOURS` in `storm.js`,
 `world.hour`), laid over whatever the storm does to the light (`NIGHT` in `land.js`).
 - `newWorld({ storm: 'snow', hour: 'night', event: … })` sets any of it up on any track. A map's own `storm` and `hour` in `tracks.js` are only what it brings when nobody chooses.
-- `test/hours.test.mjs` reads the list of maps and races each in all nine skies, half of them by day and half by night, so a new map is checked by being in the list.
+- `test/hours.test.mjs` reads the list of maps and races each in all seven skies, half of them by day and half by night, so a new map is checked by being in the list.
 - At night everyone has headlights, and rivals see about half as well. How a car drives never changes with the hour.
 - A cup is all day or all night: the hour of the map that lends it its weather, or one time in three for the Surprise and Chaos cups. The old Night storm is now a thunderstorm at night.
 
 ## Races of your own
 The owner's pick of three working mock-ups (2026-12-25): one live picture. On 2026-12-26 it became one picture with *Change* asking a question at a time; the owner hated that way of setting up a game, so the rows are back (0.38.0). **Leave them.**
 `single.js` has what can be chosen, `live` in `menus.js` draws it.
-- **Race** (title screen): rows over a picture of that very race: map, time, sky, difficulty, your car. **Start race** is in hand when the screen opens, so it is one press to the last one again.
-  A battle has the same rows but the car.
+- **Race** (title screen): rows over a picture of that very race: map, time, sky, difficulty. **Start race** is in hand when the screen opens, so it is one press to the last one again.
+  A battle has the same rows.
   Sky is clear, a storm or a disaster, never two at once. The weather builds up from lap two, as before. A map picked from a cup comes with its own hour and storm.
 - **Surprise me** changes map and sky for others, and the hour by chance. It is a button in a corner of its own, and Y.
 - **Your cup** (last card of the cups): the same screen with one more row, for which of the three races is in hand. Each has its own map, hour and sky, gentle in the first race and at its worst in the
-  third, for points, with the garage before each.
+  third, for points.
 - After a single race, **Change race** goes back to the screen. Best times are kept apart by map, hour and sky (`timeKey`); those from before still count.
 - **Pictures:** `pictures/sky/` has every map by day and night under every sky. For a new map, or a new look, run `test/take-pictures.cjs` with `skies:<map>`; a test fails while one is missing.
 - "Storms in cups" in Settings is for the set cups only.
@@ -223,16 +202,14 @@ Chosen by the owner on 2026-12-25 from several modes, then two arenas from a pag
   (`BATTLE.heat`). Before that, 13 of 144 battles had someone sit on it for over 40 s; now 2 do. A battle takes about 2 to 3 minutes and the crown changes hands some 20 times.
 - **Wrecked** cars are back in a couple of seconds, on the nearest open ground at least 520 from the crown. Walls hurt half as much as in a race: they are everywhere.
 - **One game** (the owner, 2026-12-26: no rounds, no parts, simpler). Set it up, start, and at the end: again, or change it.
-- **Weapons:** everyone starts with **twin blasters**; the other seven lie about the arena (`guns` in `arenas.js`), each spot showing another one 7 s after it is taken. One you
-  pick up stays until you are wrecked. They wreck about twice as many cars a minute as the blasters.
-- **Guns never reload** in a battle (also the owner's: the twin blaster was too weak and the reloading annoying). There is no clip: one steady shot after another, two to
-  four hits to a wreck (`battle` in `GUNS`), slow enough that aim still matters. The ring round the car fills up between shots. Nothing grows. Races keep their clips.
+- **The same twin blasters as in a race, but they never reload** (the owner, 2026-12-26: reloading was annoying and the gun too weak). There is no clip: one pull after another, 15 a shot,
+  so four pulls wreck a car (`battle` in `GUNS`), slow enough that aim still matters. The ring round the car fills up between shots.
 - **Setting it up** is the same screen as a race's: arena, time, sky, Surprise me. A storm or disaster builds up as it goes, by the
   points of whoever leads, and every sky works in every arena at either hour.
 - **On screen:** four points along the top, always in the same order, a gold edge round the carrier's; an arrow at the edge of the screen, in the carrier's colour, when
   the crown is out of sight; the arena, its water and the crown on the small map. No place, lap or time. From 45 points the music speeds up.
 - **Split river** has one wide bridge and two pairs of ramps: 400 or faster flies over, slower gets wet.
-- **A new arena** is one entry in `DRAWN`: its size, blocks, water, jumps, strips, weapons and where the crown starts. To the rest of the game it is a track. Then run
+- **A new arena** is one entry in `DRAWN`: its size, blocks, water, jumps, strips and where the crown starts. To the rest of the game it is a track. Then run
   `test/take-pictures.cjs skies:<arena>`; the tests ask for the pictures and play it out under every sky.
 
 ## Difficulty
@@ -251,9 +228,8 @@ violet, and pictures from the game. `menus.js` draws them; every one is still a 
   line to a screen, look for where it could go instead.
 - **Title:** Race now (straight into the last cup, track or battle), three pictures for Cups, Race and Battle, and Settings and Quit small in the corner. The first item has to
   start play in one press, which is why Race now is there; in its first moment the title takes no stick, so one leaning as the game opens moves nothing. *Play online* joins them when there is something behind it.
-- **Settings → Driving** holds difficulty, steering, guns, storms, rivals, the car for single races and the practice tracks. They are the game's own saves, so the
+- **Settings → Driving** holds difficulty, steering, guns, storms, rivals and the practice tracks. They are the game's own saves, so the
   screen is made afresh whenever it opens.
-- **The weapon for a cup:** one large, with its name and a line; all eight as plain symbols under it.
 - **Cups → a cup's races → the map → the race.** A cup opens on *Race the cup*; its three maps beside it can be raced alone. The Surprise cup goes
   straight to the map screen, with the new track's outline. Practice holds Switchback and the four fighting tracks.
 - **Before a race** (`map`): a picture of the track, its name, which race it is, the weather and Start. The standings are on the result. The next track is
@@ -400,11 +376,12 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   three recordings crossed over by revs, through four gears, with the tyres' squeal over it; on from the start, off in Settings.
 - **The mix**: effects go through one limiter, so a pile-up never crackles. A sound that holds (engine, rain) sits well under the short ones. The engine
   has little below 230 Hz, which a handheld's speakers lose anyway. Far-off sounds are quieter and duller; past 28 at once only near ones play.
-- **Storms** each have their own wind, and rain, night and mud a rain recording.
+- **Storms** each have their own wind, and rain and night a rain recording.
 - **Music** (`music.js`): Funked Up in the menus, Fever Stadium in a race and its faster version on the last lap. It sits under the effects, dips
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.39.0: Simpler, as the owner asked: twin blasters for everyone and nothing to pick, find or grow. They fire faster, hit harder and hold 14 pulls instead of 6. The Sandstorm and the Autumn gale are gone (Palm Bay has rain, Timber Valley fog; best times in their old storms were cleared) and the blizzard hides more. Practice tracks keep the old ways to fight.
 - 0.38.0: The list for setting up a race, cup or battle is back (*Ready to go* was hated), with Surprise me in its own corner. Battles run again: the arenas had no moving scenery, and the new kind on the maps stopped every picture. Starting no longer freezes while the road is built. The sky chosen for a battle is always the one that comes.
 - 0.37.0: Calmer menus, picked from working mock-ups: pictures on the title, a race ready to start with Change and Surprise me beside it, one weapon at a time, and only the place, weather and Start before a race. The garage's settings are in Settings.
 - 0.36.0: A battle is one game. Everyone starts with twin blasters, and the other weapons are picked up in the arena.

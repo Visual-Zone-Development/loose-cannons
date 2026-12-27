@@ -4,7 +4,7 @@
 import { CUTS, RATE } from './sounds/cuts.js'
 
 /** What each storm sounds like: the rain recording, then the wind's loudness, pitch and how narrow it is. */
-const SKIES = { rain: [0.75, 0.22, 420, 1.2], mud: [0.6, 0.3, 300, 1], sand: [0, 0.75, 900, 0.8], snow: [0, 0.8, 520, 1.6], fog: [0, 0.4, 240, 1] }
+const SKIES = { rain: [0.75, 0.22, 420, 1.2], snow: [0, 0.8, 520, 1.6], fog: [0, 0.4, 240, 1] }
 /** How loud each kind of sound is, so that nothing buries the rest. */
 const LEVEL = { drift: 0.95, guns: 0.85, hits: 1, calls: 1, storm: 1.1, tools: 1 }
 const ENGINE = 0.27, WEATHER = 0.6
@@ -120,18 +120,12 @@ export function createCarSounds(audio) {
       stage: (k) => (t(300 * k + 160, 0.16, 0.1, { to: 380 * k + 260, type: 'sawtooth', lp: 1700 }), n(2600 + k * 700, 0.13, 0.2 + 0.05 * k, { q: 2 })),
       boost: (k) => (n(500, 0.5 + 0.14 * k, 0.55, { to: 3200, q: 0.8, attack: 0.03 }), t(130, 0.28, 0.42, { to: 48, type: 'sine' }), s('air', 0.2 + 0.07 * k, { rate: 0.85 }), k > 1 && s('gun', 0.35, { rate: 0.55, at: 0.02 }), k > 2 && s('blast', 0.3, { rate: 0.8 })),
       strip: () => (n(900, 0.4, 0.42, { to: 4200, attack: 0.02 }), t(210, 0.3, 0.16, { to: 640, type: 'sawtooth', lp: 1500 })),
-      nitro: () => (n(400, 1.5, 0.6, { to: 3800, q: 0.7, attack: 0.05 }), s('blast', 0.45, { rate: 0.75, room: true }), t(110, 0.7, 0.5, { to: 36, type: 'sine' })),
       jump: () => (n(420, 0.6, 0.4, { to: 1500, attack: 0.09 }), s('swish', 0.3, { rate: 0.6 })),
       land: () => (s('hood', 0.5, { rate: 0.8 }), t(95, 0.2, 0.5, { to: 42, type: 'sine' }), s('spring3', 0.12, { rate: 0.8 }))
     },
     guns: {
       shot: (_, k) => ({
         blaster: () => (s('snap', 0.42, { rate: 1.12 }), t(190, 0.09, 0.3, { to: 70, type: 'sine' })),
-        burst: () => (s('snap', 0.34, { rate: 1.3 }), t(210, 0.07, 0.24, { to: 80, type: 'sine' })),
-        mines: () => (s('clang', 0.3, { rate: 1.3 }), s('tick', 0.3, { at: 0.12 })),
-        boomerang: () => (s('swish', 0.5, { rate: 0.8 }), t(300, 0.35, 0.12, { to: 620, type: 'triangle' })),
-        charge: () => (s('blast', 0.55, { rate: 1.25, room: true }), s('rifle', 0.4, { rate: 0.7 }), t(160, 0.35, 0.5, { to: 38, type: 'sine' })),
-        long: () => (s('rifle', 0.6, { rate: 0.95, room: true }), t(150, 0.16, 0.42, { to: 45, type: 'sine' })),
         scatter: () => (s('shotgun', 0.62, { rate: 0.92 }), t(140, 0.18, 0.4, { to: 45, type: 'sine' }), s('clip1', 0.24, { at: 0.3, rate: 0.9 })),
         rocket: () => (s('rifle', 0.32, { rate: 0.7 }), n(1700, 0.85, 0.42, { to: 500, q: 0.7, attack: 0.04 })),
         bouncer: () => (s('rifle', 0.34, { rate: 1.35 }), s('bing', 0.12, { rate: 1.5 })),
@@ -141,7 +135,6 @@ export function createCarSounds(audio) {
         trap: () => s('swish', 0.35, { rate: 0.7 })
       })[k]?.(),
       boom: () => (s('blast', 0.75, { room: true }), s('debris', 0.32, { at: 0.05, rate: 0.8 }), t(90, 0.45, 0.55, { to: 32, type: 'sine' })),
-      caught: () => (s('clip2', 0.4, { rate: 1.2 }), s('swish', 0.25, { rate: 1.3 })),
       ping: () => s('metal1', 0.16, { rate: 1.6, by: 0.15 }),
       empty: () => s('dry', 0.6),
       loaded: () => (s('clip2', 0.55, { rate: 0.95 }), s('clip1', 0.4, { at: 0.1 }))
@@ -154,10 +147,6 @@ export function createCarSounds(audio) {
       dent: () => s('clang', 0.42, { rate: 1.1 }),
       bump: (v) => s('door', 0.5 * force(v), { rate: 1.15, by: 0.12 }),
       wall: (v) => (s('hood', 0.62 * force(v)), n(2800, 0.3, 0.16 * force(v), { to: 1400, q: 2 })),
-      pop: () => (s('blast2', 0.42, { rate: 1.3 }), t(120, 0.2, 0.35, { to: 45, type: 'sine' })),
-      frozen: () => (s('bing', 0.32, { rate: 2 }), n(6200, 0.4, 0.22, { to: 2600, q: 3 })),
-      alight: () => (n(700, 0.7, 0.6, { to: 1900, q: 0.8, attack: 0.05 }), n(3400, 0.9, 0.16, { to: 2200, q: 0.6, at: 0.1 })),
-      jolt: () => (n(4200, 0.18, 0.3, { to: 1500, q: 4 }), t(90, 0.22, 0.14, { type: 'sawtooth', lp: 2200 })),
       tyre: () => (s('slam', 0.55, { rate: 0.85, lp: 900 }), t(150, 0.12, 0.25, { to: 80, type: 'sine' }))
     },
     calls: {
@@ -168,20 +157,9 @@ export function createCarSounds(audio) {
       crate: () => (s('box', 0.5, { rate: 1.2 }), s('conf1', 0.34, { by: 0, at: 0.05 })),
       perk: () => s('conf1', 0.36, { by: 0 }),
       credit: () => (t(1175, 0.09, 0.1), t(1568, 0.16, 0.1, { at: 0.05 }), s('bell2', 0.4, { by: 0, rate: 1.5 })),
-      sold: () => (s('bell2', 0.42, { by: 0, rate: 1.2 }), s('clip2', 0.45, { at: 0.04 }), s('conf1', 0.26, { by: 0, at: 0.1 })),
-      power: () => (s('clip2', 0.6, { rate: 0.8 }), [0, 4, 7].forEach((k, i) => t(C5 * up(k) * 0.5, 0.2, 0.16, { at: 0.05 + i * 0.07, type: 'square', lp: 2200 }))),
-      fitted: () => (s('clang', 0.6, { rate: 0.8 }), s('slam', 0.5, { rate: 1.1 }), t(90, 0.25, 0.5, { to: 40, type: 'sine' })),
-      jet: () => (n(300, 0.8, 0.55, { to: 2600, q: 0.6, attack: 0.03 }), t(130, 0.6, 0.35, { to: 420, type: 'sine' })),
-      slam: () => (s('slam', 0.8, { rate: 0.6, room: true }), s('debris', 0.35, { at: 0.05 }), t(90, 0.4, 0.6, { to: 30, type: 'sine' })),
-      wound: () => (t(660, 0.1, 0.16), t(990, 0.18, 0.16, { at: 0.08 })),
-      sling: () => (n(700, 0.9, 0.55, { to: 5200, q: 0.8, attack: 0.02 }), t(180, 0.5, 0.3, { to: 720, type: 'sine' })),
-      big: () => (s('blast', 0.6, { rate: 0.9 }), t(150, 0.3, 0.45, { to: 50, type: 'sine' })),
-      bang: () => (s('blast', 0.8, { rate: 0.6, room: true }), s('debris', 0.45, { at: 0.08 }), t(70, 0.6, 0.6, { to: 26, type: 'sine' })),
       crown: () => (t(784, 0.12, 0.2), t(988, 0.12, 0.2, { at: 0.09 }), t(1318, 0.3, 0.22, { at: 0.18 })),
-      armed: () => (s('clip2', 0.6, { rate: 0.9 }), s('conf1', 0.34, { at: 0.06 })),
       home: () => (t(660, 0.16, 0.14), t(440, 0.24, 0.14, { at: 0.12 })),
       sunk: () => (s('splash1', 0.9, { rate: 0.75 }), n(500, 0.6, 0.4, { to: 160 })),
-      primed: () => (s('air', 0.2, { rate: 1.3 }), t(523, 0.14, 0.13), t(784, 0.2, 0.13, { at: 0.09 })),
       shield: () => (s('toyopen', 0.45), t(420, 0.3, 0.16, { to: 840, type: 'sine' })),
       finish: () => [0, 4, 7, 12].forEach((k, i) => (t(C5 * up(k), i > 2 ? 0.8 : 0.22, 0.16, { at: i * 0.13, type: 'sawtooth', lp: 2400 }), s('bell2', 0.2, { at: i * 0.13, by: 0, rate: up(k) }))),
       move: () => s('tick', 0.42, { by: 0.02 }),
@@ -199,8 +177,7 @@ export function createCarSounds(audio) {
       crunch: (car, v) => (s('crash', 0.4 * force(v), { rate: 1.15 }), s('parts', 0.3, { at: 0.08 })),
       saucer: () => (t(520, 0.9, 0.14, { to: 880, type: 'sine' }), t(526, 0.9, 0.12, { to: 860, type: 'triangle' })),
       lifted: () => (t(260, 1.3, 0.2, { to: 1300, type: 'sine' }), t(266, 1.3, 0.12, { to: 1320, type: 'triangle' })),
-      dropped: () => (t(900, 0.35, 0.14, { to: 200, type: 'sine' }), s('hood', 0.5, { at: 0.2, rate: 0.8 })),
-      gust: () => n(420, 1.4, 0.4, { to: 900, q: 1.6, attack: 0.4 })
+      dropped: () => (t(900, 0.35, 0.14, { to: 200, type: 'sine' }), s('hood', 0.5, { at: 0.2, rate: 0.8 }))
     },
     // What comes down on the road, and Practice's tools.
     tools: {
@@ -302,11 +279,11 @@ export function createCarSounds(audio) {
         o.gain.value = WEATHER
         sky = { rain: loop(bufs.rain, o), wind: loop(noiseBuf, band), band }
       }
-      const [rain, wind, freq, q] = SKIES[storm?.kind] ?? [0, 0, 420, 1.2], amt = storm?.amt ?? 0, gust = storm?.gust ?? 0
+      const [rain, wind, freq, q] = SKIES[storm?.kind] ?? [0, 0, 420, 1.2], amt = storm?.amt ?? 0
       glide(sky.rain.g, rain * amt, 0.3)
-      glide(sky.wind.g, amt * wind * (1 + gust * 1.8), 0.3)
+      glide(sky.wind.g, amt * wind, 0.3)
       if (wind) {
-        glide(sky.band.frequency, freq * (1 + gust * 0.5), 0.3)
+        glide(sky.band.frequency, freq, 0.3)
         glide(sky.band.Q, q, 0.3)
       }
     },

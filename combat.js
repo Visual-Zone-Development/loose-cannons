@@ -73,7 +73,7 @@ function newCar(id, k = START, off = 0) {
 const GRID = [null, [START + 9, -46], [START + 9, 46], [START + 18, 0]]
 
 /** On a race track there is no fighting, whatever the mode asked for: see race.js. rivals: how many computer cars, 0 to 3. reload: a key of RELOADS. rush: gain speed on straights. */
-export function newWorld({ mode = 'guns', rivals = 0, reload = 'reload', aim = 'off', rush = false, round = 2, guns = false, storm = false, event = null, level = 'easy', stage = null, hour = null, seed = 7, parts = [] } = {}) {
+export function newWorld({ mode = 'guns', rivals = 0, reload = 'reload', aim = 'off', rush = false, round = 2, guns = false, storm = false, event = null, level = 'easy', stage = null, hour = null, seed = 7 } = {}) {
   if (isRace()) mode = 'race'
   const { crates, shields, traps, cut, ways = [] } = course()
   const w = { t: 0, guns: mode === 'race' && guns, mode, reload, aim, rush, seed, ways, cut, gate: 0, traps: traps.map((q) => ({ ...q, down: 0, left: GUNS.open })), hazards: [], bombs: [], volley: 0, cars: [newCar(0)], shots: [], mines: [], blasts: [], crates: (mode === 'guns' || mode === 'race' ? crates : []).map(([k, off]) => ({ k, off, x: side(k, off)[0], y: side(k, off)[1], down: 0 })), pickups: (mode === 'guns' ? [] : shields).map(([k, off]) => ({ k, off, x: side(k, off)[0], y: side(k, off)[1], down: 0 })), ev: [] }
@@ -83,8 +83,6 @@ export function newWorld({ mode = 'guns', rivals = 0, reload = 'reload', aim = '
   setLocate(null)
   setRivals(w, rivals)
   if (mode === 'race') {
-    // What each car has on, by its number.
-    w.cars.forEach((c, i) => (c.parts = (guns && parts[i]) || {}))
     w.hour = hour ?? hourHere()
     lineUp(w, round, guns, storm, event, level, stage)
     if (arenaHere()) setBattle(w)

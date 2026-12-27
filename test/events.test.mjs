@@ -2,7 +2,7 @@
 // The Chaos cup's events: calm at first, always a warning, always a way past, and a little softer for what every car has built in.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { TUNE, healthOf } from '../parts.js'
+import { BODY } from '../body.js'
 import { DT, HALF, KART, N, noIn, setTrack } from '../sim.js'
 import { side } from '../course.js'
 import { newWorld, stepWorld } from '../combat.js'
@@ -41,12 +41,12 @@ const ready = (kind, more) => {
 
 /** What f gives without one of the things every car has built in. */
 function bare(id, f) {
-  const was = TUNE.ease[id]
-  TUNE.ease[id] = 0
+  const was = BODY.ease[id]
+  BODY.ease[id] = 0
   try {
     return f()
   } finally {
-    TUNE.ease[id] = was
+    BODY.ease[id] = was
   }
 }
 
@@ -112,7 +112,7 @@ test('driving into a crack costs speed, the slab carries a car over it, and the 
   const over = run(null), past = run(-HALF * 0.5), fall = run(HALF * 0.85), hard = bare('susp', () => run(HALF * 0.85))
   assert.ok(over.ev.includes('jump') && !over.ev.includes('fell'))
   assert.ok(!past.ev.includes('fell') && !past.ev.includes('jump'))
-  assert.ok(fall.ev.includes('fell') && fall.least < 100 && fall.health < healthOf())
+  assert.ok(fall.ev.includes('fell') && fall.least < 100 && fall.health < BODY.health)
   assert.ok(hard.ev.includes('fell') && fall.stunned < hard.stunned * 0.95 && fall.stunned > hard.stunned * 0.6 && fall.health > hard.health)
 })
 test('a meteor shows its shadow long enough, and craters never fill the road', () => {

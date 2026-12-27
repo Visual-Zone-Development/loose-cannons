@@ -1,8 +1,8 @@
 // Storms: dry on lap one, building through lap two, at full strength for the last. What each does to the grip,
-// where the puddles lie, the tracks cars clear in snow, gusts and lightning. Nothing here draws; view.js and
+// where the puddles lie, the tracks cars clear in snow, and lightning. Nothing here draws; view.js and
 // land.js show the same puddles and tracks, from the same `mask`, that the cars feel.
 import { harm } from './guns.js'
-import { TUNE } from './parts.js'
+import { BODY } from './body.js'
 import { side } from './course.js'
 import { WAY, waySide, wayAt } from './ways.js'
 import { DT, H, LIMIT, N, START, W, TRACKS, at, clamp, dirAt, lerp, trackId } from './sim.js'
@@ -16,11 +16,9 @@ import { MAPS } from './tracks.js'
  */
 export const STORMS = {
   rain: { name: 'Thunderstorm', grip: 0.38, drift: 0.54, accel: 0.76, top: 0.92, carry: 0.72, puddles: true, lightning: true },
-  sand: { name: 'Sandstorm', tip: 'Get the wind behind you', dim: 0.35, grip: 0.48, drift: 0.7, accel: 0.78, top: 0.92, carry: 0.76, gusts: true },
-  mud: { name: 'Autumn gale', grip: 0.34, drift: 0.5, accel: 0.64, top: 0.89, carry: 0.7, puddles: true },
-  fog: { name: 'Sea fog', tip: 'Rivals cannot aim at you inside it', banks: true, grip: 0.42, drift: 0.56, accel: 0.76, top: 0.92, carry: 0.72 },
+  fog: { name: 'Fog', tip: 'Rivals cannot aim at you inside it', banks: true, grip: 0.42, drift: 0.56, accel: 0.76, top: 0.92, carry: 0.72 },
   // In snow these are for fresh snow, deep and slow; where cars have been it is nearly as good as dry.
-  snow: { name: 'Blizzard', tip: 'Follow the tracks', dim: 0.2, grip: 0.26, drift: 0.42, accel: 0.5, top: 0.78, carry: 0.68, clears: true }
+  snow: { name: 'Blizzard', tip: 'Follow the tracks', dim: 0.4, grip: 0.26, drift: 0.42, accel: 0.5, top: 0.78, carry: 0.68, clears: true }
 }
 /** The time of day, which is a matter of its own: any map, storm or event goes with either. dim: how much less rivals see. */
 export const HOURS = { day: { name: 'Day', dim: 0 }, night: { name: 'Night', dim: 0.55 } }
@@ -32,8 +30,6 @@ export const STAGES = [0.25, 0.65, 1]
 export const WEATHER = {
   warn: 0.88, starts: 1, half: [1.25, 0.7], again: 2, full: 2.25,
   puddle: { every: [46, 84], long: [11, 19], wide: [54, 74], off: [44, 92], drag: 1.7, grip: 0.45 },
-  // warn: seconds the arrow shows before it blows. along: what a wind right behind adds to the top speed; one ahead takes it.
-  gust: { every: 4.6, time: 1.9, warn: 1, push: 930, along: 0.17, turn: [0.7, 2.4] },
   bolt: { every: [1.9, 3.2], warn: 1.5, size: 68, slow: 0.35, harm: 25, from: 0.35 },
   cleared: { better: 0.9, fades: 38 },
   // Banks of fog along the road: points of road from one to the next, how big; and the lighthouse, radians a second and to each side.
@@ -41,7 +37,7 @@ export const WEATHER = {
   lamp: { turn: 0.55, wide: 0.17, reach: 3200 }
 }
 /** Which storm a made-up track gets, by its setting: one of these, or none, by chance. */
-const BY_SETTING = { circuit: ['rain'], forest: ['mud', 'snow'], seaside: ['sand', 'fog'], dusk: ['rain'] }
+const BY_SETTING = { circuit: ['rain'], forest: ['fog', 'snow'], seaside: ['rain', 'fog'], dusk: ['rain'] }
 /** Across the road the mask has this many cells, for the track and for each way in turn. */
 export const LANES = 16
 
@@ -61,8 +57,8 @@ export function newStorm(w, kind, stage = null) {
   const dice = () => (seed = (seed * 16807) % 2147483647) / 2147483647, from = ([a, b]) => a + dice() * (b - a)
   for (let i = 0; i < 5; i++) dice()
   const A = arenaHere(), rows = LANES * (1 + w.ways.length), st = {
-    ...STORMS[kind], kind, stage, amt: 0, told: 0, dice, from, puddles: [], strikes: [], gust: 0, wait: 0,
-    wind: dice() * Math.PI * 2, next: WEATHER.bolt.every[1],
+    ...STORMS[kind], kind, stage, amt: 0, told: 0, dice, from, puddles: [], strikes: [],
+    next: WEATHER.bolt.every[1],
     // Two bytes a cell: how far cars have cleared the snow, and how deep a puddle is.
     mask: A ? plan(A) : { w: N, h: rows, data: new Uint8Array(N * rows * 2), version: 0 }, fade: 0
   }
@@ -153,7 +149,7 @@ export const hidden = (w, car) => fogAt(w.storm, car.s.x, car.s.y) > WEATHER.ban
 /** How little a computer driver sees of the road, 0 to 1. */
 export const blind = (w, car) => {
   const dark = HOURS[w.hour]?.dim ?? 0, st = w.storm
-  return dark || st ? Math.max(dark, st ? (st.dim ?? 0) * st.amt : 0, st ? fogAt(st, car.s.x, car.s.y) : 0) * (1 - TUNE.ease.lights) : 0
+  return dark || st ? Math.max(dark, st ? (st.dim ?? 0) * st.amt : 0, st ? fogAt(st, car.s.x, car.s.y) : 0) * (1 - BODY.ease.lights) : 0
 }
 /** The best line through snow near this one: where cars have been, unless it is far to go for. at: a point of the way, or of the track. */
 export function clearLane(w, way, at, lane, wide) {
@@ -208,15 +204,12 @@ export function stormy(w, car, C) {
   const { wet, clear } = under(w, car), part = (v) => lerp(1, lerp(v, Math.max(v, Q.cleared.better), clear), st.amt), T = C.feel
   if (wet !== car.wet && (car.wet = wet)) w.ev.push(['splash', car])
   if (st.feelAt !== st.amt || st.feelOf !== T) Object.assign(st, { feelAt: st.amt, feelOf: T, feel: { ...T, carry: T.carry * lerp(1, st.carry, st.amt) } })
-  // Suspension takes some of the sting out of puddles and deep snow, ballast out of the wind.
-  const e = TUNE.ease.susp, g = wet ? lerp(Q.puddle.grip, 1, e) : 1, deep = (v) => (st.clears ? lerp(v, 1, e * 0.6) : v)
-  // Wind from behind carries a car along, wind in its face holds it.
-  const blow = 1 + (st.gust > 0 ? Q.gust.along * st.gust * st.amt * Math.cos(st.wind - Math.atan2(car.s.vy, car.s.vx)) : 0)
-  const held = blow < 1 ? lerp(blow, 1, TUNE.ease.weight) : blow
-  return { ...C, grip: C.grip * part(st.grip) * g, driftGrip: C.driftGrip * part(st.drift) * (wet ? 0.8 : 1), accel: C.accel * deep(part(st.accel)), top: C.top * deep(part(st.top)) * held, feel: st.feel }
+  // Suspension takes some of the sting out of puddles and deep snow.
+  const e = BODY.ease.susp, g = wet ? lerp(Q.puddle.grip, 1, e) : 1, deep = (v) => (st.clears ? lerp(v, 1, e * 0.6) : v)
+  return { ...C, grip: C.grip * part(st.grip) * g, driftGrip: C.driftGrip * part(st.drift) * (wet ? 0.8 : 1), accel: C.accel * deep(part(st.accel)), top: C.top * deep(part(st.top)), feel: st.feel }
 }
 
-/** Once a step: how strong it is, wind and lightning, and what each car clears or splashes through. */
+/** Once a step: how strong it is, lightning, and what each car clears or splashes through. */
 export function moveStorm(w) {
   const st = w.storm, Q = WEATHER, R = w.race
   if (!st || R.count > 0) return
@@ -233,14 +226,9 @@ export function moveStorm(w) {
     const s = car.s
     if (car.height > 8) continue
     if (car.wet) {
-      const drag = Math.exp(-Q.puddle.drag * st.amt * (1 - TUNE.ease.susp) * DT)
+      const drag = Math.exp(-Q.puddle.drag * st.amt * (1 - BODY.ease.susp) * DT)
       s.vx *= drag
       s.vy *= drag
-    }
-    if (st.gust > 0) {
-      const push = Q.gust.push * st.gust * st.amt * (1 - TUNE.ease.weight) * DT
-      s.vx += Math.cos(st.wind) * push
-      s.vy += Math.sin(st.wind) * push
     }
     if (st.clears && st.fade % 6 === car.id) {
       if (w.arena) {
@@ -260,16 +248,6 @@ export function moveStorm(w) {
     // The snow comes back: a step every so often, for the whole track.
     if (st.fade % Math.round((Q.cleared.fades * 120) / 64) === 0) for (let i = 0, D = st.mask.data; i < D.length; i += 2) if (D[i]) D[i] = Math.max(0, D[i] - 4)
     if (st.fade % 12 === 0) st.mask.version++
-  }
-  if (st.gusts) {
-    const was = st.wait, G = Q.gust, from = G.every - G.time
-    st.wait = (st.wait + DT) % G.every
-    const f = (st.wait - from) / G.time
-    st.gust = f > 0 ? Math.sin(f * Math.PI) : 0
-    // Where it will blow is settled when the arrow comes up, and is never the same way twice.
-    st.warn = clamp((st.wait - from + G.warn) / G.warn, 0, 1)
-    if (st.warn > 0 && was < from - G.warn) st.wind += st.from(G.turn) * (st.dice() < 0.5 ? -1 : 1)
-    if (f > 0 && was < from) w.ev.push(['gust'])
   }
   if (st.lamp) st.lamp.a += Q.lamp.turn * DT
   if (st.lightning) bolts(w, st)
@@ -297,7 +275,7 @@ function bolts(w, st) {
       c.s.vy *= B.slow
       c.s.boost = 0
       w.ev.push(['struck', c])
-      if (w.guns) harm(w, c, B.harm * (1 - TUNE.ease.seal))
+      if (w.guns) harm(w, c, B.harm * (1 - BODY.ease.seal))
     }
   }
   if (st.strikes.some((q) => q.t <= 0)) st.strikes = st.strikes.filter((q) => q.t > 0)

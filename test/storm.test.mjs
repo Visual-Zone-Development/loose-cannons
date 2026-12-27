@@ -24,14 +24,17 @@ function put(w, k, off, amt = 1) {
 }
 function race(id, { storm = true, seed = 77773, how = 'drift' } = {}) {
   const w = world(id, seed, { storm }), me = w.cars[0], ev = [], laps = []
+  let dry = null
   while (w.cars.some((c) => !c.time) && w.t < 200) {
     stepWorld(w, me.time ? null : racer(w, me, SKILL[0], how), 'go', KART)
     for (const e of w.ev.splice(0)) {
+      // How strong it is as the leader, by whom it is counted, ends lap one.
+      if (e[0] === 'lap') dry ??= w.storm?.amt ?? 0
       if (e[0] === 'lap' && e.at(-1) === me) laps.push({ time: e[1], amt: w.storm?.amt ?? 0 })
       ev.push([w.t, ...e])
     }
   }
-  return { w, me, ev, laps }
+  return { w, me, ev, laps, dry }
 }
 const raced = Object.fromEntries(MAPS.map((q) => [q.id, race(q.id)]))
 
@@ -49,10 +52,10 @@ test('tracks in the Surprise cup have a storm about half the time, and Switchbac
   assert.equal(world('switchback').storm, null)
 })
 test('lap one is dry, the storm is announced before it comes, and the last lap has all of it', () => {
-  for (const [id, { ev, laps, w }] of Object.entries(raced)) {
+  for (const [id, { ev, laps, w, dry }] of Object.entries(raced)) {
     const told = ev.filter((e) => e[1] === 'storm')
     assert.deepEqual(told.map((e) => e[2]), [1, 2], id)
-    assert.ok(laps[0].amt < 0.12, `${id}: ${laps[0].amt} as lap one ends`)
+    assert.ok(dry < 0.12, `${id}: ${dry} as lap one ends`)
     assert.ok(laps[1].amt >= 0.5 && w.storm.amt === 1, id)
   }
 })
@@ -100,19 +103,6 @@ test('in snow, grip is better where cars have been, and the snow comes back', ()
   put(w, 200, 0)
   assert.ok(stormy(w, car, KART).grip < fresh * 1.1)
 })
-test('a gust pushes a car, but not off its line faster than it can be steered back', () => {
-  const w = world('palm'), car = put(w, 200, 0)
-  w.race.count = 0
-  Object.assign(car.s, { vx: 0, vy: 0 })
-  let most = 0
-  for (let t = 0; t < WEATHER.gust.every; t += DT) {
-    moveStorm(w)
-    most = Math.max(most, Math.hypot(car.s.vx, car.s.vy))
-    car.s.vx *= Math.exp(-KART.grip * 0.6 * DT)
-    car.s.vy *= Math.exp(-KART.grip * 0.6 * DT)
-  }
-  assert.ok(most > 50 && most < 170, `${most}`)
-})
 test('lightning marks its spot first, for long enough to go round, and hurts only who is there', () => {
   const w = world('lantern'), car = put(w, 200, 0)
   w.race.count = 0
@@ -132,35 +122,6 @@ test('lightning marks its spot first, for long enough to go round, and hurts onl
 test('good drifting still beats full stick in a storm', () => {
   for (const { id } of MAPS) assert.ok(race(id, { how: 'hold' }).me.time > raced[id].me.time * 1.08, id)
 })
-test('an arrow shows a gust a second before it blows, and it blows the way the arrow said', () => {
-  const w = world('palm')
-  put(w, 200, 0)
-  w.race.count = 0
-  let warned = 0, dir = null, gusts = 0
-  for (let t = 0; t < 30; t += DT) {
-    moveStorm(w)
-    const { warn, gust, wind } = w.storm
-    if (warn > 0 && !(gust > 0)) {
-      dir ??= wind
-      warned += DT
-      assert.equal(wind, dir)
-    } else if (gust > 0) {
-      assert.equal(wind, dir)
-      if (w.ev.splice(0).some((e) => e[0] === 'gust')) {
-        gusts++
-        assert.ok(Math.abs(warned - WEATHER.gust.warn) < 0.05, `${warned}`)
-      }
-      warned = 0
-    } else dir = null
-  }
-  assert.ok(gusts >= 5)
-})
-test('wind from behind makes a car faster, and wind ahead slower', () => {
-  const w = world('palm'), car = put(w, 200, 0), st = w.storm, h = car.s.h
-  const top = (wind, gust = 1) => (Object.assign(st, { wind, gust }), stormy(w, car, KART).top)
-  assert.ok(top(h) > top(h, 0) * 1.1 && top(h + Math.PI) < top(h, 0) * 0.9)
-  assert.ok(top(h) > KART.top, 'worth more than the storm takes')
-})
 test('a computer driver heads for the cleared line in snow, unless there is none', () => {
   const w = world('pinewood'), car = put(w, 200, 60)
   assert.equal(clearLane(w, null, 185, -20, 1), -20)
@@ -172,7 +133,7 @@ test('a computer driver heads for the cleared line in snow, unless there is none
   assert.ok(clearLane(w, null, 185, -20, 1) > 30)
   assert.ok(car)
 })
-test('sea fog lies in banks, with clear road between them', () => {
+test('fog lies in banks, with clear road between them', () => {
   const w = world('driftwood')
   w.storm.amt = 1
   w.storm.lamp = null
@@ -184,17 +145,17 @@ test('sea fog lies in banks, with clear road between them', () => {
   assert.equal(fogAt(w.storm, ...at(thick.indexOf(Math.max(...thick)))), 0)
 })
 test('no gun bends towards a car in a bank of fog, until the lighthouse finds it', () => {
-  const w = world('driftwood', 77773, { rivals: 1, parts: [{ gun: 'long' }] }), [me, foe] = w.cars, { lamp } = w.storm
+  const w = world('driftwood', 77773, { rivals: 1 }), [me, foe] = w.cars, { lamp } = w.storm
   w.storm.lamp = null
   w.storm.amt = 1
   w.race.count = 0
   const k = Array.from({ length: N }, (_, i) => i).find((i) => i > 100 && fogAt(w.storm, ...at(i)) > 0.9), [x, y] = at(k), back = at(k - 25)
-  giveGun(me, 'long')
+  giveGun(me)
   const seen = () => {
     Object.assign(me.s, { x: back[0], y: back[1], vx: 0, vy: 0, k: k - 25, on: null })
     Object.assign(foe.s, { x, y, vx: 0, vy: 0, k, on: null })
     Object.assign(me, { gap: 0, load: 0 })
-    me.gun.n = GUNS.long.shots
+    me.gun.n = GUNS.twin.shots
     w.shots.length = 0
     // A little beside it: near enough for the gun to help.
     const a = Math.atan2(y - back[1], x - back[0]) + GUNS.assist * 0.7

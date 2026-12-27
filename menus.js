@@ -1,10 +1,8 @@
 // The menus' look, "Race day": slanted panels, big italic letters, pictures from the game. Every menu is still a
 // menu.js menu, which does all the input; what is here says where its items sit and draws them.
 
-import { drawPart } from './icons.js'
-import { WARES } from './parts.js'
 
-export const INK = '#17132b', RED = '#f03d2e', GOLD = '#ffcf33', BLUE = '#5fd0ff', AMBER = '#e8a23a'
+export const INK = '#17132b', RED = '#f03d2e', GOLD = '#ffcf33'
 /** How far a panel leans: this much to the right for each unit up. */
 const LEAN = 0.2126
 
@@ -122,12 +120,12 @@ export function createRaceDay({ ui, fit }) {
   }
   const BACK = () => ({ x: right() - 236, y: top() + 32, w: 196, h: 66 })
 
-  /** One row of a list: its name, and what it is set to between two arrows. `shows` is a value without arrows, for a row that opens something. split: how far along the values start. */
+  /** One row of a list: its name, and what it is set to between two arrows. split: how far along the values start. */
   function rowItem(ctx, it, r, on, hover, display, split = 0.5) {
     const d = r.h * LEAN, colour = on ? INK : '#fff', mid = r.y + r.h / 2 + 2, size = Math.min(ui.px(38), r.h * 0.6)
     slab(ctx, r.x, r.y, r.w - d, r.h, on ? GOLD : hover ? '#40366cee' : `${INK}d8`)
     ctx.globalAlpha = it.disabled ? 0.4 : 1
-    const value = it.type ? display(it) : it.shows ?? ''
+    const value = it.type ? display(it) : ''
     const glyph = on && !value ? ui.glyph(ctx, 'a', -9999, -9999) || 0 : 0
     const room = r.w - d * 2 - 56
     write(ctx, it.label, r.x + d + 24, mid, { size, colour, fixed: true, max: value ? room * (split - 0.04) : room - (glyph ? glyph + 12 : 0) })
@@ -298,16 +296,6 @@ export function createRaceDay({ ui, fit }) {
     ctx.fillRect(0, 0, fit.w, fit.h)
   }
 
-  /** A box to choose, gold round it when it is in hand. */
-  function box(ctx, r, on, hover, picked = false) {
-    if (on) {
-      ctx.fillStyle = GOLD
-      ctx.fillRect(r.x - 6, r.y - 6, r.w + 12, r.h + 12)
-    }
-    ctx.fillStyle = picked ? '#5a4bb0' : on ? '#4a3f86' : hover ? '#40366c' : '#2a2350'
-    ctx.fillRect(r.x, r.y, r.w, r.h)
-  }
-
   /** The races of a cup side by side: { name, line, picture, now, done } each. The one to come has a gold edge; those behind are dimmed. */
   function races(ctx, list, x, y, w, h) {
     const gap = 10, each = (w - gap * (list.length - 1)) / list.length
@@ -336,103 +324,6 @@ export function createRaceDay({ ui, fit }) {
       ctx.globalAlpha = 1
     })
   }
-  /** The weapon for a cup: the one in hand, large, with what it does; all eight as plain symbols along the foot. Items are { id, gun } and `back`. */
-  function guns() {
-    return {
-      nav: 'row',
-      rect(i, { items }) {
-        const it = items[i], n = items.filter((q) => q.gun).length, gap = 15, w = Math.min(150, (right() - left() - 136 - gap * (n - 1)) / n), x = (left() + right() - n * w - (n - 1) * gap) / 2
-        if (it.id === 'back') return BACK()
-        return { x: x + items.slice(0, i).filter((q) => q.gun).length * (w + gap), y: bottom() - 172, w, h: 118 }
-      },
-      draw(ctx, { menu, hovered, rect }) {
-        // On Back it goes on showing the weapon that was in hand.
-        if (menu.selected.gun) shownGun = menu.selected.gun
-        const id = shownGun ?? menu.items[0].gun, x = fit.w / 2, y = top() + (bottom() - top()) * 0.36, g = ctx.createRadialGradient(x, y, 0, x, y, fit.h * 0.62)
-        g.addColorStop(0, '#4a3f86')
-        g.addColorStop(1, INK)
-        ctx.fillStyle = g
-        ctx.fillRect(0, 0, fit.w, fit.h)
-        write(ctx, 'PICK YOUR WEAPON', left() + 60, top() + 64, { face: 'Race Black', size: 50, fixed: true, max: right() - left() - 340 })
-        drawPart(ctx, id, x, y - 30, 220, GOLD)
-        write(ctx, WARES[id].name.toUpperCase(), x, y + 176, { face: 'Race Black', size: 78, fixed: true, align: 'center', max: right() - left() - 120 })
-        write(ctx, WARES[id].good, x, y + 220 + ui.px(32) / 2, { face: 'Race Text', size: 32, align: 'center', max: right() - left() - 120 })
-        menu.items.forEach((it, i) => {
-          const r = rect(i), on = it === menu.selected
-          if (!it.gun) return button(ctx, r, it.label, on, hovered === i, { size: 28 })
-          ctx.fillStyle = on ? GOLD : hovered === i ? '#40366c' : '#2a2350'
-          ctx.fillRect(r.x, r.y, r.w, r.h)
-          drawPart(ctx, it.gun, r.x + r.w / 2, r.y + r.h / 2, 68, on ? INK : '#fff')
-        })
-      }
-    }
-  }
-  let shownGun = null
-
-  /**
-   * The garage: your car, which view.js draws behind this, three parts to pick from under it, and nothing else to choose.
-   * Items are { id, part } and, once a part is on, the button `done`. about(): { race, standing, say, next, storm, gun, power, growth, ammo,
-   * tell(id) }, tell giving { kind, line, takes }: what it is there for, what it does, and the part it would take the place of.
-   */
-  function garage(about) {
-    const cards = () => {
-      const h = 96 + ui.px(24) * 1.9, gap = 22, w = (right() - left() - 80 - gap * 2) / 3
-      return { x: left() + 40, y: bottom() - 34 - h, w, h, gap }
-    }
-    return {
-      nav: 'row',
-      rect(i, { items }) {
-        const it = items[i], a = cards()
-        if (it.part) return { x: a.x + i * (a.w + a.gap), y: a.y, w: a.w, h: a.h }
-        const w = Math.min(400, 230 + ui.px(24) * 4)
-        return { x: right() - 40 - w, y: bottom() - 122, w, h: 84 }
-      },
-      draw(ctx, { menu, hovered, rect }) {
-        const m = about(), g = ctx.createRadialGradient(fit.w / 2, fit.h * 0.42, fit.h * 0.3, fit.w / 2, fit.h * 0.46, fit.w * 0.62)
-        // The edges go dark, so the car stands in the light.
-        g.addColorStop(0, `${INK}00`)
-        g.addColorStop(1, INK)
-        ctx.fillStyle = g
-        ctx.fillRect(0, 0, fit.w, fit.h)
-        slab(ctx, left() - 200, 0, 200 + 330, top() + 118, RED)
-        write(ctx, 'GARAGE', left() + 36, top() + 42, { face: 'Race Black', size: 50, fixed: true, max: 290 })
-        write(ctx, m.race, left() + 32, top() + 88, { size: 23, max: 292 })
-        write(ctx, m.say, fit.w / 2, top() + 62, { face: 'Race Black', size: 34, align: 'center', max: fit.w - 2 * (left() + 390) })
-        slab(ctx, right() - 340, 0, 600, top() + 118, `${INK}d8`)
-        write(ctx, `Next: ${m.next}`, right() - 36, top() + 42, { size: 25, align: 'right', max: 280 })
-        write(ctx, m.storm, right() - 36, top() + 84, { size: 23, colour: '#ffc069', align: 'right', max: 280 })
-        // The weapon, and how near it is to its next level.
-        const wy = top() + 142, ww = 292, wh = 62 + ui.px(24)
-        ctx.fillStyle = `${INK}d8`
-        ctx.fillRect(left(), wy, ww + 36, wh)
-        drawPart(ctx, m.gun, left() + 62, wy + wh / 2, 44, GOLD)
-        write(ctx, `${WARES[m.gun].name} ${'I'.repeat(m.power)}`, left() + 98, wy + wh * 0.33, { size: 24, max: ww - 76 })
-        for (let i = 0; i < 3; i++) {
-          const w = (ww - 90) / 3, x = left() + 98 + i * (w + 6)
-          slab(ctx, x, wy + wh * 0.62, w - 4, 13, '#4a3f86')
-          const f = i < m.power - 1 ? 1 : i === m.power - 1 ? m.growth : 0
-          if (f > 0) slab(ctx, x, wy + wh * 0.62, Math.max(5, (w - 4) * f), 13, GOLD)
-        }
-        if (m.standing) write(ctx, m.standing, left() + 36, wy + wh + 14 + ui.px(24) / 2, { size: 23, colour: '#d6cef0', max: 300 })
-        menu.items.forEach((it, i) => {
-          const r = rect(i), on = it === menu.selected
-          if (!it.part) return button(ctx, r, it.label, on, hovered === i, { size: 34, dark: '#352c60' })
-          const { kind, line, takes } = m.tell(it.part), side_ = Math.min(104, r.w * 0.27), x = r.x + side_ + 18, w = r.w - side_ - 34, paint = { Speed: BLUE, Weapon: GOLD }[kind] ?? '#ff8ac4', tab = ui.px(20) + 14
-          // What it is for stands on a tab over the card.
-          box(ctx, r, on, hovered === i)
-          ctx.fillStyle = paint
-          ctx.fillRect(r.x, r.y, side_, r.h)
-          slab(ctx, r.x, r.y - tab, 74 + ui.px(20) * 3.4, tab, paint)
-          write(ctx, kind, r.x + 18, r.y - tab / 2, { size: 20, colour: INK, max: 60 + ui.px(20) * 3 })
-          drawPart(ctx, it.part, r.x + side_ / 2, r.y + r.h / 2, side_ - 40, INK)
-          write(ctx, WARES[it.part].name, x, r.y + r.h * 0.24, { face: 'Race Black', size: 27, max: w })
-          const y = lines(ctx, line, x, r.y + r.h * 0.4, w, { size: 22, colour: '#ddd6f0', tall: r.h * (takes ? 0.36 : 0.52) })
-          if (takes) write(ctx, `Takes the place of ${takes}`, x, Math.min(r.y + r.h - 18, y + ui.px(20) / 2 + 4), { size: 20, colour: '#ffc069', max: w })
-        })
-      }
-    }
-  }
-
   /** The title: three pictures to play, `play` ready under them, and the rest small in the corner. note(): a line at the top right, or nothing. */
   function home(note) {
     const small = (it) => !it.card && it.id !== 'play'
@@ -467,7 +358,7 @@ export function createRaceDay({ ui, fit }) {
   }
 
   return {
-    slab, write, lines, fill, bands, rows, live, cards, map, guns, garage, races, home,
+    slab, write, lines, fill, bands, rows, live, cards, map, races, home,
     /** Over a picture or the race itself: dark from the left, the bands, a heading. */
     side(ctx, heading, { back = 0.94, size = 92 } = {}) {
       const g = ctx.createLinearGradient(0, 0, fit.w, 0)

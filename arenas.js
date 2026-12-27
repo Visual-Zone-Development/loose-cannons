@@ -1,4 +1,4 @@
-// The battle arenas: open places with walls, where a race has a road. Each is a track to the rest of the game (TRACKS), so weapons, parts, storms,
+// The battle arenas: open places with walls, where a race has a road. Each is a track to the rest of the game (TRACKS), so guns, storms,
 // events and the drawing work in it as they do in a race; what they ask of a road they ask of these shapes instead.
 import { TRACKS, clamp, even, trackId } from './sim.js'
 
@@ -8,7 +8,7 @@ const curve = (x, a, b) => ({ arc: [x, 0, 545, a * D, b * D], r: 24 })
 /**
  * Inside the outer wall (size, round corners of `round`) and outside every block in `blocks`, measured from the middle, y down; a car is 54 long.
  * A block: { c: [x, y], r } a disc; { a, b, r } a wall with round ends; { arc: [x, y, R, from, to], r } a curved one. water: [x, y, half wide, half deep];
- * jumps: [x, y, half deep], a pair of ramps across it. guns: where a weapon lies to be picked up. crown: where it starts, and comes back to. inset: how far in from the wall the lap runs that
+ * jumps: [x, y, half deep], a pair of ramps across it. crown: where it starts, and comes back to. inset: how far in from the wall the lap runs that
  * the rest of the game counts by.
  */
 const DRAWN = [
@@ -16,7 +16,6 @@ const DRAWN = [
     id: 'ring', name: 'The ring', setting: 'circuit', size: [2360, 1760], round: 880, inset: 340, crown: [0, 330], landmark: { name: 'balloons', x: 0, y: -10, size: 1 },
     note: 'Two rings with gaps between them. There is always another way round.',
     blocks: [{ c: [0, 0], r: 200 }, curve(300, -72, -22), curve(300, 22, 72), curve(-300, 108, 158), curve(-300, 202, 252), { a: [-130, -545], b: [130, -545], r: 24 }, { a: [-130, 545], b: [130, 545], r: 24 }],
-    guns: [[0, -360], [820, 560], [-820, 560], [820, -560], [-820, -560]],
     strips: [[0, -712, 0], [0, 712, Math.PI], [990, 0, Math.PI / 2], [-990, 0, -Math.PI / 2]]
   },
   {
@@ -24,7 +23,6 @@ const DRAWN = [
     note: 'One wide bridge, and two jumps for whoever is fast enough. Slow cars get wet.',
     blocks: [{ c: [-790, 0], r: 250 }, { c: [790, 0], r: 250 }],
     water: [[0, -535, 105, 345], [0, 535, 105, 345]], jumps: [[0, -540, 130], [0, 540, 130]],
-    guns: [[1130, 560], [-1130, 560], [1130, -560], [-1130, -560], [430, -400], [-430, 400]],
     strips: [[-420, -540, 0], [420, 540, Math.PI]]
   }
 ]
@@ -35,7 +33,7 @@ export const JUMP = { from: 152, half: 40, high: 24, fast: 400, time: 0.72 }
 function moved(A) {
   const cx = A.size[0] / 2 + EDGE, cy = A.size[1] / 2 + EDGE, at = ([x, y, ...more]) => [x + cx, y + cy, ...more]
   return {
-    ...A, cx, cy, W: cx * 2, H: cy * 2, crown: at(A.crown), landmark: { ...A.landmark, x: A.landmark.x + cx, z: A.landmark.y + cy }, strips: A.strips.map(at), guns: A.guns.map(at), water: (A.water ?? []).map(at), jumps: (A.jumps ?? []).map(at),
+    ...A, cx, cy, W: cx * 2, H: cy * 2, crown: at(A.crown), landmark: { ...A.landmark, x: A.landmark.x + cx, z: A.landmark.y + cy }, strips: A.strips.map(at), water: (A.water ?? []).map(at), jumps: (A.jumps ?? []).map(at),
     blocks: A.blocks.map((q) => ({ ...q, ...(q.c ? { c: at(q.c) } : q.a ? { a: at(q.a), b: at(q.b) } : { arc: at(q.arc) }) }))
   }
 }

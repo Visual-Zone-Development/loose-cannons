@@ -6,11 +6,11 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { CUTS, RATE } from '../sounds/cuts.js'
 import { createCarSounds, revs } from '../sound.js'
 import { createMusic, tuneFor } from '../music.js'
-import { GUNS } from '../guns.js'
 import { newWorld, stepWorld } from '../combat.js'
 import { KART, setTrack } from '../sim.js'
 import { racer } from '../race.js'
 import '../maker.js'
+import { STORMS } from '../storm.js'
 
 const at = (file) => new URL(`../${file}`, import.meta.url)
 
@@ -49,7 +49,7 @@ test('everything that happens in a race can be heard', async () => {
   const audio = deaf(), sounds = createCarSounds(audio)
   await sounds.ready
   assert.ok(HAPPENS.size > 25)
-  for (const e of [...HAPPENS, 'stage', 'thunder', 'move', 'pick', 'back', 'sold']) {
+  for (const e of [...HAPPENS, 'stage', 'thunder', 'move', 'pick', 'back']) {
     const before = audio.started.length
     sounds.event(e === 'shot' ? [e, {}, 'blaster'] : e === 'crunch' ? [e, {}, 300] : [e, 300, {}, 0, 'tyres'])
     assert.ok(audio.started.length > before, e)
@@ -81,15 +81,14 @@ test('a crash into a barrier is louder the harder it is', async () => {
   assert.ok((await loudest(420)) > (await loudest(240)))
 })
 
-test('every gun has a shot of its own', async () => {
+test('the blasters and what the practice tracks fire each have a shot of their own', async () => {
   const audio = deaf(), sounds = createCarSounds(audio)
   await sounds.ready
-  for (const kind of ['blaster', 'scatter', 'rocket', 'long', 'mines', 'boomerang', 'burst', 'charge', 'power', 'lob', 'mine', 'trap']) {
+  for (const kind of ['blaster', 'scatter', 'rocket', 'bouncer', 'power', 'lob', 'mine', 'trap']) {
     const before = audio.started.length
     sounds.event(['shot', {}, kind])
     assert.ok(audio.started.length > before, kind)
   }
-  for (const kind of ['blaster', 'scatter', 'rocket', 'mines', 'boomerang', 'burst', 'charge']) assert.ok(GUNS[kind], kind)
 })
 
 test('what is out of earshot makes no sound, and the same sound never doubles up', async () => {
@@ -135,13 +134,13 @@ test('the engine climbs with speed, drops at each change of gear, and is silent 
 })
 
 test('every storm is heard, and fades with the storm', async () => {
-  for (const kind of ['rain', 'mud', 'sand', 'snow', 'fog']) {
+  for (const kind of Object.keys(STORMS)) {
     const audio = deaf(), sounds = createCarSounds(audio)
     await sounds.ready
     sounds.weather(null)
     assert.equal(audio.started.length, 0)
     const had = audio.gains.length
-    sounds.weather({ kind, amt: 1, gust: 0 })
+    sounds.weather({ kind, amt: 1 })
     const loops = audio.gains.slice(had + 1)
     assert.ok(loops.some((g) => g.gain.value > 0.1), kind)
     sounds.weather(null)
@@ -150,7 +149,7 @@ test('every storm is heard, and fades with the storm', async () => {
 })
 
 test('the music follows the game: menus, race, last lap, and silence in a pause', async () => {
-  assert.deepEqual(['title', 'cups', 'map', 'garage', 'gameover'].map((q) => tuneFor(q)), Array(5).fill('menu'))
+  assert.deepEqual(['title', 'cups', 'map', 'gameover'].map((q) => tuneFor(q)), Array(4).fill('menu'))
   assert.equal(tuneFor('playing'), 'race')
   assert.equal(tuneFor('playing', true), 'last')
   assert.equal(tuneFor('paused', true), null)

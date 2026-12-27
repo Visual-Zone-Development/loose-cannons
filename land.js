@@ -1,5 +1,5 @@
 // What the land and the weather do to everything drawn: hills and cliffs (hills.js), wet and snowy ground,
-// puddles, sand, fog and headlights. It is
+// puddles, fog and headlights. It is
 // written into three.js's own shaders once, so the road, the trees and the cars all share it, and every part
 // that isn't needed costs nothing. The puddles and cleared snow are the storm's own mask (storm.js).
 import { THREE } from './models.js'
@@ -19,7 +19,7 @@ export const U = {
   uCrossing: { value: new THREE.Vector4() },
   uSection: { value: new THREE.Vector2() }, uLantern: { value: 0 }, uMotion: { value: 1 }, uPolish: { value: 1 },
   uBrake: { value: new THREE.Vector4() },
-  uAmount: { value: 0 }, uSnow: { value: 0 }, uWet: { value: 0 }, uDust: { value: 0 }, uDustC: { value: rgb('#e0b070') }, uFog: { value: 0 }, uFogC: { value: rgb('#c8d2dc') },
+  uAmount: { value: 0 }, uSnow: { value: 0 }, uWet: { value: 0 }, uFog: { value: 0 }, uFogC: { value: rgb('#c8d2dc') },
   uSee: { value: new THREE.Vector2(420, 900) }, uMid: { value: new THREE.Vector2() }, uSky: { value: rgb('#9fb6dc') }, uTime: { value: 0 },
   uBeams: { value: 0 }, uCars: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },
   uLand: { value: blank }, uBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uTall: { value: 0 }, uRock: { value: rgb('#7d7580') },
@@ -31,10 +31,8 @@ export const U = {
 /** How each storm looks at full strength: the light, the ground, how far you see, and what falls. */
 const LOOKS = {
   rain: { sky: '#8794c4', bounce: '#454a70', sun: '#b4c0e0', power: 0.32, fill: 0.75, wet: 1, mirror: '#7f9fe6', fog: 0.35, fogC: '#59658c', see: [440, 980], spray: '#cfdcf5' },
-  snow: { sky: '#c8d4ff', bounce: '#8088b0', sun: '#ffeedd', power: 0.5, fill: 0.85, snow: 1, fog: 0.55, fogC: '#cdd8ec', see: [360, 820], spray: '#ffffff' },
-  sand: { sky: '#ffd9a0', bounce: '#a06a40', sun: '#ffc27a', power: 0.62, fill: 0.85, dust: 0.85, fog: 0.8, fogC: '#dca765', see: [270, 660], spray: '#e6bb7c' },
-  fog: { sky: '#d4deea', bounce: '#8890a8', sun: '#fff0e0', power: 0.34, fill: 0.95, wet: 0.45, mirror: '#c4d2e0', fog: 0.92, fogC: '#c3cfda', see: [250, 560], spray: '#dfe7ee' },
-  mud: { sky: '#b0a0c0', bounce: '#6a4a50', sun: '#ffb070', power: 0.55, fill: 0.8, wet: 0.85, mirror: '#b0a4b8', fog: 0.3, fogC: '#8a6a60', see: [440, 980], spray: '#b4683c' }
+  snow: { sky: '#c8d4ff', bounce: '#8088b0', sun: '#ffeedd', power: 0.5, fill: 0.85, snow: 1, fog: 0.88, fogC: '#d3ddee', see: [250, 590], spray: '#ffffff' },
+  fog: { sky: '#d4deea', bounce: '#8890a8', sun: '#fff0e0', power: 0.34, fill: 0.95, wet: 0.45, mirror: '#c4d2e0', fog: 0.92, fogC: '#c3cfda', see: [250, 560], spray: '#dfe7ee' }
 }
 /** What the night makes of any of them, and of a dry sky. */
 const NIGHT = { sky: '#5a6cc0', bounce: '#2a2450', sun: '#8ea4ff', power: 0.2, fill: 0.58, mirror: '#5367b4', fog: 0.5, fogC: '#101330', see: [360, 820] }
@@ -47,7 +45,7 @@ float landAt(vec2 p) { if (uTall < .5) return 0.; vec2 q = texture2D(uLand, (p -
 vec2 landTilt(vec2 p) { return uTall < .5 ? vec2(0.) : vec2(landAt(p + vec2(20., 0.)) - landAt(p - vec2(20., 0.)), landAt(p + vec2(0., 20.)) - landAt(p - vec2(0., 20.))) / 40.; }
 `
 const COMMON = `
-uniform float uBeach, uCliffs; uniform vec4 uRiver; uniform vec4 uCrossing, uBrake; uniform vec2 uSection; uniform float uLantern, uPolish, uAmount, uSnow, uWet, uFog, uBeams, uDust, uTime; uniform vec3 uFogC, uSky, uDustC, uRock; uniform vec2 uSee, uMid, uPlan; uniform vec4 uCars[4], uGrid; uniform sampler2D uMask, uHaze; uniform vec4 uHazeBox; uniform float uBanks, uIn, uLampOn, uEye; uniform vec3 uLamp;
+uniform float uBeach, uCliffs; uniform vec4 uRiver; uniform vec4 uCrossing, uBrake; uniform vec2 uSection; uniform float uLantern, uPolish, uAmount, uSnow, uWet, uFog, uBeams, uTime; uniform vec3 uFogC, uSky, uRock; uniform vec2 uSee, uMid, uPlan; uniform vec4 uCars[4], uGrid; uniform sampler2D uMask, uHaze; uniform vec4 uHazeBox; uniform float uBanks, uIn, uLampOn, uEye; uniform vec3 uLamp;
 varying vec3 vAt; varying float vUp; varying vec2 vLand;
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float soft21(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y); }
@@ -81,7 +79,7 @@ if (vLand.y > ${(HILLS.steep - 0.15).toFixed(2)}) {
 ${kind === 'water' ? `// White where it falls, blue where it lies.
 float drop = vLand.y, run = vLand.x * .03 + uTime * 1.6;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.93, .98, 1.), max(smoothstep(.35, .8, drop) * (.45 + .55 * step(.42, soft21(vec2(vAt.x * .16, run)))), step(.74, soft21(vAt.xz * vec2(.07, .03) + uTime * .3))));` : ''}
-if (uSnow + uWet + uDust > 0.) {
+if (uSnow + uWet > 0.) {
   float thick = 1.;
   ${lane ? `// Along the road by its texture's own measure; each way has a hundred to itself.
   float row = floor((vMapUv.y + 50.) / 100.), off = (vMapUv.y - row * 100.) * 160.;
@@ -94,7 +92,6 @@ if (uSnow + uWet + uDust > 0.) {
   ${lane || kind === 'land' ? `float wet = uWet * (1. - snow);
   diffuseColor.rgb *= mix(1., ${kind === 'land' ? '.78' : '.52'}, wet);` : ''}
   ${lane ? 'float line = 1. - .5 * uAmount; pool = step(.01, uWet) * smoothstep(line - .02, line + .02, mask.g + (blots(vAt.xz * .03) - .5) * .16);' : ''}
-  ${kind === 'car' ? '' : `diffuseColor.rgb = mix(diffuseColor.rgb, uDustC, uDust * .8 * ${lane || kind === 'land' ? 'smoothstep(.4, .64, blots(vAt.xz * vec2(.004, .011)))' : 'smoothstep(.35, .75, vUp) * .45'});`}
 }
 `
 }
@@ -316,12 +313,12 @@ export function applyWeather(place, storm, { limit, flash = 0, me = null, far = 
   // Old ruts and rubber don't show through snow.
   place.rubber.opacity = 0.15 * (1 - (L.snow ?? 0) * t)
   place.ruts.opacity = (place.beach ? .17 : .45) * (1 - (L.snow ?? 0) * t * 0.85)
-  for (const [u, k] of [['uSnow', 'snow'], ['uWet', 'wet'], ['uDust', 'dust'], ['uFog', 'fog']]) U[u].value = (L[k] ?? 0) * t
+  for (const [u, k] of [['uSnow', 'snow'], ['uWet', 'wet'], ['uFog', 'fog']]) U[u].value = (L[k] ?? 0) * t
   // Snow throws the headlights back: half as bright there, or it is only white.
   U.uBeams.value = dark ? 1 - 0.55 * (L.snow ?? 0) * t : 0
   if (dark) U.uFog.value = Math.max(U.uFog.value, NIGHT.fog)
   U.uBanks.value = storm?.haze ? t : 0
-  // Big lights: further through fog, dust and dark.
+  // Big lights: further through fog and dark.
   U.uEye.value = far
   const see = (i) => { const wide = t ? L.see[i] * (2 - t) : 1e5; return (dark ? Math.min(wide, NIGHT.see[i]) : wide) * far }
   U.uFogC.value.copy(rgb(dark ? place.tint.set(L.fogC ?? NIGHT.fogC).lerp(place.other.set(NIGHT.fogC), 0.8) : L.fogC ?? '#c8d2dc'))
@@ -365,12 +362,10 @@ export function applyWeather(place, storm, { limit, flash = 0, me = null, far = 
   }
 }
 
-/** Rain, snow, sand or leaves in the air round the camera: how many, how big, how fast (x, y, z a second), colour, how solid. */
+/** Rain or snow in the air round the camera: how many, how big, how fast (x, y, z a second), colour, how solid. */
 const FALLS = {
   rain: { n: 700, size: [1.3, 78, 1.3], speed: [-120, -1500, 130], colours: ['#cfe0ff'], solid: 0.5 },
-  snow: { n: 800, size: [5.5, 5.5, 5.5], speed: [-170, -190, 60], colours: ['#ffffff'], solid: 0.95 },
-  sand: { n: 380, size: [120, 1.6, 2], speed: [900, -30, 0], colours: ['#ffe3b0'], solid: 0.4, blown: true },
-  mud: { n: 340, size: [11, 2, 7], speed: [420, -130, 160], colours: ['#e8792b', '#d9402f', '#f2b33d', '#b8541f'], solid: 1, tumble: true }
+  snow: { n: 800, size: [5.5, 5.5, 5.5], speed: [-170, -190, 60], colours: ['#ffffff'], solid: 0.95 }
 }
 const BOX = [1700, 430, 1300]
 export function createFall() {
@@ -380,7 +375,7 @@ export function createFall() {
   mesh.renderOrder = 8
   mesh.count = 0
   const seeds = Array.from({ length: 800 }, () => [Math.random(), Math.random(), Math.random(), 0.6 + Math.random() * 0.8]), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), at = new THREE.Vector3(), size = new THREE.Vector3(), tint = new THREE.Color()
-  let kind = null, wind = 9, t = 0
+  let kind = null, t = 0
   return {
     mesh,
     /** share: how many of them the Graphics setting allows. */
@@ -388,21 +383,18 @@ export function createFall() {
       const F = storm?.amt && FALLS[storm.kind]
       mesh.count = 0
       if (!F) return
-      t += dt * (F.blown ? 0.6 + (storm.gust ?? 0) * 1.1 : 1)
-      const turn = F.blown ? storm.wind : 0, n = Math.min(800, Math.round(F.n * storm.amt * share * (F.blown ? 0.6 + (storm.gust ?? 0) * 0.9 : 1)))
+      t += dt
+      const n = Math.min(800, Math.round(F.n * storm.amt * share))
       if (kind !== storm.kind) seeds.forEach((_, i) => mesh.setColorAt(i, tint.set(F.colours[i % F.colours.length])))
-      const fresh = kind !== storm.kind || Math.abs(wind - turn) > 1e-3
+      const fresh = kind !== storm.kind
       kind = storm.kind
-      wind = turn
       if (fresh && mesh.instanceColor) mesh.instanceColor.needsUpdate = true
       mesh.material.opacity = F.solid
-      const c = Math.cos(turn), s = Math.sin(turn), v = [F.speed[0] * c - F.speed[2] * s, F.speed[1], F.speed[0] * s + F.speed[2] * c], wrap = (a, b) => ((a % b) + b) % b
+      const v = F.speed, wrap = (a, b) => ((a % b) + b) % b
       for (let i = 0; i < n; i++) {
         const [a, b, d, k] = seeds[i]
         at.set(cam.x - BOX[0] / 2 + wrap(a * BOX[0] + v[0] * t * k - cam.x, BOX[0]), lift + 6 + wrap(b * BOX[1] + v[1] * t * k, BOX[1]), cam.y + 60 - BOX[2] / 2 + wrap(d * BOX[2] + v[2] * t * k - cam.y, BOX[2]))
-        if (F.tumble) e.set(t * 3 * k + i, t * 2 * k, i)
-        else if (F.blown) e.set(0, -turn + (a - 0.5) * 0.12, 0)
-        else e.set(0.09, 0, -0.08)
+        e.set(0.09, 0, -0.08)
         mesh.setMatrixAt(i, m.compose(at, q.setFromEuler(e), size.set(F.size[0] * k, F.size[1] * k, F.size[2] * k)))
       }
       mesh.count = n

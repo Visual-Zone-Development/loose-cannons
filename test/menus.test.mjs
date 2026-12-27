@@ -5,8 +5,6 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { createMenu } from '../menu.js'
 import { createRaceDay } from '../menus.js'
-import { openShop } from '../shop.js'
-import { GUN_IDS, WARES } from '../parts.js'
 import { MAPS } from '../tracks.js'
 
 const SHAPES = [[1280, 800], [1423, 800], [1867, 800], [1280, 960]]
@@ -57,32 +55,9 @@ test('a cup is raced with one press, and its maps, and Back, are each a few dire
   assert.deepEqual([...seen].sort(), ['back', 'c0', 'c1', 'c2', 'cup'], name)
   assert.equal(press(menu, 'b'), 'back')
 }))
-test('the garage fits every shape and text size: three parts, and then one button, clear of the car', () => each((look, fit, name) => {
-  const parts = createMenu(openShop({ parts: { gun: 'blaster' } }).offers.map(([id]) => ({ id, label: WARES[id].name, part: id })), { style: 'console' })
-  parts.place({ look: look.garage(() => ({})) })
-  sound(parts, fit, `garage, ${name}`)
-  assert.ok(all(parts).every((r) => r.y > fit.h * 0.6), name)
-  const [a, b, c] = parts.items.map((it) => it.id)
-  assert.equal(parts.selected.id, a)
-  press(parts, 'right')
-  assert.equal(parts.selected.id, b)
-  press(parts, 'right')
-  assert.equal(parts.selected.id, c)
-  const done = createMenu([{ id: 'done', label: 'To the race' }], { style: 'console' })
-  done.place({ look: look.garage(() => ({})) })
-  sound(done, fit, `garage, done, ${name}`)
-}))
-test('the weapons fit every shape and text size, and each can be reached', () => each((look, fit, name) => {
-  const menu = createMenu([...GUN_IDS.map((id) => ({ id, label: id, gun: id })), { id: 'back', label: 'Back' }], { style: 'console' })
-  menu.place({ look: look.guns() })
-  sound(menu, fit, `weapons, ${name}`)
-  const seen = new Set([menu.selected.id])
-  for (const way of [...Array(7).fill('right'), 'up']) press(menu, way), seen.add(menu.selected.id)
-  assert.equal(seen.size, GUN_IDS.length + 1, `${name}: ${[...seen]}`)
-}))
 test('setting up a race, a cup or a battle fits every shape and text size, starts with one press, and its rows change with left and right', () => each((look, fit, name) => {
-  for (const rows of [['map', 'hour', 'sky', 'level', 'car'], ['race', 'map', 'hour', 'sky', 'level'], ['map', 'hour', 'sky', 'level']]) {
-    const row = (id) => (id === 'car' ? { id, label: 'Your car', shows: 'Blaster' } : { id, label: id, type: 'choice', value: 0, options: [0, 1, 2].map((v) => ({ value: v, label: String(v) })) })
+  for (const rows of [['race', 'map', 'hour', 'sky', 'level'], ['map', 'hour', 'sky', 'level']]) {
+    const row = (id) => ({ id, label: id, type: 'choice', value: 0, options: [0, 1, 2].map((v) => ({ value: v, label: String(v) })) })
     const menu = createMenu([...rows.map(row), { id: 'start', label: 'Start race' }, { id: 'luck', label: 'Surprise me' }, { id: 'back', label: 'Back' }], { style: 'console' })
     menu.place({ look: look.live(() => ({})) })
     sound(menu, fit, `${rows}, ${name}`)
@@ -120,6 +95,6 @@ test('left and right run through the cups in order', () => each((look) => {
     assert.equal(menu.selected.id, id)
   }
 }))
-test('every set map has its two pictures, and the garage and the Chaos cup theirs', () => {
-  for (const file of [...MAPS.flatMap((q) => [`${q.id}-mark`, `${q.id}-air`]), 'garage', 'chaos']) assert.ok(existsSync(new URL(`../pictures/${file}.webp`, import.meta.url)), file)
+test('every set map has its two pictures, and the Chaos cup its own', () => {
+  for (const file of [...MAPS.flatMap((q) => [`${q.id}-mark`, `${q.id}-air`]), 'chaos']) assert.ok(existsSync(new URL(`../pictures/${file}.webp`, import.meta.url)), file)
 })

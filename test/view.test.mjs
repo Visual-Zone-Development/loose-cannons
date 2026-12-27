@@ -1,0 +1,58 @@
+// Run with: node --test test/view.test.mjs
+// What is in the picture: every car, its twin blasters and its shots, in a race, a battle and practice, under every sky.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+// Enough of a browser for the painted textures.
+const pen = () => new Proxy({}, { get: (o, k) => o[k] ?? (k === 'getImageData' || k === 'createImageData' ? (...a) => ({ data: new Uint8ClampedArray(a.at(-1) * a.at(-2) * 4) }) : k === 'measureText' ? () => ({ width: 10 }) : () => pen()), set: (o, k, v) => ((o[k] = v), true) })
+globalThis.document = { createElement: () => ({ width: 1, height: 1, style: {}, getContext: pen }), fonts: { add() {} } }
+
+const { DT, KART, noIn, setTrack } = await import('../sim.js')
+const { newWorld, stepWorld } = await import('../combat.js')
+const { createView } = await import('../view.js')
+
+/** Draws a world and gives back what the camera was shown. */
+function shown(world) {
+  let scene
+  const renderer = new Proxy({ shadowMap: {}, capabilities: { getMaxAnisotropy: () => 1 }, render: (s) => (scene = s) }, { get: (o, k) => o[k] ?? (() => {}) })
+  const view = createView({}, { renderer })
+  view.draw(1280, 800, { x: 0, y: 0, w: 1280, h: 800 }, world.cars[0].s, DT, 1, { world })
+  const seen = []
+  scene.traverseVisible((m) => seen.push(m))
+  return seen
+}
+const named = (seen, name) => seen.filter((m) => m.name === name)
+
+for (const [what, map, more] of [
+  ['a race', 'picnic', {}],
+  ['a race in the rain', 'palm', { storm: 'rain' }],
+  ['a race in the fog', 'timber', { storm: 'fog' }],
+  ['a race in a blizzard', 'pinewood', { storm: 'snow' }],
+  ['a race at night', 'lantern', { hour: 'night' }],
+  ['a battle', 'ring', {}]
+]) test(`every car and its twin blasters are in the picture from the start line on in ${what}`, () => {
+  setTrack(map)
+  const w = newWorld({ mode: 'race', guns: true, rivals: 3, storm: false, seed: 5, ...more })
+  // Cars far off the screen are left out, and a battle starts in the corners.
+  if (w.arena) w.cars.forEach((c, i) => { c.s.x = c.s.px = w.arena.cx + i * 90; c.s.y = c.s.py = w.arena.cy + 300 })
+  const cars = named(shown(w), 'car')
+  assert.equal(cars.length, 4)
+  for (const c of w.cars) assert.ok(cars.some((g) => Math.hypot(g.position.x - c.s.x, g.position.z - c.s.y) < 1), `car ${c.id} is not where it should be`)
+  assert.equal(named(shown(w), 'gun').length, 4)
+})
+
+test('your car is in the picture on a practice track', () => {
+  setTrack('switchback')
+  const w = newWorld({ mode: 'race', rivals: 0 })
+  assert.equal(named(shown(w), 'car').length, w.cars.length)
+})
+
+test('both shots of a pull are in the picture', () => {
+  setTrack('picnic')
+  const w = newWorld({ mode: 'race', guns: true, rivals: 3, storm: false, seed: 5 })
+  const before = shown(w).length
+  w.race.count = 0
+  stepWorld(w, { ...noIn(), fire: true, ax: 1, ay: 0 }, 'go', KART)
+  assert.equal(w.shots.filter((b) => b.by.id === 0).length, 2)
+  assert.ok(shown(w).length >= before + 2)
+})

@@ -1,9 +1,9 @@
 // The Chaos cup's events: an earthquake, a meteor shower and flying saucers. In a cup it is the same one in all
 // three races, a little in the first and a lot in the last; in a race on its own lap one is calm and it builds from there. Each shows where it will be before it is there, and none ever leaves a road with no way past.
-// Nothing here draws; eventview.js shows it. What a car's upgrades take off is in parts.js.
+// Nothing here draws; eventview.js shows it. What every car's springs take off is in body.js.
 import { harm } from './guns.js'
 import { side } from './course.js'
-import { TUNE } from './parts.js'
+import { BODY } from './body.js'
 import { WAY, waySide, wayAt } from './ways.js'
 import { anySpot, room, spotAhead, wet } from './arenas.js'
 import { lapsOf } from './battle.js'
@@ -124,10 +124,10 @@ function quake(w, st, next) {
         break
       }
       if (Math.abs(f) > Q.long / 2 || o < a || o > b) continue
-      stun(car, Q.slow, Q.stuck, TUNE.ease.susp, true)
+      stun(car, Q.slow, Q.stuck, BODY.ease.susp, true)
       car.fell = Q.stuck + 0.8
       w.ev.push(['fell', car])
-      if (w.guns) harm(w, car, Q.harm * (1 - TUNE.ease.susp), null, true)
+      if (w.guns) harm(w, car, Q.harm * (1 - BODY.ease.susp), null, true)
       break
     }
   }
@@ -170,9 +170,9 @@ function meteor(w, st, next) {
     for (const car of w.cars) {
       const dx = car.s.x - q.x, dy = car.s.y - q.y, d = Math.hypot(dx, dy) || 1
       if (d > M.size || car.height > 8 || car.time || car.held > 0) continue
-      stun(car, M.slow, M.stuck, TUNE.ease.weight)
-      car.s.vx += (dx / d) * M.push * (1 - TUNE.ease.weight)
-      car.s.vy += (dy / d) * M.push * (1 - TUNE.ease.weight)
+      stun(car, M.slow, M.stuck, BODY.ease.weight)
+      car.s.vx += (dx / d) * M.push * (1 - BODY.ease.weight)
+      car.s.vy += (dy / d) * M.push * (1 - BODY.ease.weight)
       if (w.guns) harm(w, car, M.harm)
       w.ev.push(['struck', car, 'rock'])
     }
@@ -188,11 +188,11 @@ function meteor(w, st, next) {
     const rough = !(car.height > 8) && st.craters.some((q) => Math.hypot(car.s.x - q.x, car.s.y - q.y) < M.crater)
     if (rough && !car.rough) {
       w.ev.push(['rough', car])
-      if (w.guns) harm(w, car, M.rough * (1 - TUNE.ease.susp), null, true)
+      if (w.guns) harm(w, car, M.rough * (1 - BODY.ease.susp), null, true)
     }
     car.rough = rough
     if (!rough) continue
-    const drag = Math.exp(-M.drag * (1 - TUNE.ease.susp) * DT)
+    const drag = Math.exp(-M.drag * (1 - BODY.ease.susp) * DT)
     car.s.vx *= drag
     car.s.vy *= drag
   }
@@ -240,7 +240,7 @@ function stun(car, slow, time, less, deep = false) {
 }
 /** Up it goes; let() sets it down again. */
 function lift(w, car) {
-  const s = car.s, less = 1 - TUNE.ease.weight
+  const s = car.s, less = 1 - BODY.ease.weight
   car.held = car.heldFor = EVENT.ufo.hold * less
   car.heldAt = { x: s.x, y: s.y, h: s.h, back: EVENT.ufo.back * less }
   Object.assign(s, { vx: 0, vy: 0, boost: 0, charge: 0, drift: false, yaw: 0 })
@@ -285,12 +285,12 @@ export function eventful(w, car, C) {
   const st = w.event
   if (!st?.on || car.air > 0) return C
   if (car.rough) {
-    const M = EVENT.meteor, e = TUNE.ease.susp, g = lerp(M.grip, 1, e)
+    const M = EVENT.meteor, e = BODY.ease.susp, g = lerp(M.grip, 1, e)
     return { ...C, top: C.top * lerp(M.top, 1, e), grip: C.grip * g, driftGrip: C.driftGrip * g }
   }
   // While the ground shakes nothing holds the road as it should.
   if (st.shake > 0) {
-    const g = lerp(EVENT.quake.grip, 1, TUNE.ease.susp)
+    const g = lerp(EVENT.quake.grip, 1, BODY.ease.susp)
     return { ...C, grip: C.grip * g, driftGrip: C.driftGrip * g }
   }
   return C

@@ -13,8 +13,8 @@ import { MAPS } from '../tracks.js'
 const SKIES = [{}, ...Object.keys(STORMS).map((storm) => ({ storm })), ...Object.keys(EVENTS).map((event) => ({ event }))]
 const TRACKS = [...MAPS.map((q) => q.id), goodTrack(13)]
 
-test('there are five storms, three events, and day and night', () => {
-  assert.equal(SKIES.length, 9)
+test('there are three storms, three events, clear skies, and day and night', () => {
+  assert.equal(SKIES.length, 7)
   assert.deepEqual(Object.keys(HOURS), ['day', 'night'])
 })
 for (const id of TRACKS) test(`${MAPS.find((q) => q.id === id)?.name ?? 'a made-up track'} can be raced to the end at any hour in anything`, () => {

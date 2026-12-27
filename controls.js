@@ -28,8 +28,6 @@ export function modeLine(style, mode) {
   }[mode]
 }
 
-/** What the button is for, with a part on it. */
-export const keyLine = (style, part) => (part === 'nitro' ? `Hold ${controlNames(style).extra} for nitro. Drift to fill it up again.` : `${controlNames(style).extra} fires the jets. Drift to fill them up again.`)
 /** The same for a race, where the drift is everything. */
 export const raceLine = (style, guns) => (guns ? `${controlNames(style).fire} fires. Drift for a boost.` : `Hold ${controlNames(style).drift} through a bend, let go for a boost.`)
 

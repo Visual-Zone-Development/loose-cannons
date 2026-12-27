@@ -10,20 +10,20 @@ const where = process.argv[2] ?? 'http://localhost:5173', only = process.argv.sl
   await page.waitForFunction(() => window.__game)
   await page.waitForTimeout(800)
   const [maps, arenas] = await page.evaluate(async () => [(await import('/tracks.js')).MAPS, (await import('/arenas.js')).ARENAS].map((all) => all.map((q) => q.id)))
-  for (const id of [...maps, 'garage', 'chaos'].filter((q) => !only.length || only.includes(q))) {
+  for (const id of [...maps, 'chaos'].filter((q) => !only.length || only.includes(q))) {
     const shots = await page.evaluate(async (id) => {
       window.requestAnimationFrame = () => 0
       const sm = await import('/sim.js'), C = await import('/combat.js'), R = await import('/race.js'), V = window.__game.view, out = {}
-      const grid = id === 'garage', map = grid ? 'picnic' : id
+      const map = id
       if (id === 'chaos') {
         // Everything at once, which no race ever has: a crack, a meteor and the saucer.
         const { goodTrack } = await import('/maker.js'), { placed } = await import('/events.js')
         sm.setTrack(goodTrack(13))
-        const w = C.newWorld({ rivals: 3, event: 'meteor', seed: 77773 }), st = w.event, k = 300, q = placed(null, k, 0)
+        const w = C.newWorld({ guns: true, rivals: 3, event: 'meteor', seed: 77773 }), st = w.event, k = 300, q = placed(null, k, 0)
         w.race.count = 0
         ;[[0, -30], [-9, 60], [9, 40], [-13, -80]].forEach(([d, off], i) => {
           const p = placed(null, k + d, off)
-          Object.assign(w.cars[i].s, { x: p.x, y: p.y, px: p.x, py: p.y, h: p.h, ph: p.h, vx: Math.cos(p.h) * 400, vy: Math.sin(p.h) * 400, k: k + d })
+          Object.assign(w.cars[i].s, { x: p.x, y: p.y, px: p.x, py: p.y, h: p.h, ph: p.h, aim: p.h, vx: Math.cos(p.h) * 400, vy: Math.sin(p.h) * 400, k: k + d })
         })
         st.cracks = [{ ...placed(null, k + 17, 0), s: 1, age: 3 }]
         st.rocks = [{ ...placed(null, k + 9, -88), t: 0.13, turn: 1 }]
@@ -39,12 +39,6 @@ const where = process.argv[2] ?? 'http://localhost:5173', only = process.argv.sl
       const shot = (W, H, hold) => {
         for (let k = 0; k < 2; k++) V.draw(W, H, { x: 0, y: 0, w: W, h: H }, me, k ? 0 : 0.001, 1, { world: w, quality: 'high', hold })
         return document.getElementById('stage').toDataURL('image/webp', 0.86)
-      }
-      if (grid) {
-        // The four cars waiting, over to the right of the words.
-        const c = w.cars.reduce((a, q) => [a[0] + q.s.x / 4, a[1] + q.s.y / 4], [0, 0])
-        out.back = shot(1600, 1000, { x: c[0] - 70, y: c[1], z: 3 })
-        return out
       }
       const { MOMENTS } = await import('/moments.js')
       const [x, y] = sm.at(id === 'palm' ? 512 : MOMENTS[id].k)
@@ -98,7 +92,7 @@ async function skyShot(name) {
     saucers: sky === 'ufo' ? [{ ...spot(20, 30), t: 3, turn: 0 }, { ...spot(-26, -20), t: 3, turn: 2 }] : []
   })
   if (A) Object.assign(w.crown, { by: w.cars[2], t: 9 })
-  if (w.storm) Object.assign(w.storm, { strikes: [], gust: sky === 'sand' ? 0.8 : 0 })
+  if (w.storm) Object.assign(w.storm, { strikes: [] })
   const [x, y] = A ? A.crown : sm.at(k), to = id === 'ring' ? .42 : 0
   V.reset(w.cars[0].s)
   // A few moments, for the rain and the fog to be where they should.

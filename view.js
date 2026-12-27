@@ -10,15 +10,12 @@ import { U, applyWeather, createFall, layHills, sprayOf } from './land.js'
 import { hillsHere } from './hills.js'
 import { WEATHER } from './storm.js'
 import { createEventView } from './eventview.js'
-import { createGarage, dressedCar } from './carparts.js'
-import { AMMO, GUNS } from './guns.js'
-import { COLOURS } from './gunmarks.js'
-import { drawPart } from './icons.js'
-import { healthOf } from './parts.js'
+import { GUNS } from './guns.js'
+import { BODY } from './body.js'
 import { WAY, waySide } from './ways.js'
 import { RACE } from './race.js'
 import { TOOLS } from './tools.js'
-import { PAINT, THREE, ballGeometry, boltGeometry, box, createBomb, createBumper, createBoomerang, createCrate, createCrown, createFire, createFlames, createIce, createGate, createJet, createHealth, createMine, createOil, createPad, createRocket, createSign, createStrip, createTrap, createTyre, ringMaterial, shieldRings, solid, toGeometry } from './models.js'
+import { PAINT, THREE, ballGeometry, boltGeometry, box, createBomb, createBumper, createCar, createCrate, createCrown, createGate, createHealth, createMine, createOil, createPad, createRocket, createSign, createStrip, createTrap, createTyre, ringMaterial, shieldRings, solid, toGeometry } from './models.js'
 
 const TAU = Math.PI * 2
 const SPARK = ['#ffffff', '#4db8ff', '#ffb01f', '#e05cff']
@@ -110,11 +107,8 @@ function trapCard(kind) {
   return new THREE.SpriteMaterial({ map: t, toneMapped: false, depthTest: false, transparent: true })
 }
 
-/** What land.js does to everything that must not happen in the garage. */
-const INDOORS = ['uTall', 'uFog', 'uBanks', 'uBeams', 'uSnow', 'uWet', 'uDust']
-/** One camera on the track, drawing into canvas. quality: 'low', 'medium', 'high' or 'bare'. */
-export function createView(canvas, { quality = 'high' } = {}) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low' && quality !== 'bare', powerPreference: 'high-performance' })
+/** One camera on the track, drawing into canvas. quality: 'low', 'medium', 'high' or 'bare'. renderer: a stand-in, for the tests. */
+export function createView(canvas, { quality = 'high', renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low' && quality !== 'bare', powerPreference: 'high-performance' }) } = {}) {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -129,14 +123,10 @@ export function createView(canvas, { quality = 'high' } = {}) {
 
   // --- What moves ---
   const cars = PAINT.map((_, i) => {
-    const c = dressedCar(i), ring = new THREE.Mesh(undefined, ringMaterial), bumper = createBumper()
+    const c = createCar(i), ring = new THREE.Mesh(undefined, ringMaterial), bumper = createBumper()
     c.group.visible = ring.visible = bumper.visible = false
-    const ice = createIce()
-    c.group.add(ice)
-    ice.visible = false
-    ice.renderOrder = 4
     moving.add(c.group, ring, bumper)
-    return { ...c, ring, bumper, ice }
+    return { ...c, ring, bumper }
   })
   const rings = shieldRings(FIGHT.shields), oneRing = shieldRings(1)
   const dashes = toGeometry(solid(Array.from({ length: 9 }, (_, i) => [box(13, 1.5, 4, 58 + i * 26, SHOT_Y, 0), '#ffffff']), true))
@@ -145,10 +135,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
   moving.add(aimLine)
   const bolt = boltGeometry(), pellet = boltGeometry().scale(0.7, 0.8, 0.8), ball = ballGeometry(9), plain = (color) => new THREE.MeshBasicMaterial({ color, toneMapped: false })
   const boltPaint = [plain('#ffe36b'), ...PAINT.slice(1).map(([c]) => plain(new THREE.Color(c).lerp(new THREE.Color('#ffffff'), 0.45)))], pelletPaint = plain('#ffa85a'), ballPaint = plain('#a8ff66')
-  // A shot with ammo in it is the colour of the ammo, whoever fired it.
-  const ammoPaint = Object.fromEntries(['ice', 'fire', 'blast', 'shock', 'leech', 'pierce', 'slug'].map((k) => [k, plain(COLOURS[k])]))
   const bolts = pool(moving, () => new THREE.Mesh(bolt, boltPaint[0]), away), pellets = pool(moving, () => new THREE.Mesh(pellet, pelletPaint), away), balls = pool(moving, () => new THREE.Mesh(ball, ballPaint), away)
-  const rockets = pool(moving, createRocket, away), mines = pool(moving, createMine, away), crates = pool(moving, createCrate, away), burning = pool(moving, createFlames, away), fires = pool(moving, createFire, away), rangs = pool(moving, createBoomerang, away)
+  const rockets = pool(moving, createRocket, away), mines = pool(moving, createMine, away), crates = pool(moving, createCrate, away)
   const shieldsUp = pool(moving, () => {
     const g = new THREE.Group(), { board } = createSign('shield')
     board.scale.setScalar(0.8)
@@ -165,37 +153,10 @@ export function createView(canvas, { quality = 'high' } = {}) {
     moving.add(h.g)
     return h
   })
-  const [purple, teal, blue] = [['#a04be0', '#f6e6ff'], ['#2fd0c8', '#f0fffd'], ['#2f8dff', '#e6fbff']].map((ink) => pool(moving, () => createJet(...ink), away))
   // The crown, and the ring of light under whoever has it.
   const crown = createCrown(), halo = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffcf33', opacity: 0.95, transparent: true, depthWrite: false, toneMapped: false }))
   halo.renderOrder = 3
   moving.add(crown, halo)
-  // Weapons to pick up in a battle: the symbol on a disc that faces the camera, over a ring of the same colour.
-  const discs = {}, discOf = (id) => {
-    if (discs[id]) return discs[id]
-    const c = document.createElement('canvas'), g = c.getContext('2d')
-    c.width = c.height = 256
-    g.fillStyle = '#17132b'
-    g.beginPath()
-    g.arc(128, 128, 124, 0, TAU)
-    g.fill()
-    g.lineWidth = 14
-    g.strokeStyle = COLOURS[id]
-    g.stroke()
-    drawPart(g, id, 128, 128, 150, COLOURS[id])
-    const map = new THREE.CanvasTexture(c)
-    map.colorSpace = THREE.SRGBColorSpace
-    map.anisotropy = 4
-    return (discs[id] = new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false }))
-  }
-  const armoury = pool(moving, () => {
-    const g = new THREE.Group(), disc = new THREE.Mesh(new THREE.PlaneGeometry(78, 78)), ground = new THREE.Mesh(new THREE.RingGeometry(0.84, 1, 40).rotateX(-Math.PI / 2).scale(46, 1, 46), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }))
-    disc.rotation.x = -(Math.PI / 2 - PITCH)
-    ground.position.y = 4.2
-    g.add(ground, disc)
-    g.userData = { disc, ground }
-    return g
-  }, away)
   const wind = pool(moving, () => new THREE.Mesh(box(70, 1.5, 2.6, 0, 0, 0), flat('#ffffff', 0.5)), away)
   let gusts = []
   const signs = Object.fromEntries(['speed', 'shield', 'ammo'].map((perk) => [perk, pool(moving, () => {
@@ -339,7 +300,6 @@ export function createView(canvas, { quality = 'high' } = {}) {
       burst(14, a.s.x, a.s.y, 210, 0.5, 9, ['#cbb6a6', '#8a7488', '#ffb45c'], 8)
     }
     if (e === 'rough') burst(6, a.s.x, a.s.y, 150, 0.35, 7, ['#a48fa2', '#6d6072'], 6)
-    if (e === 'power') burst(16, a.s.x, a.s.y, 210, 0.55, 8, ['#ffcf33', '#ffffff', '#ff7a1f'], 34)
     if (e === 'crunch') {
       if (a.id === 0) trauma = Math.min(1, trauma + 0.35)
       burst(9, a.s.x, a.s.y, 230, 0.45, 6, ['#ffcf33', '#ffffff', '#8a8098'], 16)
@@ -357,38 +317,12 @@ export function createView(canvas, { quality = 'high' } = {}) {
     if (e === 'saved') burst(16, a.s.x, a.s.y, 280, 0.35, 7, [SHIELD, '#ffffff'], 20)
     if (e === 'crate') burst(10, b, c, 200, 0.45, 7, ['#d79a4a', '#fff4e6'])
     if (e === 'boom') burst(24, a, b, 260, 0.65, 15, ['#ffb01f', '#ff5a2a', '#fff1d0', '#5a5068'])
-    if (e === 'pop') burst(12, a, b, 210, 0.4, 10, ['#ffb347', '#ff5a2a', '#fff1d0'])
-    if (e === 'frozen') burst(12, a.s.x, a.s.y, 170, 0.5, 6, ['#dff8ff', '#8fe4ff', '#ffffff'], 18)
-    if (e === 'jet' || e === 'slam') {
-      if (a.id === 0) trauma = Math.min(1, trauma + (e === 'jet' ? 0.25 : 0.6))
-      burst(e === 'jet' ? 16 : 26, a.s.x, a.s.y, e === 'jet' ? 220 : 420, 0.5, e === 'jet' ? 9 : 13, e === 'jet' ? ['#5fd0ff', '#ffffff', '#ff7a1f'] : ['#ffffff', '#e8dfe6', '#5fd0ff'], 8)
-      if (e === 'slam') for (let i = 0; i < 26; i++) {
-        const q = (i / 26) * Math.PI * 2
-        puff(a.s.x + Math.cos(q) * 34, a.s.y + Math.sin(q) * 34, Math.cos(q) * 420, Math.sin(q) * 420, 0.36, 13, i % 3 ? '#ffffff' : '#5fd0ff', 10, 10)
-      }
-    }
-    if (e === 'sling') {
-      if (a.id === 0) trauma = Math.min(1, trauma + 0.35)
-      burst(18, a.s.x, a.s.y, 260, 0.5, 9, ['#2fd0c8', '#ffffff', '#b6fff6'], 14)
-    }
-    if (e === 'bang') {
-      burst(30, a, b, 380, 0.7, 16, ['#ff6a1a', '#ffcf33', '#ffffff', '#5a5068'], 14)
-      trauma = Math.max(trauma, clamp(0.75 - Math.hypot(a - cam.x, b - cam.y) / 900, 0, 0.6))
-    }
-    if (e === 'big') burst(10, a.s.x, a.s.y, 200, 0.35, 9, ['#ff6a1a', '#ffcf33'], 30)
     if (e === 'crown') burst(22, a.s.x, a.s.y, 260, 0.6, 9, ['#ffcf33', '#ffffff', '#ff7a1f'], 40)
-    if (e === 'armed') burst(14, a.s.x, a.s.y, 210, 0.45, 8, [COLOURS[b], '#ffffff'], 30)
     if (e === 'home') burst(16, a, b, 200, 0.6, 8, ['#ffcf33', '#ffffff'], 30)
     if (e === 'sunk') {
       if (a.id === 0) trauma = Math.min(1, trauma + 0.5)
       burst(26, a.s.x, a.s.y, 230, 0.7, 13, ['#9fdcf2', '#ffffff', '#4fa8cc'], 6)
     }
-    if (e === 'nitro') {
-      if (a.id === 0) trauma = Math.min(1, trauma + 0.45)
-      burst(18, a.s.x, a.s.y, 260, 0.5, 9, ['#c98bff', '#ffffff', '#e05cff'], 14)
-    }
-    if (e === 'jolt') burst(10, a.s.x, a.s.y, 260, 0.25, 4, ['#c9a2ff', '#ffffff'], 24)
-    if (e === 'alight') burst(10, a.s.x, a.s.y, 150, 0.45, 8, ['#ff7a1f', '#ffcf33'], 16)
     if (e === 'trap') burst(16, a, b, 220, 0.5, 8, d === 'oil' ? ['#1b1430', '#6d5bb0', PINK] : [PINK, '#ffffff', '#e23a28'], 26)
     if (e === 'ready') burst(7, a.s.x, a.s.y, 90, 0.35, 4, ['#ffcf33', '#ffffff'], 34)
     if (e === 'shove') for (let i = 0; i < 9; i++) {
@@ -416,7 +350,6 @@ export function createView(canvas, { quality = 'high' } = {}) {
     tier = null
   }
   const old = []
-  let garage = null
   /** Clean track, camera on the car. Also moves to the current track if it has changed. */
   function reset(s) {
     for (const _ of prepare());
@@ -426,11 +359,6 @@ export function createView(canvas, { quality = 'high' } = {}) {
     markCount = 0
     markGeometry.setDrawRange(0, 0)
     lastMark = []
-    for (const c of cars) {
-      c.mud = 0
-      c.flecks.visible = false
-      c.lacquer.color.set(0xffffff)
-    }
     parts = []
     gusts = []
     trauma = flash = 0
@@ -447,11 +375,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     markGeometry.setDrawRange(0, Math.min(markCount, MOST_MARKS) * 6)
   }
   /** One car's tyre marks, dust, drift sparks and boost flame. */
-  function trail(s, x, y, h, id, dt, { feel = TUNING, height = 0, jet = false, using = false, slung = false } = {}) {
-    if (jet && Math.random() < dt * 90 * tier.puffs) {
-      const c = Math.cos(h), n = Math.sin(h), f = Math.random() < 0.5 ? 17 : -23, q = Math.random() < 0.5 ? 21 : -21
-      puff(x + c * f - n * q, y + n * f + c * q, s.vx * 0.8, s.vy * 0.8, 0.28, 11, Math.random() < 0.6 ? '#5fd0ff' : '#ffffff', Math.max(4, height - 12), -160)
-    }
+  function trail(s, x, y, h, id, dt, { feel = TUNING, height = 0 } = {}) {
     if (height > 0) return (lastMark[id] = null)
     const sp = Math.hypot(s.vx, s.vy), last = lastMark[id], c = Math.cos(h), n = Math.sin(h), rx = x - c * 17, ry = y - n * 17
     const marking = !s.grass && sp > 90 && (s.drift || s.slip > 0.22)
@@ -479,23 +403,18 @@ export function createView(canvas, { quality = 'high' } = {}) {
     }
     // Spray, snow or sand off the back wheels.
     if (spray && sp > 200) for (const q of [-15, 15]) puff(rx - n * q, ry + c * q, -s.vx * 0.12 - n * q * 3.5, -s.vy * 0.12 + c * q * 3.5, 0.45, 7, spray, 5, 40)
-    if (s.boost > 0) puff(rx - c * 14, ry - n * 14, -s.vx * 0.25, -s.vy * 0.25, 0.34, using ? 15 : 11, using ? (Math.random() < 0.6 ? '#c98bff' : '#ffffff') : slung ? '#2fd0c8' : SPARK[s.boostN], 9, 5)
+    if (s.boost > 0) puff(rx - c * 14, ry - n * 14, -s.vx * 0.25, -s.vy * 0.25, 0.34, 11, SPARK[s.boostN], 9, 5)
   }
 
   function drawCar(k, car, x, y, h, world) {
-    const { group, top, gun, front, ring, bumper, dress, ice } = cars[k], s = car.s, turn = car.turn ?? 0
-    dress.wear(car)
-    ice.visible = car.cold > 0
-    gun.scale.set(car.parts?.gun === 'long' ? 1.45 : 1, car.parts?.gun ? 1.25 : 1, car.parts?.gun ? 1.35 : 1)
+    const { group, top, gun, front, ring, bumper } = cars[k], s = car.s, turn = car.turn ?? 0
     group.position.set(x, 1.9 + (car.height ?? 0), y)
     group.visible = !away(group.position)
     gun.visible = world?.mode !== 'race' || Boolean(car.gun)
     group.rotation.y = -(h + turn)
-    // Thrown, it goes once right over.
-    group.rotation.x = car.thrown ? (1 - car.air / car.airFor) * Math.PI * 2 : 0
     // The body leans out of a turn, and squats under a boost.
     top.rotation.x = clamp(-s.yaw * 0.035, -0.13, 0.13)
-    top.rotation.z = (s.boost > 0 ? 0.05 : 0) + (car.air > 0 && !car.thrown ? (car.air / car.airFor - 0.45) * 0.35 : 0)
+    top.rotation.z = (s.boost > 0 ? 0.05 : 0) + (car.air > 0 ? (car.air / car.airFor - 0.45) * 0.35 : 0)
     gun.rotation.y = -(s.aim - h)
     for (const w of front) w.rotation.y = -clamp(s.yaw * 0.16, -0.5, 0.5)
     ring.visible = world && !(car.spin > 0)
@@ -516,65 +435,39 @@ export function createView(canvas, { quality = 'high' } = {}) {
   }
 
   function drawWorld(world, dt) {
-    const shots = { blaster: [], scatter: [], rocket: [], bouncer: [], power: [], charge: [], boomerang: [] }, hue = (b, own) => ammoPaint[b.ammo] ?? own
+    const shots = { blaster: [], scatter: [], rocket: [], bouncer: [], power: [], charge: [] }
     for (const b of world.shots) (shots[b.kind] ?? shots.blaster).push(b)
     const fly = (m, b) => {
       m.position.set(b.x, SHOT_Y, b.y)
       m.rotation.y = -Math.atan2(b.vy, b.vx)
-      m.scale.setScalar(b.big ? 2.7 : 1)
+      m.scale.setScalar(1)
     }
-    // A big one trails fire.
-    if (dt > 0) for (const b of world.shots) if (b.big && Math.random() < dt * 110) puff(b.x, b.y, 0, 0, 0.45, 13, Math.random() < 0.5 ? '#ff6a1a' : '#ffcf33', SHOT_Y, 0)
     bolts(shots.blaster.length, (m, i) => {
-      m.material = hue(shots.blaster[i], boltPaint[shots.blaster[i].by.id])
+      m.material = boltPaint[shots.blaster[i].by.id]
       fly(m, shots.blaster[i])
     })
     pellets(shots.scatter.length, (m, i) => {
-      m.material = hue(shots.scatter[i], pelletPaint)
+      m.material = pelletPaint
       fly(m, shots.scatter[i])
     })
     balls(shots.bouncer.length, (m, i) => {
-      m.material = hue(shots.bouncer[i], ballPaint)
+      m.material = ballPaint
       fly(m, shots.bouncer[i])
     })
     rockets(shots.rocket.length, (m, i) => {
       const b = shots.rocket[i]
       fly(m, b)
-      if (dt > 0 && Math.random() < dt * 50) puff(b.x - Math.cos(b.a) * 24, b.y - Math.sin(b.a) * 24, 0, 0, 0.45, 8, Math.random() < 0.4 ? COLOURS[b.ammo] ?? '#ffb01f' : '#f1e6ea', SHOT_Y)
+      if (dt > 0 && Math.random() < dt * 50) puff(b.x - Math.cos(b.a) * 24, b.y - Math.sin(b.a) * 24, 0, 0, 0.45, 8, Math.random() < 0.4 ? '#ffb01f' : '#f1e6ea', SHOT_Y)
     })
     mines(world.mines.length, (m, i) => {
       const q = world.mines[i], f = Math.min(1, q.age / FIGHT.mine.flight)
       m.position.set(lerp(q.fx, q.x, f), 2 + Math.sin(f * Math.PI) * 45, lerp(q.fy, q.y, f))
-      m.scale.setScalar((q.age > FIGHT.mine.arm && q.age % 0.6 < 0.3 ? 1.12 : 1) * (q.big ? 1.7 : 1))
+      m.scale.setScalar(q.age > FIGHT.mine.arm && q.age % 0.6 < 0.3 ? 1.12 : 1)
     })
     const full = world.crates.filter((c) => !(c.down > 0))
     crates(full.length, (m, i) => {
       m.position.set(full[i].x, 2 + Math.sin(world.t * 2.4 + i) * 2 + 2, full[i].y)
       m.rotation.y = 0.35 + Math.sin(world.t * 1.2 + i) * 0.15
-    })
-    const alight = world.hazards.filter((z) => z.kind === 'fire')
-    fires(alight.length, (m, i) => {
-      const z = alight[i], f = Math.min(1, z.age * 8, (z.life - z.age) * 2.5)
-      m.position.set(z.x, 2, z.y)
-      m.rotation.y = i * 2.1
-      m.scale.set(f, f * (0.85 + 0.25 * Math.sin(world.t * 17 + i * 2)), f)
-    })
-    const hot = world.cars.flatMap((c, i) => (c.burn > 0 && !(c.spin > 0) ? [-27, -13].map((f) => [cars[i].group.position, c.s.h, f]) : []))
-    burning(hot.length, (m, i) => {
-      const [p, h, f] = hot[i], k = 0.9 + 0.22 * Math.sin(world.t * 19 + i * 2.4)
-      m.position.set(p.x + Math.cos(h) * f, p.y + 10, p.z + Math.sin(h) * f)
-      m.rotation.y = i * 1.7 + world.t * 3
-      m.scale.set(0.95, k, 0.95)
-    })
-    const lie = world.lying ?? []
-    armoury(lie.length, (g, i) => {
-      const q = lie[i], { disc, ground } = g.userData, up = !(q.wait > 0)
-      g.position.set(q.x, 0, q.y)
-      disc.visible = up
-      if (up) disc.material = discOf(q.kind)
-      disc.position.y = 50 + Math.sin(clock * 2.6 + i) * 5
-      ground.material.color.set(up ? COLOURS[q.kind] : '#ffffff')
-      ground.material.opacity = up ? 0.95 : 0.22
     })
     const top = world.crown
     crown.visible = halo.visible = Boolean(top)
@@ -586,36 +479,13 @@ export function createView(canvas, { quality = 'high' } = {}) {
       halo.position.set(x, 4.4, z)
       halo.scale.setScalar(58 * (1 + 0.06 * Math.sin(clock * 6)))
     }
-    // What the speed parts burn: two flames behind a car, and under one the jets have lifted, four.
-    const burns = (f) => world.cars.flatMap((c, i) => (c.parts && f(c) ? [[c, cars[i].group]] : [])), lick = (i) => 0.86 + 0.26 * Math.abs(Math.sin(clock * 31 + i * 1.9))
-    const behind = (list) => (m, i) => {
-      const [c, g] = list[i >> 1], h = c.s.h, side = i % 2 ? 9 : -9
-      m.position.set(g.position.x - Math.cos(h) * 31 - Math.sin(h) * side, g.position.y + 12, g.position.z - Math.sin(h) * 31 + Math.cos(h) * side)
-      m.rotation.y = -h
-      m.scale.set(1.5 * lick(i), 1.1, 1.1)
-    }
-    const nitro = burns((c) => c.using), slung = burns((c) => c.slung > 0 && c.s.boost > 0), jets = burns((c) => c.jet)
-    purple(nitro.length * 2, behind(nitro))
-    teal(slung.length * 2, behind(slung))
-    blue(jets.length * 4, (m, i) => {
-      const [c, g] = jets[i >> 2], h = c.s.h, f = i & 1 ? 17 : -23, side = i & 2 ? 21 : -21
-      m.position.set(g.position.x + Math.cos(h) * f - Math.sin(h) * side, g.position.y + 6, g.position.z + Math.sin(h) * f + Math.cos(h) * side)
-      m.rotation.set(0, -h, Math.PI / 2)
-      m.scale.set(0.75 * lick(i), 0.8, 0.8)
-    })
-    if (dt > 0) for (const car of world.cars) {
-      const { x, y } = car.s, hop = () => (Math.random() - 0.5) * 34
-      if (car.burn > 0 && Math.random() < dt * 60 * tier.puffs) puff(x + hop(), y + hop(), car.s.vx * 0.2, car.s.vy * 0.2, 0.4, 8, Math.random() < 0.5 ? '#ff7a1f' : '#ffcf33', 20, 70)
-      if (car.cold > 0 && Math.random() < dt * 30 * tier.puffs) puff(x + hop(), y + hop(), 0, 0, 0.5, 5, Math.random() < 0.5 ? '#dff8ff' : '#8fe4ff', 16, 20)
-      if (car.jolt > 0 && Math.random() < dt * 45 * tier.puffs) puff(x + hop(), y + hop(), hop() * 6, hop() * 6, 0.18, 4, Math.random() < 0.5 ? '#c9a2ff' : '#ffffff', 26, 0)
-    }
     const lying = world.pickups.filter((c) => !(c.down > 0))
     shieldsUp(lying.length, (g, i) => {
       g.position.set(lying[i].x, 2.6, lying[i].y)
       g.userData.board.position.set(0, 34 + Math.sin(world.t * 3 + i) * 3, 0)
     })
-    for (const { s, rush, tow, wake = 0, sling = 0 } of world.cars) {
-      const push = Math.max(rush, tow, wake, sling * 1.6, world.race && s.boost > 0 ? 1 : 0)
+    for (const { s, rush, tow, wake = 0 } of world.cars) {
+      const push = Math.max(rush, tow, wake, world.race && s.boost > 0 ? 1 : 0)
       if (!(dt > 0) || push < 0.35 || gusts.length > 40 || Math.random() > dt * 26 * push * tier.puffs) continue
       const o = (Math.random() < 0.5 ? -1 : 1) * (22 + Math.random() * 34), f = 40 - Math.random() * 60, c = Math.cos(s.h), n = Math.sin(s.h)
       gusts.push({ x: s.x + c * f - n * o, y: s.y + n * f + c * o, h: s.h, v: Math.hypot(s.vx, s.vy) * 0.35, t: 0.3 })
@@ -632,19 +502,12 @@ export function createView(canvas, { quality = 'high' } = {}) {
       m.rotation.y = -q.h
       m.scale.set(0.4 + f * 0.6, 1, Math.min(1, f * 2))
     })
-    rangs(shots.boomerang.length, (m, i) => {
-      const b = shots.boomerang[i]
-      m.position.set(b.x, SHOT_Y + 4, b.y)
-      m.rotation.y = world.t * 22
-      m.scale.setScalar(b.big ? 1.9 : 1)
-      if (b.ammo && dt > 0 && Math.random() < dt * 40) puff(b.x, b.y, 0, 0, 0.3, 5, COLOURS[b.ammo], SHOT_Y, 0)
-    })
     const big = [...shots.power, ...shots.charge]
     powers(big.length, (m, i) => {
       const b = big[i]
       fly(m, b)
-      m.scale.setScalar((b.size ?? 14) / (b.big ? 10 : 14))
-      if (dt > 0 && Math.random() < dt * 90) puff(b.x, b.y, 0, 0, 0.35, 9, Math.random() < 0.5 ? COLOURS[b.ammo] ?? '#ffc21f' : '#fff3c0', SHOT_Y, 0)
+      m.scale.setScalar((b.size ?? 14) / 14)
+      if (dt > 0 && Math.random() < dt * 90) puff(b.x, b.y, 0, 0, 0.35, 9, Math.random() < 0.5 ? '#ffc21f' : '#fff3c0', SHOT_Y, 0)
     })
     drawTools(world, dt)
     const strikes = world.storm?.strikes ?? []
@@ -713,14 +576,14 @@ export function createView(canvas, { quality = 'high' } = {}) {
     // Health shows over whoever has lost some (your own is drawn with the ring, see gunmarks.js), and a car near the end of its health smokes.
     health.forEach(({ g, left, low }, i) => {
       const car = world.cars[i]
-      const hurt = Boolean(world.guns && car && car.health < healthOf(car) && !(car.spin > 0))
+      const hurt = Boolean(world.guns && car && car.health < BODY.health && !(car.spin > 0))
       g.visible = hurt && i > 0
       if (!hurt) return
       const { x, y, z } = cars[i].group.position, weak = car.health <= GUNS.smoking
       g.position.set(x, y + 40, z - 22)
       left.visible = !weak
       low.visible = weak
-      left.scale.x = low.scale.x = Math.max(0.03, car.health / healthOf(car))
+      left.scale.x = low.scale.x = Math.max(0.03, car.health / BODY.health)
       if (weak && dt > 0 && Math.random() < dt * 26 * tier.puffs) puff(x, z, -car.s.vx * 0.05, -car.s.vy * 0.05, 0.7, 9, Math.random() < 0.6 ? '#4a4452' : '#77707f', 20, 60)
     })
     oils(pools.length, (m, i) => {
@@ -831,19 +694,12 @@ export function createView(canvas, { quality = 'high' } = {}) {
       const model = cars[car.id]
       model.wetSand = car.inCrossing
       model.brakeLights.visible = Boolean(car.braking)
-      if (world?.storm?.kind === 'mud' && world.storm.amt > .1 && !(car.air > 0)) {
-        model.mud = Math.min(.52, model.mud + dt * world.storm.amt * Math.hypot(car.s.vx, car.s.vy) * .000055)
-        const count = Math.floor(model.mud * 60)
-        model.flecks.visible = count > 0
-        model.flecks.geometry.setDrawRange(0, count * 60)
-        model.lacquer.color.setRGB(1 - model.mud * .32, 1 - model.mud, 1 - model.mud * 1.3)
-      }
       drawCar(car.id, car, cx, cy, ch, world)
-      if (dt > 0) trail(car.s, cx, cy, ch, i, dt, world?.race ? { feel: KART.feel, height: car.height, jet: car.jet, using: car.using, slung: car.slung > 0 } : {})
+      if (dt > 0) trail(car.s, cx, cy, ch, i, dt, world?.race ? { feel: KART.feel, height: car.height } : {})
     })
     // The charge line or the landing ring says it better, when there is one.
     const me = world?.cars[0]
-    aimLine.visible = Boolean(s.aiming) && !(world?.race && me.gun?.kind === 'mines') && (!world?.race || Boolean(me.gun)) && !(me && (me.spin > 0 || me.charge > 0 || me.spot))
+    aimLine.visible = Boolean(s.aiming) && (!world?.race || Boolean(me.gun)) && !(me && (me.spin > 0 || me.charge > 0 || me.spot))
     aimLine.position.set(x, 0, y)
     aimLine.rotation.y = -s.aim
     const crossing = world?.race?.crossing
@@ -909,31 +765,6 @@ export function createView(canvas, { quality = 'high' } = {}) {
     event,
     reset,
     prepare,
-    /**
-     * The garage between races, over the whole canvas: see carparts.js. show: { parts, drop } to change what is on the car. True as a part lands.
-     */
-    garage(w, h, dt, { quality: name = 'high', calm = false, show = null } = {}) {
-      garage ??= createGarage()
-      const q = QUALITY[name] ?? QUALITY.high
-      if (space[0] !== w || space[1] !== h || tier) {
-        // The race sets its own size and shadows again when it is next drawn.
-        renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 1) * q.pixels)
-        renderer.setSize(w, h, false)
-        space = [w, h]
-        tier = null
-      }
-      garage.sun.castShadow = q.shadow > 0
-      if (show) garage.show(show.parts, show.drop)
-      const landed = garage.step(dt, w / h, calm)
-      // Indoors: flat ground and no weather, whatever the track has.
-      const was = Object.fromEntries(INDOORS.map((k) => [k, U[k].value]))
-      for (const k of INDOORS) U[k].value = 0
-      renderer.setViewport(0, 0, w, h)
-      renderer.setScissor(0, 0, w, h)
-      renderer.render(garage.scene, garage.camera)
-      for (const k of INDOORS) U[k].value = was[k]
-      return landed
-    },
     shake: (much) => (trauma = Math.min(1, trauma + much)),
     /** Where car i was last drawn, on the screen: { x, y, k }, k being how long 50 units of track are there. */
     carAt(i) {

@@ -6,7 +6,7 @@ import { DT, KART, noIn, setTrack } from '../sim.js'
 import { newWorld, stepWorld } from '../combat.js'
 import '../maker.js'
 import { harm } from '../guns.js'
-import { healthOf } from '../parts.js'
+import { BODY } from '../body.js'
 import { LEVELS, SKILL, racer, standings } from '../race.js'
 import { MAPS } from '../tracks.js'
 
@@ -39,7 +39,7 @@ test('running hard into a barrier hurts, but not on Easy, and not a scrape', () 
     const w = world(level, { rivals: 0 }), me = w.cars[0], out = me.s.h + 1.2
     Object.assign(me.s, { h: out, vx: Math.cos(out) * speed, vy: Math.sin(out) * speed })
     for (let i = 0; i < 1 / DT; i++) stepWorld(w, noIn(), 'go', KART)
-    return healthOf() - me.health
+    return BODY.health - me.health
   }
   assert.equal(crash('easy', 900), 0)
   assert.ok(crash('hard', 900) > 3 && crash('brutal', 900) > crash('hard', 900))

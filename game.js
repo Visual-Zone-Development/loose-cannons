@@ -14,10 +14,7 @@ import { KART, TUNING, PRESETS, TRACKS, DT, H, S, W, clamp, noIn, setTrack, spli
 import { AIMS, EXTRAS, FIGHT, MODES, PERKS, cycleExtra, newWorld, setRivals, stepWorld } from './combat.js'
 import { course } from './course.js'
 import { hillsHere } from './hills.js'
-import { GUNS } from './guns.js'
-import { BADGES, COLOURS, drawBadge, drawGrowth, drawHealth, drawRing, drawStores, drawWind } from './gunmarks.js'
-import { AMMO_IDS, GROWN, GUN_IDS, OWN, TUNE as TUNED, WARES, lineOf, replaces } from './parts.js'
-import { dealParts, openShop, rivalPick, startCars, take } from './shop.js'
+import { BADGES, drawBadge, drawHealth, drawRing } from './gunmarks.js'
 import { goodTrack } from './maker.js'
 import { CUPS as SET_CUPS, GOOD, MAPS } from './tracks.js'
 import { ARENAS, wallsOf } from './arenas.js'
@@ -33,7 +30,7 @@ import { WEAPON_ICONS, drawPerk } from './icons.js'
 import { PAINT } from './models.js'
 import { createCarSounds } from './sound.js'
 import { createMusic, tuneFor } from './music.js'
-import { STYLES, controlLine, controlNames, keyLine, modeLine, raceLine, readPad, readKeys, rumble } from './controls.js'
+import { STYLES, controlLine, controlNames, modeLine, raceLine, readPad, readKeys, rumble } from './controls.js'
 
 /** The id in pushplay.json: saves are kept under it, so it never changes. */
 const ID = 'top-down-racer'
@@ -50,7 +47,7 @@ const audio = createAudio({ settings })
 const sounds = createCarSounds(audio)
 const music = createMusic(audio)
 // custom: the player's own tuning, kept beside the three presets once they change a number.
-const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, mode: 'duel', aim: 'off', rush: true, track: 'sunny', met: '', cups: 0, won: {}, guns: true, level: 'hard', storms: true, placed: {}, kit: {}, single: null, mine: null, battle: null })
+const save = createSave(ID, 1, { style: 'go', preset: 'Balanced', custom: null, best: {}, rivals: 3, mode: 'duel', aim: 'off', rush: true, track: 'sunny', met: '', cups: 0, won: {}, guns: true, level: 'hard', storms: true, placed: {}, single: null, mine: null, battle: null })
 /** The cups there are, and the one the player makes: three races of their own. A battle is one of a single game, in an arena. */
 const CUPS = { ...SET_CUPS, mine: { name: 'Your cup', get maps() { return save.data.mine.map((q) => q.map) }, get skies() { return save.data.mine.map((q) => ({ ...q })) }, note: 'Pick three races yourself: map, day or night, and sky.' }, battle: { name: 'Battle', battle: true, get maps() { return [save.data.battle.map] }, get skies() { return [{ ...save.data.battle }] }, note: '' } }
 
@@ -74,10 +71,9 @@ const ui = createUI({ fit, input, settings, theme, template: 'console', name: 'T
 const look = createRaceDay({ ui, fit })
 
 const state = {
-  screen: 'title', // title | cups | races (a cup's three) | single (a race of your own, a cup of three, or a battle) | guns (the weapon for a cup) | shop (the garage before each of its races) | map (just before a race) | garage | playing | paused | settings | gameover (the race's result)
+  screen: 'title', // title | cups | races (a cup's three) | single (a race of your own, a cup of three, or a battle) | map (just before a race) | playing | paused | settings | gameover (the race's result)
   from: 'title', // where Settings returns to
   own: 'race', // on the single screen: setting up a 'race', a whole 'cup' or a 'battle'
-  carFrom: 'single', // where the car for single races was opened from: its row there, or 'settings'
   race: 0, // which of that cup's races is in hand
   setup: false // the Car setup panel, over the pause screen
 }
@@ -89,19 +85,12 @@ if (!CUPS[save.data.track] && !TRACKS[save.data.track]) save.data.track = 'sunny
 if (save.data.met !== 'maps') Object.assign(save.data, { met: 'maps', track: 'sunny' })
 if (!save.data.placed || typeof save.data.placed !== 'object') save.data.placed = {}
 if (!save.data.won || typeof save.data.won !== 'object') save.data.won = {}
-if (!save.data.kit || typeof save.data.kit !== 'object') save.data.kit = {}
-{
-  // Before 0.31.0 there was one choice for all the parts, by how many: it now stands for the weapon alone.
-  const { gun, ammo, level, power = level, speed, extra } = save.data.kit
-  save.data.kit = { gun: GUN_IDS.includes(gun) && gun !== 'blaster' ? gun : '', ammo: AMMO_IDS.includes(ammo) ? ammo : '', power: Math.min(2, power || 0), speed: lineOf('speed').includes(speed) ? speed : '', extra: lineOf('weapon').includes(extra) ? extra : '' }
+if (!save.data.calm) {
+  // Since 0.39.0 Palm Bay and Timber Valley come with another storm of their own, so their best times in the old ones no longer compare.
+  for (const key in save.data.best) if (/^race:(palm|timber):.*:storm/.test(key)) delete save.data.best[key]
+  save.data.calm = true
 }
-if (!GUN_IDS.includes(save.data.gun)) save.data.gun = 'blaster'
-/** What was chosen in the garage for races on their own, as car.parts has it. */
-function kitParts() {
-  const { gun, ammo, power, speed, extra } = save.data.kit
-  return { ...(gun ? { gun } : {}), ...(power ? { power: power + 1 } : {}), ...(ammo || power > 1 ? { ammo: ammo || OWN[gun || 'blaster'] } : {}), ...(speed ? { [speed]: 1 } : {}), ...(extra ? { [extra]: 1 } : {}) }
-}
-/** A cup in progress: three races, on its own maps or on made-up tracks. Points, parts and how many parts each has picked, by car id; armed: weapons chosen. */
+/** A cup in progress: three races, on its own maps or on made-up tracks. Points by car id. */
 const CUP_RACES = 3
 let cup = null
 let lastTrack = -1
@@ -132,11 +121,7 @@ const skyAt = (i = cup?.race) => (cup?.skies ? weatherOf(cup.skies[i]) : cup ? {
 /** A cup starts afresh; a single track has none. */
 function startCup() {
   const id = save.data.track
-  cup = CUPS[id] ? { ...CUPS[id], id, race: 0, points: [0, 0, 0, 0], parts: [{}, {}, {}, {}], used: [0, 0, 0, 0], seen: [], armed: false, came: [], table: null, ...(CUPS[id].skies ? {} : themeOf(id)) } : null
-}
-/** The cars of a cup as it begins, once the weapon for it is chosen. */
-function arm(gun = save.data.gun) {
-  Object.assign(cup, { armed: true, used: [0, 0, 0, 0], parts: startCars(gun) })
+  cup = CUPS[id] ? { ...CUPS[id], id, race: 0, points: [0, 0, 0, 0], came: [], table: null, ...(CUPS[id].skies ? {} : themeOf(id)) } : null
 }
 /** Whether there are guns, and how many rivals: a battle always has both. */
 const withGuns = () => Boolean(cup?.battle) || save.data.guns
@@ -176,7 +161,7 @@ const view = createView(stage, { quality: quality() })
 
 /** Each track has its own best laps; laps alone, laps in traffic, with shortcuts to open and with fast straights are kept apart. */
 const onTrack = () => (save.data.track === 'short' ? '' : `${save.data.track}:`)
-const raceKey = (id, sky) => `race:${id}:${save.data.style}${save.data.guns ? ':guns' : ''}${MAPS.some((q) => q.id === id) ? timeKey(sky ?? { ...save.data.single, map: id }) : ''}${save.data.guns ? Object.values(save.data.kit).filter(Boolean).map((q) => `:${q}`).join('') : ''}`
+const raceKey = (id, sky) => `race:${id}:${save.data.style}${save.data.guns ? ':guns' : ''}${MAPS.some((q) => q.id === id) ? timeKey(sky ?? { ...save.data.single, map: id }) : ''}`
 const bestKey = () => cup ? 'cup' : isRace(save.data.track) ? raceKey(save.data.track) : `${onTrack()}${save.data.style}/${save.data.preset}${save.data.rivals ? '/rivals' : ''}${save.data.mode === 'traps' ? '/traps' : ''}${save.data.rush ? '/fast' : ''}`
 const secs = (t) => (t ? t.toFixed(2) : '–')
 const say = (text, time = 1.6) => {
@@ -389,10 +374,8 @@ const mapItem = choice('map', 'Map', MAPS.map((q) => ({ value: q.id, label: q.na
 const arenaItem = choice('map', 'Arena', ARENAS.map((q) => ({ value: q.id, label: q.name })), setRace('map'))
 const hourItem = choice('hour', 'Time', Object.entries(HOURS).map(([value, { name }]) => ({ value, label: name })), setRace('hour'))
 const skyItem = choice('sky', 'Sky', SKIES.map((q) => ({ value: q.id, label: q.name })), setRace('sky'))
-/** What is on the car for single races, in a few words. */
-const carItem = { id: 'car', label: 'Your car', get shows() { const { gun, speed, extra } = save.data.kit; return save.data.guns ? [WARES[gun || 'blaster'], WARES[speed], WARES[extra]].filter(Boolean).map((q) => q.name).join(', ') : 'No guns' } }
 const luckItem = { id: 'luck', label: 'Surprise me' }, backItem = { id: 'back', label: 'Back' }
-const makeRaceMenu = () => createMenu([mapItem, hourItem, skyItem, levelItem, carItem, { id: 'start', label: 'Start race' }, luckItem, backItem], { style: 'console' })
+const makeRaceMenu = () => createMenu([mapItem, hourItem, skyItem, levelItem, { id: 'start', label: 'Start race' }, luckItem, backItem], { style: 'console' })
 const makeCupMenu = () => createMenu([raceItem, mapItem, hourItem, skyItem, levelItem, { id: 'start', label: 'Start cup' }, luckItem, backItem], { style: 'console' })
 const makeBattleMenu = () => createMenu([arenaItem, hourItem, skyItem, levelItem, { id: 'start', label: 'Start battle' }, luckItem, backItem], { style: 'console' })
 /** Put the rows and the picture in step with the race in hand. */
@@ -430,7 +413,6 @@ function choosingRace(dt) {
   const lucky = input.pressed('y'), choice = turn(singleMenu(), dt) ?? (lucky ? 'luck' : null)
   if (lucky) sounds.event(['pick'])
   if (choice === 'back') state.screen = state.own === 'cup' ? 'cups' : 'title'
-  if (choice === 'car') Object.assign(state, { screen: 'garage', carFrom: 'single' })
   if (choice === 'luck') {
     if (state.own === 'cup') save.data.mine = surpriseCup(save.data.mine)
     else if (state.own === 'battle') save.data.battle = surpriseBattle(save.data.battle)
@@ -448,7 +430,7 @@ function choosingRace(dt) {
   }
   // Afresh, with the three as they are now.
   pickTrack('mine')
-  goShopping()
+  openMap()
 }
 /** What the screen before a race says: where, which race of the cup, and the weather. */
 function aboutRace() {
@@ -483,18 +465,6 @@ const gunsItem = { id: 'guns', label: 'Right stick', get disabled() { return sta
 const stormsItem = { id: 'storms', label: 'Storms in cups', get disabled() { return state.screen === 'paused' && (alone() || Boolean(cup?.skies)) }, type: 'choice', value: save.data.storms, options: [{ value: true, label: 'On' }, { value: false, label: 'Off' }], secondary: true, onChange: setStorms }
 const levelItem = { id: 'level', label: 'Difficulty', type: 'choice', value: save.data.level, options: Object.entries(LEVELS).map(([value, { name }]) => ({ value, label: name })), secondary: true, onChange: setLevel }
 const raceSetupMenu = createMenu([levelItem, setupMenu.items.find((it) => it.id === 'style'), gunsItem, stormsItem, setupMenu.items.find((it) => it.id === 'rivals'), { id: 'back', label: 'Back', secondary: true }], { style: 'console' })
-/** The car for races on their own: free, and as many parts for each rival. */
-function setKit(what, v) {
-  save.data.kit[what] = v
-  save.save()
-}
-const kitMenu = createMenu([
-  { id: 'gun', label: 'Weapon', type: 'choice', value: save.data.kit.gun, secondary: true, options: [{ value: '', label: 'Blaster' }, ...GUN_IDS.filter((id) => id !== 'blaster').map((value) => ({ value, label: WARES[value].name }))], onChange: (v) => setKit('gun', v) },
-  { id: 'power', label: 'Weapon level', type: 'choice', value: save.data.kit.power, secondary: true, options: ['I', 'II', 'III'].map((label, value) => ({ value, label })), onChange: (v) => setKit('power', v) },
-  { id: 'ammo', label: 'Ammo', type: 'choice', value: save.data.kit.ammo, secondary: true, options: [{ value: '', label: 'Its own' }, ...AMMO_IDS.map((value) => ({ value, label: WARES[value].name }))], onChange: (v) => setKit('ammo', v) },
-  ...[['speed', 'Speed part', 'speed'], ['extra', 'Weapon part', 'weapon']].map(([id, label, line]) => ({ id, label, type: 'choice', value: save.data.kit[id], secondary: true, options: [{ value: '', label: 'None' }, ...lineOf(line).map((value) => ({ value, label: WARES[value].name }))], onChange: (v) => setKit(id, v) })),
-  { id: 'back', label: 'Back', secondary: true }
-], { style: 'console' })
 const setupNow = () => (world.race ? raceSetupMenu : setupMenu)
 const changeItem = { id: 'change', label: 'Change race' }
 const overMenu = createMenu(
@@ -515,14 +485,14 @@ titleMenu.place({ look: look.home(() => (input.mode === 'touch' ? 'Needs a contr
 cupsMenu.place({ look: look.cards((on) => ({ title: 'Choose your cup', foot: on.id === 'back' ? '' : CUPS[on.id].note })) })
 mapMenu.place({ look: look.map(aboutRace) })
 pauseMenu.place({ look: look.rows({ from: middle(196), foot: 40, wide: 480 }) })
-for (const m of [raceSetupMenu, kitMenu]) m.place({ look: look.rows({ x: 122, from: middle(196), foot: 130, wide: 760 }) })
+raceSetupMenu.place({ look: look.rows({ x: 122, from: middle(196), foot: 130, wide: 760 }) })
 const ownMenus = { race: makeRaceMenu(), cup: makeCupMenu(), battle: makeBattleMenu() }
 const singleMenu = () => ownMenus[state.own]
 for (const m of Object.values(ownMenus)) m.place({ look: look.live(aboutSingle) })
 overMenu.place({ look: look.rows({ x: 30, from: (n) => fit.h - fit.safe.bottom - 40 - n * (n > 2 ? 66 : 86), foot: 40, wide: 440 }) })
 
 /**
- * How you race, first in Settings: what the garage used to hold. These live in the game's own save, so the screen is made afresh each time it is
+ * How you race, first in Settings. These live in the game's own save, so the screen is made afresh each time it is
  * opened, with what they are now. Practice is only there from the title.
  */
 const driving = () => [
@@ -538,7 +508,7 @@ const makeSettings = (from) => {
     settings, audio, input, style: 'console', name: 'Top-Down Racer',
     extra: [
       ...driving(),
-      ...(from === 'title' ? [{ id: 'car', label: 'Your car in single races', section: 'Driving', description: 'Any weapon and parts, for races on their own. Rivals get as much as you do.' }, { id: 'practice', label: 'Practice tracks', section: 'Driving', description: 'The five first tracks: no hills and no storms.' }] : []),
+      ...(from === 'title' ? [{ id: 'practice', label: 'Practice tracks', section: 'Driving', description: 'The five first tracks: no hills and no storms.' }] : []),
       { id: 'rumble', label: 'Rumble', type: 'toggle', value: true, section: 'Controller', description: 'A light buzz for walls, boosts and hits.' },
       { id: 'motor', label: 'Engine and tyre sounds', type: 'toggle', value: true, section: 'Sound', description: 'Your own engine and tyres. Turn it off to hear only the race around you.' }
     ]
@@ -552,11 +522,8 @@ const pauseButton = () => ({ x: fit.w - fit.safe.right - 88, y: fit.safe.top + 2
 const inside = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h
 
 function restart() {
-  if (cup && withGuns() && !cup.armed) arm()
-  // In a cup, what was picked; in a race on its own, what was chosen in the garage, and as many parts for each rival.
-  const parts = cup ? cup.parts : dealParts(kitParts(), save.data.rivals)
   const { hour, weather, event } = skyAt()
-  world = newWorld({ parts, rivals: rivals(), mode: save.data.mode, aim: save.data.aim, rush: save.data.rush, round: cup?.race ?? 2, guns: withGuns(), storm: weather ?? false, event, stage: cup && !cup.battle ? cup.race : null, hour, level: save.data.level, seed: 1 + Math.floor(Math.random() * 1e9) })
+  world = newWorld({ rivals: rivals(), mode: save.data.mode, aim: save.data.aim, rush: save.data.rush, round: cup?.race ?? 2, guns: withGuns(), storm: weather ?? false, event, stage: cup && !cup.battle ? cup.race : null, hour, level: save.data.level, seed: 1 + Math.floor(Math.random() * 1e9) })
   sim = world.cars[0].s
   view.reset(sim)
   acc = 0
@@ -572,11 +539,9 @@ function drive() {
   if (laying) keepLaying(true)
   restart()
   state.screen = 'playing'
-  const key = ['nitro', 'jets'].find((id) => world.cars[0].parts[id])
   if (cup?.battle) {
     return say('Get the crown, or wreck whoever has it', 6)
   }
-  if (world.guns && key) return say(keyLine(save.data.style, key), 6)
   say(cup?.race ? `Race ${cup.race + 1} of ${CUP_RACES}: ${trackName()}` : cup ? raceLine(save.data.style, save.data.guns) : world.race ? raceLine(save.data.style, save.data.guns) : modeLine(save.data.style, save.data.mode), 6)
 }
 /** On from a result: the next race of the cup, a new cup, or the same race again. */
@@ -584,48 +549,7 @@ function goOn() {
   if (!cup || cup.battle) return drive()
   if (++cup.race >= CUP_RACES) startCup()
   layAhead(placeTrack)
-  goShopping()
-}
-/** The weapon for a whole cup, chosen before its first shop. The last one chosen is in hand already. */
-const gunsMenu = createMenu([...GUN_IDS.map((id) => ({ id, label: WARES[id].name, gun: id })), { id: 'back', label: 'Back' }], { style: 'console' })
-gunsMenu.place({ look: look.guns() })
-/**
- * The garage before a race of a cup: three parts, one to pick. shop: what is on offer; fresh: what was just put on, to take off again with Back;
- * tried: the part on the car only because it is pointed at; change: what the picture has yet to put on or take off.
- */
-let shop = null
-let shopMenu = null
-let fresh = null
-let tried = null
-let change = null
-/** How many picks a car has: one for each race so far, less what it has used. Race now goes past the first garage, so the next has two. */
-const picksOf = (id) => cup.race + 1 - cup.used[id]
-function goShopping() {
-  // There is nothing to choose for races without guns.
-  if (!withGuns()) return openMap()
-  if (!cup.armed) {
-    gunsMenu.select(save.data.gun)
-    state.screen = 'guns'
-    return
-  }
-  fresh = null
-  offer()
-  state.screen = 'shop'
-}
-function offer() {
-  shop = openShop({ parts: cup.parts[0], seen: cup.seen })
-  showParts(shop.offers.map(([id]) => ({ id, label: WARES[id].name, part: id })))
-}
-function showParts(items) {
-  shopMenu = createMenu(items, { style: 'console' })
-  shopMenu.place({ look: look.garage(aboutShop) })
-  tryOn()
-}
-/** The part pointed at shows on the car at once. */
-function tryOn() {
-  const id = shopMenu.selected?.part
-  tried = id ?? null
-  change = { parts: id ? take(shop, id) : cup.parts[0], drop: null }
+  openMap()
 }
 /** What race i of the cup in hand brings: { kind, name }, kind being null in the dry. */
 const brings = (i = cup.race) => {
@@ -641,93 +565,11 @@ const cupRaces = (next = cup.race) => Array.from({ length: CUP_RACES }, (_, i) =
   const id = cup.maps?.[i], map = MAPS.find((q) => q.id === id), done = i < next
   return { name: map ? map.name : done ? 'Track raced' : i === cup.race && coming() ? trackName() : 'Somewhere new', picture: map ? `${id}-mark` : null, now: i === next, done, line: done ? `You came ${ordinal(cup.came[i])}` : cup.skies ? brings(i).name : brings().kind ? ['Gentle', 'Stronger', 'At its worst'][i] : 'Dry' }
 })
-/** Everything the garage says. */
-function aboutShop() {
-  const id = coming(), P = cup.parts[0], { gun, power = 1, xp = 0 } = P, mine = cup.table?.findIndex(([q]) => q === 0)
-  return {
-    race: `Before race ${cup.race + 1} of ${CUP_RACES}`,
-    standing: cup.table ? `${ordinal(mine + 1)} in the cup, ${cup.points[0]} points` : '',
-    say: fresh ? `${WARES[fresh.id].name} on` : picksOf(0) > 1 ? `Pick one part, then ${picksOf(0) > 2 ? 'two' : 'one'} more` : 'Pick one part',
-    next: id ? TRACKS[id].name : 'Somewhere new',
-    storm: strength(),
-    gun,
-    power,
-    growth: power >= GROWN ? 1 : xp / TUNED.power.need[power - 1],
-    tell(part) {
-      const gone = replaces(P, part)
-      return { kind: { speed: 'Speed', weapon: 'Weapon', wild: 'Wild card' }[shop.offers.find(([q]) => q === part)[1]], line: WARES[part].good, takes: gone && WARES[gone].name }
-    }
-  }
-}
 /** Back to where the cup in hand was chosen. */
 function beforeCup() {
   if (cup.skies) Object.assign(state, { own: 'cup', race: 0, screen: 'single' }), showSingle()
   else if (cup.maps) openRaces(cup.id)
   else state.screen = 'cups'
-}
-function choosing() {
-  const was = gunsMenu.selected, choice = gunsMenu.update(input)
-  if (gunsMenu.selected !== was) sounds.event(['move'])
-  if (!choice) return
-  if (choice === 'back') {
-    sounds.event(['back'])
-    beforeCup()
-    return
-  }
-  save.data.gun = choice
-  save.save()
-  arm()
-  sounds.event(['sold'])
-  goShopping()
-}
-function shopping() {
-  const was = shopMenu.selected, choice = shopMenu.update(input)
-  if (shopMenu.selected !== was) {
-    sounds.event(['move'])
-    if (shopMenu.selected?.part !== tried) tryOn()
-  }
-  if (!choice) return
-  if (choice === 'back') {
-    if (fresh) {
-      // Off again, and the same three to pick from.
-      cup.parts[0] = fresh.before
-      cup.used[0]--
-      cup.seen = fresh.seen
-      shop = fresh.shop
-      fresh = null
-      sounds.event(['back'])
-      return showParts(shop.offers.map(([id]) => ({ id, label: WARES[id].name, part: id })))
-    }
-    // Before the first race it is the way back to the weapons; after that it does nothing, so that no press by mistake ends a cup.
-    if (cup.race) return
-    sounds.event(['back'])
-    cup.armed = false
-    return goShopping()
-  }
-  if (choice === 'more') {
-    fresh = null
-    sounds.event(['pick'])
-    return offer()
-  }
-  if (choice === 'done') {
-    for (let i = 1; i <= rivals(); i++) while (picksOf(i) > 0) {
-      cup.parts[i] = rivalPick(openShop({ parts: cup.parts[i] }), i)
-      cup.used[i]++
-    }
-    sounds.event(['pick'])
-    return openMap()
-  }
-  // On it goes.
-  const parts = take(shop, choice)
-  fresh = { id: choice, before: cup.parts[0], seen: cup.seen, shop }
-  cup.parts[0] = parts
-  cup.used[0]++
-  cup.seen = [...cup.seen, ...shop.offers.map(([id]) => id)]
-  sounds.event(['sold'])
-  shopMenu = createMenu([picksOf(0) > 0 ? { id: 'more', label: 'One more part' } : { id: 'done', label: 'To the race' }], { style: 'console' })
-  shopMenu.place({ look: look.garage(aboutShop) })
-  tried = null
-  change = { parts, drop: choice }
 }
 function openMap() {
   mapMenu.items[1].label = cup?.race ? 'Quit cup' : 'Back'
@@ -867,8 +709,6 @@ function raceTurn(dt) {
     result.place = order.indexOf(me) + 1
     cup.came.push(result.place)
     cup.table = result.table
-    // Everyone keeps what their weapon has grown to.
-    for (const c of world.cars) cup.parts[c.id] = { ...c.parts, xp: c.xp }
     result.last = cup.race === CUP_RACES - 1
     result.cupPlace = result.table.findIndex(([id]) => id === 0) + 1
     if (result.last && world.cars.length > 1) save.data.placed[cup.id] = Math.min(save.data.placed[cup.id] ?? 9, result.cupPlace)
@@ -879,7 +719,7 @@ function raceTurn(dt) {
       sounds.event(['finish'])
     }
   }
-  overMenu.items.find((it) => it.id === 'again').label = !cup ? 'Race again' : cup.battle ? 'Battle again' : result.last ? 'Cup again' : withGuns() ? 'Pick a part' : 'Next race'
+  overMenu.items.find((it) => it.id === 'again').label = !cup ? 'Race again' : cup.battle ? 'Battle again' : result.last ? 'Cup again' : 'Next race'
   changeItem.label = cup ? 'Change battle' : 'Change race'
   // After a single race or a battle, back to choosing is one press away.
   const i = overMenu.items.indexOf(changeItem)
@@ -977,14 +817,6 @@ function playerEvent(e) {
     if (kind === 'wall') buzz(clamp(a / 700, 0.15, 0.6), 0.2, 110)
     return
   }
-  if (kind === 'power') {
-    view.event(e)
-    if (a !== me) return
-    const gun = me.parts.gun ?? 'blaster'
-    got = { badge: { text: `${WARES[gun].name} ${'I'.repeat(b)}${b >= GROWN ? `: ${WARES[me.parts.ammo].name.toLowerCase()}` : ''}`, icon: gun, colour: COLOURS.blaster }, t: world.t }
-    buzz(0.3, 0.5, 240)
-    return sounds.event(e)
-  }
   if (kind === 'credit') {
     if (a !== me) return
     got = { badge: BADGES[b], t: world.t }
@@ -994,14 +826,6 @@ function playerEvent(e) {
     say(a === me ? (b ? `You took the crown from ${CAR_NAMES[b.id]}` : 'You have the crown. Run!') : b === me ? `${CAR_NAMES[a.id]} took your crown` : `${CAR_NAMES[a.id]} has the crown`, 2.2)
     if (a === me) buzz(0.3, 0.6, 260)
   }
-  if (kind === 'armed') {
-    view.event(e)
-    if (a === me) {
-      got = { badge: { text: WARES[b].name, icon: b, colour: COLOURS[b] }, t: world.t }
-      buzz(0.2, 0.5, 140)
-    }
-    return sounds.event(e, a === me ? 0 : away(a.s.x, a.s.y))
-  }
   if (kind === 'home') say('The crown is back where it began', 2.2)
   if (kind === 'sunk' && a === me) {
     say('Into the river', 1.6)
@@ -1010,7 +834,7 @@ function playerEvent(e) {
   // The rest shows wherever it happens; its sound fades with distance.
   view.event(e)
   const who = typeof a === 'object' ? a : null
-  if (['loaded', 'shield', 'primed', 'wound', 'caught', 'dry', 'crate', 'guard', 'ready', 'empty'].includes(kind) && who !== me) return
+  if (['loaded', 'shield', 'dry', 'crate', 'guard', 'ready', 'empty'].includes(kind) && who !== me) return
   const [x, y] = who ? [who.s.x, who.s.y] : kind === 'bump' ? [b, c] : [a, b]
   const far = who === me ? 0 : away(x, y)
   sounds.event(e, far)
@@ -1042,15 +866,7 @@ function playerEvent(e) {
     say(e[4] ? 'Sent back' : 'Blocked', 1.1)
     buzz(e[4] ? 0.4 : 0.15, 0.5, e[4] ? 140 : 80)
   }
-  if (['nitro', 'sling', 'jet'].includes(kind) && who === me) buzz(0.5, 0.7, 320)
-  if (kind === 'slam' && who === me) buzz(0.8, 0.5, 220)
-  if (kind === 'big' && who === me) buzz(0.6, 0.5, 140)
-  if (kind === 'bang' && far < 0.35) {
-    music.duck()
-    buzz(0.5, 0.4, 200)
-  }
   if (kind === 'crate') say(EXTRAS[me.extra.kind])
-  if (who === me && BADGES[kind]) got = { badge: BADGES[kind], t: world.t }
   if (kind === 'out' && world.race && b === me && who !== me) say(`${CAR_NAMES[who.id]} wrecked`, 1.6)
   if (kind === 'saved' && who === me) {
     say('Shield gone', 1.2)
@@ -1126,7 +942,7 @@ function update(dt) {
       else if (choice === 'mine') openSingle('cup')
       else if (CUPS[choice]?.maps === null) {
         pickTrack(choice)
-        goShopping()
+        openMap()
       } else if (choice) openRaces(choice)
       return
     }
@@ -1142,7 +958,7 @@ function update(dt) {
         openSingle()
       } else if (choice) {
         pickTrack(choice === 'cup' ? opened : choice)
-        cup ? goShopping() : openMap()
+        openMap()
       }
       return
     }
@@ -1156,19 +972,9 @@ function update(dt) {
       }
       return
     }
-    case 'guns':
-      choosing()
-      return
-    case 'shop':
-      shopping()
-      return
-    case 'garage':
-      if (turn(kitMenu, dt) === 'back') state.carFrom === 'settings' ? openSettings('title') : (state.screen = 'single')
-      return
     case 'settings': {
       const choice = settingsScreen.update(input, dt)
       if (choice === 'practice') openRaces('practice')
-      if (choice === 'car') Object.assign(state, { screen: 'garage', carFrom: 'settings' })
       if (choice === 'back') state.screen = state.from
       return
     }
@@ -1242,29 +1048,14 @@ function drawHud() {
   ui.pauseButton(ctx, pauseButton())
 }
 
-/** Fire at the edges of the screen, for as long as your own car burns. */
-function drawHeat() {
-  const f = settings.data.reducedShake ? 0.8 : 0.8 + 0.2 * Math.sin(world.t * 15), g = ctx.createRadialGradient(fit.w / 2, fit.h / 2, fit.h * 0.42, fit.w / 2, fit.h / 2, Math.hypot(fit.w, fit.h) * 0.52)
-  g.addColorStop(0, 'rgba(255,90,20,0)')
-  g.addColorStop(0.55, `rgba(255,96,20,${0.34 * f})`)
-  g.addColorStop(1, `rgba(255,70,10,${0.85 * f})`)
-  ctx.fillStyle = g
-  ctx.fillRect(0, 0, fit.w, fit.h)
-}
 /** A race's corners: place, lap and time; the lights in the middle. The gun and your health show at the car. */
 function drawRaceHud(s) {
   const R = world.race, me = world.cars[0], all = world.cars.length, y = s.top + 32
-  if (world.storm?.gusts && !me.time) drawWind(ctx, world.storm, Math.atan2(sim.vy, sim.vx), view.carAt(0), settings.data.reducedShake)
-  if (me.burn > 0 && !me.time) drawHeat()
   if (world.guns) {
     // First, so that the corners stay on top.
     const at = view.carAt(0)
     drawRing(ctx, me, at)
-    if (!me.time) {
-      drawStores(ctx, me, at)
-      drawGrowth(ctx, me, at)
-      drawHealth(ctx, me, at, world.t, settings.data.reducedShake)
-    }
+    if (!me.time) drawHealth(ctx, me, at)
     if (got && !me.time) drawBadge(ctx, got.badge, world.t - got.t, at, { font: (px) => `700 ${px}px ${ui.family('display')}`, scale: ui.px(24) / 24, calm: settings.data.reducedShake, box: { x: s.left + 16, y: s.top + 16, w: fit.w - s.left - s.right - 32, h: fit.h } })
   }
   let x = s.left + 32, low = y
@@ -1562,18 +1353,15 @@ function drawSetup() {
 }
 const SETUP_NOTES = {
   style: () => controlLine(save.data.style, true, save.data.guns),
-  guns: () => (gunsItem.disabled ? 'A battle always has guns.' : save.data.guns ? 'A gun that reloads by itself. In a cup you choose it first, and it grows as you hit people.' : 'No guns or shortcuts: just drive.'),
+  guns: () => (gunsItem.disabled ? 'A battle always has guns.' : save.data.guns ? 'Twin blasters. They reload by themselves.' : 'No guns or shortcuts: just drive.'),
   storms: () => (stormsItem.disabled ? 'You chose the sky for this race yourself.' : save.data.storms ? 'One storm for a whole cup, worse every race.' : 'Dry all the way.'),
   level: () => `${LEVELS[save.data.level].line}${state.screen === 'paused' ? ' From the next race.' : ''}`,
   rivals: () => (save.data.rivals ? 'Computer drivers to race against.' : cup?.battle ? 'A battle needs rivals, so it has three.' : 'Just you and the clock.')
 }
-function drawGarage() {
-  if (state.screen === 'garage') look.fill(ctx, 'garage', 0, 0, fit.w, fit.h)
-  const mine = state.screen === 'garage', menu = mine ? kitMenu : raceSetupMenu
-  look.side(ctx, mine ? 'Your car' : 'Car setup')
-  menu.draw(ctx, { ui })
-  const on = menu.selected?.id, chosen = WARES[save.data.kit[on]]
-  const note = !mine ? SETUP_NOTES[on]?.() : chosen ? `${chosen.good}.` : on === 'power' ? 'In a race it grows as you hit people. At III it has ammo of its own.' : 'Free, for races on their own. Rivals get as much as you do.'
+function drawRaceSetup() {
+  look.side(ctx, 'Car setup')
+  raceSetupMenu.draw(ctx, { ui })
+  const note = SETUP_NOTES[raceSetupMenu.selected?.id]?.()
   if (note) look.lines(ctx, note, fit.safe.left + 40, fit.h - fit.safe.bottom - 100, fit.w * 0.7, { size: 26, colour: '#e9e4f7', tall: 84 })
 }
 
@@ -1651,22 +1439,6 @@ function draw(dt) {
     case 'map':
       mapMenu.draw(ctx, { ui })
       break
-    case 'guns':
-      gunsMenu.draw(ctx, { ui })
-      break
-    case 'shop': {
-      const landed = view.garage(fit.w, fit.h, dt, { quality: quality(), calm: settings.data.reducedShake, show: change })
-      change = null
-      if (landed) {
-        sounds.event(['fitted'])
-        buzz(0.5, 0.3, 120)
-      }
-      shopMenu.draw(ctx, { ui })
-      break
-    }
-    case 'garage':
-      drawGarage()
-      break
     case 'settings':
       settingsScreen.draw(ctx, { ui })
       break
@@ -1677,7 +1449,7 @@ function draw(dt) {
     case 'paused':
       race(0)
       if (!state.setup) drawPause()
-      else if (world.race) drawGarage()
+      else if (world.race) drawRaceSetup()
       else drawSetup()
       break
     default:
@@ -1703,7 +1475,7 @@ function drawDebug() {
 }
 
 // The check presses Start and expects state.screen 'paused', and finds the menus here.
-window.__game = { get shop() { return shop }, get shopMenu() { return shopMenu }, state, view, TUNING, save, settings, titleMenu, pauseMenu, setupMenu, raceSetupMenu, overMenu, cupsMenu, mapMenu, get singleMenu() { return singleMenu() }, gunsMenu, get settingsScreen() { return settingsScreen }, get racesMenu() { return racesMenu }, get laying() { return laying }, get sweep() { return sweep }, get cup() { return cup }, get pauseButton() { return pauseButton() }, get sim() { return sim }, get world() { return world }, targets }
+window.__game = { state, view, TUNING, save, settings, titleMenu, pauseMenu, setupMenu, raceSetupMenu, overMenu, cupsMenu, mapMenu, get singleMenu() { return singleMenu() }, get settingsScreen() { return settingsScreen }, get racesMenu() { return racesMenu }, get laying() { return laying }, get sweep() { return sweep }, get cup() { return cup }, get pauseButton() { return pauseButton() }, get sim() { return sim }, get world() { return world }, targets }
 
 /**
  * Something went wrong: the game goes on if it can, and back to the title if it can't, never a picture that stands still. What it was shows for a

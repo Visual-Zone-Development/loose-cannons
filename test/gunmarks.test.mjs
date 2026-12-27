@@ -2,15 +2,15 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { healthOf } from '../parts.js'
-import { BADGE, BADGES, COLOURS, badgeAt, drawBadge, drawRing, drawWind, barAt, growthAt, healthMark, ringOf } from '../gunmarks.js'
-import { AMMO, GUNS, giveGun } from '../guns.js'
+import { BODY } from '../body.js'
+import { BADGE, BADGES, badgeAt, barAt, drawBadge, drawRing, healthMark, ringOf } from '../gunmarks.js'
+import { GUNS, giveGun } from '../guns.js'
 
 globalThis.Path2D ??= class {}
 
-const car = (kind = 'blaster', more = {}) => {
-  const c = { load: 0, quick: 0, spin: 0, still: 0 }
-  giveGun(c, kind)
+const car = (more = {}) => {
+  const c = { load: 0, spin: 0, still: 0 }
+  giveGun(c)
   return Object.assign(c, more)
 }
 /** A canvas that only takes notes. */
@@ -22,28 +22,24 @@ function paper() {
   })
 }
 
-test('the ring has one piece for each shot of the gun, in that gun\'s colour', () => {
-  for (const kind of ['blaster', 'long', 'scatter', 'rocket', 'mines', 'boomerang', 'burst', 'charge']) {
-    const ring = ringOf(car(kind))
-    assert.deepEqual([ring.size, ring.full, ring.colour], [GUNS[kind].shots, GUNS[kind].shots, COLOURS[kind]], kind)
-  }
-  const c = car()
+test('the ring has one piece for each shot, and fills back up while the gun reloads', () => {
+  const c = car(), { shots, reload } = GUNS.twin
+  assert.deepEqual([ringOf(c).size, ringOf(c).full], [shots, shots])
   c.gun.n = 2
   assert.equal(ringOf(c).full, 2)
-  for (const ammo in AMMO) assert.equal(ringOf(car('blaster', { parts: { ammo } })).colour, COLOURS[ammo], ammo)
-})
-
-test('the ring fills back up while the blaster reloads', () => {
-  const c = car()
   c.gun.n = 0
-  const at = (load) => ringOf(Object.assign(c, { load }))
-  assert.equal(at(GUNS.blaster.reload).full, 0)
-  assert.equal(at(GUNS.blaster.reload / 2).full, 3)
-  assert.ok(at(0.01).full > 5.9 && at(0.01).loading)
+  const at = (load) => ringOf(Object.assign(c, { load })).full
+  assert.equal(at(reload), 0)
+  assert.equal(at(reload / 2), shots / 2)
+  assert.ok(at(0.01) > shots - 0.1)
+})
+test('in a battle it is one ring, full again when the next shot is ready', () => {
+  const c = car({ steady: true, gap: GUNS.battle.gap / 2 })
+  assert.deepEqual([ringOf(c).size, ringOf(c).full], [1, 0.5])
 })
 
 test('a wrecked car, or one that has finished, has no ring', () => {
-  assert.equal(ringOf(car('blaster', { spin: 1 })), null)
+  assert.equal(ringOf(car({ spin: 1 })), null)
   assert.equal(ringOf({ gun: null }), null)
   const g = paper()
   drawRing(g, { gun: null }, { x: 0, y: 0, k: 40 })
@@ -74,28 +70,13 @@ test('the badge stays on the screen when the car is at its edge', () => {
     assert.ok(left - half >= -0.01 && left + half <= 1280.01 && top >= 26, `${left}, ${top}`)
   }
 })
-test('the wind arrow shows beside the car only from the warning on, pointing the way it blows', () => {
-  let drawn = 0, turned = null
-  const g = new Proxy({}, { get: (_, k) => (k === 'fill' ? () => drawn++ : k === 'rotate' ? (a) => (turned = a) : () => {}), set: () => true })
-  const at = { x: 100, y: 100, k: 50 }
-  drawWind(g, { warn: 0, gust: 0, wind: 0, amt: 1 }, 0, at)
-  drawWind(g, { warn: 0.5, gust: 0, wind: 0, amt: 0.1 }, 0, at)
-  assert.equal(drawn, 0)
-  drawWind(g, { warn: 0.5, gust: 0, wind: Math.PI, amt: 1 }, 0, at)
-  assert.equal(drawn, 1)
-  assert.ok(Math.abs(Math.abs(turned) - Math.PI) < 1e-6)
-})
-test('your health shows above the ring, clear of it, all of the time, and a burning car says so', () => {
+test('your health shows above the ring, clear of it, all of the time', () => {
   const at = { x: 400, y: 300, k: 60 }, b = barAt(at)
   // The ring is 1.12 k round, seen at a slant, and its line is 0.29 k thick.
   assert.ok(b.y + b.h < at.y - (1.12 + 0.145) * 0.8 * at.k)
-  // The weapon's bar lies over it, and doesn't touch it.
-  const g = growthAt(at)
-  assert.ok(g.y + g.h < b.y && g.h > 4)
-  const car = { health: healthOf(), spin: 0, burn: 0, parts: {} }
+  const car = { health: BODY.health, spin: 0 }
   assert.equal(healthMark(car).left, 1)
-  assert.equal(healthMark({ ...car, health: healthOf() / 2 }).left, 0.5)
-  const calm = healthMark({ ...car, health: 60 }), hot = healthMark({ ...car, health: 60, burn: 1 })
-  assert.ok(!calm.burning && hot.burning && hot.colour !== calm.colour)
+  assert.equal(healthMark({ ...car, health: BODY.health / 2 }).left, 0.5)
+  assert.notEqual(healthMark({ ...car, health: 10 }).colour, healthMark(car).colour)
   assert.equal(healthMark({ ...car, spin: 1 }), null)
 })
