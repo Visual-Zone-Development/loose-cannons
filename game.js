@@ -1,3 +1,5 @@
+import { crossingHint } from './crossings.js'
+import { MOMENTS } from './moments.js'
 // Top-Down Racer: a handling and weapons test and a drift race. Five tracks, up to three rivals, three ways to steer,
 // and the numbers behind the handling, all changeable from a controller. The driving is sim.js, the
 // fighting combat.js, the drawing view.js, the controls controls.js; this file is the screens.
@@ -354,7 +356,7 @@ function openRaces(id) {
   racesMenu.place({ look: look.cards((on) => ({ title: id === 'practice' ? 'Practice' : CUPS[id].name, foot: on.id === 'back' ? '' : on.main ? 'All three in a row, for points.' : noteOf(on.id) })) })
   state.screen = 'races'
 }
-const noteOf = (id) => MAPS.find((q) => q.id === id)?.note ?? TRACK_NOTES[id] ?? ''
+const noteOf = (id) => MOMENTS[id]?.note ?? MAPS.find((q) => q.id === id)?.note ?? TRACK_NOTES[id] ?? ''
 const mapMenu = createMenu([{ id: 'start', label: 'Start race' }, { id: 'back', label: 'Back' }], { style: 'console' })
 /**
  * The screen for a race of the player's own, for each race of their own cup, or for a battle (state.own): rows over a picture of it. Every change shows at once.
@@ -1273,6 +1275,14 @@ function drawRaceHud(s) {
   const going = R.count <= 0 && R.t < 0.8
   // Under the lights at the start, so neither covers the cars.
   if (flashT > 0) plate(flash, fit.w / 2, R.count > 0 || going ? fit.h * (world.crown ? 0.82 : 0.55) : low + 14, { align: 'center' })
+  const section = MOMENTS[trackId], warning = crossingHint(R.crossing, sim)
+  if (warning && !me.time && flashT <= 0) plate(warning, fit.w / 2, low + 14, { align: 'center', size: 21 })
+  else if (section?.hint && !me.time && !sim.on && !going && R.count <= 0 && flashT <= 0 &&
+      sim.k >= section.k - section.span - 55 && sim.k <= section.k + section.span) {
+    const gates = me.gateLap === sim.laps ? me.gates : 0
+    const hint = section.surface === 4 && gates ? (gates === 7 ? 'All three! Boost' : 'Gates ' + gates.toString(2).replaceAll('0', '').length + '/3') : section.hint
+    plate(hint, fit.w / 2, low + 14, { align: 'center', size: 21 })
+  }
   if ((R.count > 0 && R.count <= 3) || going) {
     const text = going ? 'GO' : String(Math.ceil(R.count)), f = going ? R.t : 1 - (R.count % 1)
     ctx.save()

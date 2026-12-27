@@ -14,6 +14,11 @@ const blank = new THREE.DataTexture(new Uint8Array(2), 1, 1, THREE.RGFormat)
 blank.needsUpdate = true
 /** Shared by every material. */
 export const U = {
+  uBeach: { value: 0 },
+  uCliffs: { value: 0 }, uRiver: { value: new THREE.Vector4() },
+  uCrossing: { value: new THREE.Vector4() },
+  uSection: { value: new THREE.Vector2() }, uLantern: { value: 0 }, uMotion: { value: 1 }, uPolish: { value: 1 },
+  uBrake: { value: new THREE.Vector4() },
   uAmount: { value: 0 }, uSnow: { value: 0 }, uWet: { value: 0 }, uDust: { value: 0 }, uDustC: { value: rgb('#e0b070') }, uFog: { value: 0 }, uFogC: { value: rgb('#c8d2dc') },
   uSee: { value: new THREE.Vector2(420, 900) }, uMid: { value: new THREE.Vector2() }, uSky: { value: rgb('#9fb6dc') }, uTime: { value: 0 },
   uBeams: { value: 0 }, uCars: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },
@@ -37,12 +42,12 @@ export const sprayOf = (storm) => (storm?.amt > 0.15 ? LOOKS[storm.kind].spray :
 
 /** The land's height at a spot. It comes in two parts, tall steps and what is left, to stay exact in a small texture. */
 const LAND = `
-uniform highp sampler2D uLand; uniform vec4 uBox; uniform float uTall;
+uniform float uTime, uMotion; uniform highp sampler2D uLand; uniform vec4 uBox; uniform float uTall;
 float landAt(vec2 p) { if (uTall < .5) return 0.; vec2 q = texture2D(uLand, (p - uBox.xy) / uBox.zw).rg; return q.r + q.g; }
 vec2 landTilt(vec2 p) { return uTall < .5 ? vec2(0.) : vec2(landAt(p + vec2(20., 0.)) - landAt(p - vec2(20., 0.)), landAt(p + vec2(0., 20.)) - landAt(p - vec2(0., 20.))) / 40.; }
 `
 const COMMON = `
-uniform float uAmount, uSnow, uWet, uFog, uBeams, uDust, uTime; uniform vec3 uFogC, uSky, uDustC, uRock; uniform vec2 uSee, uMid, uPlan; uniform vec4 uCars[4], uGrid; uniform sampler2D uMask, uHaze; uniform vec4 uHazeBox; uniform float uBanks, uIn, uLampOn, uEye; uniform vec3 uLamp;
+uniform float uBeach, uCliffs; uniform vec4 uRiver; uniform vec4 uCrossing, uBrake; uniform vec2 uSection; uniform float uLantern, uPolish, uAmount, uSnow, uWet, uFog, uBeams, uDust, uTime; uniform vec3 uFogC, uSky, uDustC, uRock; uniform vec2 uSee, uMid, uPlan; uniform vec4 uCars[4], uGrid; uniform sampler2D uMask, uHaze; uniform vec4 uHazeBox; uniform float uBanks, uIn, uLampOn, uEye; uniform vec3 uLamp;
 varying vec3 vAt; varying float vUp; varying vec2 vLand;
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float soft21(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y); }
@@ -53,6 +58,19 @@ const surface = (kind) => {
   const lane = kind === 'road' || kind === 'runoff'
   return `
 float pool = 0.;
+${lane ? `if (uBeach > .5) {
+  float row = floor((vMapUv.y + 50.) / 100.);
+  float d = abs(vMapUv.y - 100. * row) * 160.;
+  float ripple = soft21(vAt.xz * vec2(.032, .085));
+  float wind = soft21(vAt.xz * .011);
+  float verge = smoothstep((row > .5 ? 120. : 155.) - 58., row > .5 ? 120. : 155., d + 23. * (wind - .5));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.91, .62, .27), verge * .95);
+  diffuseColor.rgb *= .88 + .16 * wind + .11 * ripple;
+}` : ''}
+${kind === 'surf' ? `
+float wave = sin(vAt.z * .108 + sin(vAt.x * .023 + uTime) + uTime * 2.);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .99, 1.), .68 * smoothstep(.75, 1., wave));` : ''}
+${kind === 'land' ? 'diffuseColor.rgb *= .91 + .18 * soft21(vAt.xz * .007);' : ''}
 ${kind === 'land' ? `// Rock where it is steep, in layers that follow the height.
 float up = vLand.x, rock = 0.; vec3 bare = uRock;
 if (vLand.y > ${(HILLS.steep - 0.15).toFixed(2)}) {
@@ -96,6 +114,105 @@ const air = (kind) => `
     vec3 mirror = uSky * (.3 + .16 * soft21(vAt.xz * vec2(.006, .02))) + uSky * .12 * smoothstep(.86, 1., fract(soft21(vAt.xz * .09) * 7. - uTime * 2.));
     outgoingLight = mix(outgoingLight, mirror, pool * .8);
   }` : ''}
+  ${kind === 'ocean' ? `
+  // Read the coastline through the material's UVs. Ocean, breakers and
+  // receding foam all share the same moving contour as the tyre contact.
+  vec2 field = texture2D(map, vec2(vMapUv.x, 1. - vMapUv.y)).rg;
+  float inland = field.r * 1020. - 780.;
+  float tide = uCrossing.y > 0. ? uCrossing.z : -84.;
+  float depth = -200. + (tide + 200.) * field.g - inland;
+  if (uCliffs > .5) depth = -335. - inland;
+  float swell = soft21(vAt.xz * .018 + vec2(.38, -.21) * uTime);
+  depth += (swell - .5) * 13.;
+  if (depth < -58.) discard;
+  float shimmer = soft21(vAt.xz * vec2(.053, .13) - vec2(.7, .33) * uTime);
+  float crest = .5 + .5 * cos(depth * .081 + 2.4 * uTime + 4. * swell);
+  vec3 sea = mix(vec3(.16, .89, .72), vec3(.012, .52, .64), smoothstep(0., 190., depth));
+  sea = mix(sea, vec3(.008, .19, .45), smoothstep(160., 575., depth));
+  if (uCliffs > .5) sea *= vec3(.38,.64,.85);
+  sea *= .85 + .23 * swell + .12 * crest;
+  float bubbles = (1. - smoothstep(4., 21., depth)) * (.65 + .45 * shimmer);
+  bubbles += smoothstep(.84, 1.13, crest + .22 * shimmer) * (1. - smoothstep(25., 135., depth)) * .8;
+  sea = mix(sea, vec3(.97, 1., .93), min(1., bubbles + .66 * smoothstep(.86, .97, shimmer)));
+  // The strand darkens where the previous breaker receded.
+  diffuseColor.a = mix(.46 * smoothstep(-58., -14., depth), 1., smoothstep(-3., 2., depth));
+  sea = mix(vec3(.48, .23, .12), sea, smoothstep(-3., 2., depth));
+  outgoingLight = sea * (1. - .72 * uBeams) * (1. - .32 * uAmount);` : ''}
+  ${['land','runoff','road'].includes(kind) ? `
+  if (uSection.y == 5.) {
+    vec2 p = vAt.xz - uRiver.xy;
+    float bank = abs(dot(p,uRiver.zw) + 50.*sin(p.y/175.));
+    float r = soft21(vAt.xz * vec2(.065,.022) - vec2(0.,uTime*1.7));
+    // Same rounded spring and downstream pool as riverDistance in places.js.
+    float width = 1. + .65 * clamp((p.y-370.)/220.,0.,1.);
+    float edge = length(vec2(bank/width, max(0.,max(-p.y-510.,p.y-800.)))) + 9.*r;
+    vec3 water = mix(vec3(.012,.14,.23), vec3(.01,.72,.74), r);
+    water = mix(water,vec3(.89,1.,1.),min(1.,smoothstep(100.,118.,edge)+.5*smoothstep(.8,.99,r)));
+    outgoingLight = mix(outgoingLight,water*(1.-.72*uBeams),1.-smoothstep(117.,124.,edge));
+  }
+  if (uSection.y == 3.) {
+    float d = length((vAt.xz-vec2(2200.,2930.))/vec2(520.,330.));
+    float r = soft21(vAt.xz*.013);
+    vec3 ice = mix(vec3(.07,.41,.66), vec3(.52,.88,1.),r);
+    ice += .32*(1.-smoothstep(.001,.014,abs(r-.5)));
+    ${kind === 'road' ? 'ice = mix(ice,vec3(.87,.95,1.),.84);' : ''}
+    outgoingLight = mix(outgoingLight,ice*(1.-.7*uBeams),1.-smoothstep(.94,1.05,d+.08*r));
+  }` : ''}
+  ${kind === 'road' ? `
+  if (uSection.y == 1.) {
+    float lawn = 1.-smoothstep(70.,95.,abs(vMapUv.x*160./10.6-uSection.x));
+    outgoingLight = mix(outgoingLight, vec3(.22,.54,.087)*(.87+.12*cos(vMapUv.x*13.))*(1.-.7*uBeams), lawn*.92);
+  }
+  if (uLantern > .5) {
+    vec2 p = vMapUv*vec2(10.,5.);
+    p.y += .5*mod(floor(p.x),2.);
+    vec2 edge = abs(fract(p)-.5);
+    outgoingLight *= 1.13-.32*smoothstep(.435,.5,max(edge.x,edge.y));
+  }` : ''}
+  ${kind === 'inlay' ? `
+  vec2 lane = vec2(vMapUv.x * (160. / 10.6) - uSection.x, vMapUv.y * 160.);
+  vec3 ink = diffuseColor.rgb;
+  if (abs(lane.y) < 140. && ink.g < .87) {
+    if (uSection.y == 2. || uSection.y == 3.) {
+      float fleck = soft21(vAt.xz * .047);
+      if (uSection.y == 2.) {
+        float phase = lane.x * 1.5 + 2. * sin(lane.y * .07) + fleck * 3. - uTime * 4.;
+        ink = mix(vec3(.01, .32, .58), ink, .5 + .5 * sin(phase));
+        ink += vec3(.8) * smoothstep(.69, .97, sin(phase) + fleck * .2);
+      } else {
+        float crack = abs(fract((lane.x + lane.y * .06) * .12 + fleck * .14) - .5);
+        ink = ink * (.62 + fleck * .35) + .25 * (1. - smoothstep(.0, .025, crack));
+        ink += .18 * smoothstep(.78, 1., sin((vAt.x + vAt.z) * .042));
+      }
+    } else if (uSection.y == 1. || uSection.y == 4.) {
+      float centre = uSection.y == 4. ? (abs(lane.x) > 20. ? -52. : 52.) : 0.;
+      float arrow = fract((lane.x + abs(lane.y - centre) * .042) / 4.);
+      ink = mix(ink, vec3(1., .94, .7), smoothstep(.6, .66, arrow));
+    } else if (uSection.y == 5.) {
+      ink *= .8 + .3 * soft21(lane * vec2(3., .025));
+    }
+  }
+  outgoingLight = ink;` : ''}
+  ${kind === 'road' || kind === 'runoff' || kind === 'inlay' ? `
+  // Ground contact remains visible with shadow maps off. The wet streaks use
+  // car-relative coordinates, so no second camera or reflection pass is needed.
+  for (int i = 0; i < 4; i++) {
+    vec2 q = vAt.xz - uCars[i].xy;
+    float f = dot(q, uCars[i].zw), side = abs(dot(q, vec2(-uCars[i].w, uCars[i].z)));
+    outgoingLight *= .56 + .44 * smoothstep(.45, 1.25, length(vec2(f / 38., side / 23.)));
+    if (uPolish > .5 && f < -22. && f > -150. && side < 28.) {
+      float streak = (1. - smoothstep(0., 11., abs(side - 11.))) * smoothstep(-150., -26., f);
+      outgoingLight += vec3(1., .038, .009) * streak * (.14 + uWet * .85) * (.22 + uBrake[i]);
+    }
+  }
+  if (uLantern > .5 && uPolish > .5) {
+    float edge = abs(fract(vMapUv.y * .01 + .5) - .5) * 100.;
+    float glow = smoothstep(.35, 1., edge) * pow(.5 + .5 * cos(vMapUv.x * 6.), 4.);
+    outgoingLight += vec3(.95, .25, .035) * glow * (.2 + uWet * soft21(vAt.xz * vec2(.1, .32)));
+  }` : ''}
+  ${kind === 'thing' || kind === 'land' || kind === 'road' ? `
+  float luma = dot(outgoingLight, vec3(.21, .72, .07));
+  outgoingLight = max(vec3(0.), mix(vec3(luma), outgoingLight, 1.09));` : ''}
   if (uBanks > 0.) {
     // Banks with clear road between them, white from outside; inside one you see a little way round you. The lighthouse shines through.
     float d = length((vAt.xz - uMid) * vec2(1., 1.2)) + (blots(vAt.xz * .008 + uTime * .1) - .5) * 130.;
@@ -134,6 +251,7 @@ THREE.Material.prototype.onBeforeCompile = function (shader) {
   mvPosition = instanceMatrix * mvPosition;
   #endif
   mvPosition = modelMatrix * mvPosition;
+  ${kind === 'fans' ? 'mvPosition.y += uMotion * 4. * pow(max(0., sin(6. * uTime + mvPosition.x * .025 + mvPosition.z * .018)), 4.);' : ''}
   vAt = mvPosition.xyz;
   ${rigid ? 'vec2 middle = modelMatrix[ 3 ].xz; mvPosition.y += landAt(middle) + dot(landTilt(middle), mvPosition.xz - middle)' : 'mvPosition.y += landAt(mvPosition.xz)'}${kind === 'car' ? ' + uTall * 1.5' : kind === 'runoff' ? ' - uTall * 3.' : ''};
   mvPosition = viewMatrix * mvPosition;
@@ -141,7 +259,7 @@ THREE.Material.prototype.onBeforeCompile = function (shader) {
   gl_Position = projectionMatrix * mvPosition;`)
     .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n#if defined(USE_SHADOWMAP) || defined(DISTANCE)\n${rigid ? 'worldPosition.y += landAt(modelMatrix[ 3 ].xz) + dot(landTilt(modelMatrix[ 3 ].xz), worldPosition.xz - modelMatrix[ 3 ].xz);' : 'worldPosition.y += landAt(worldPosition.xz);'}\n#endif`)
     .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
-  #if defined(LAMBERT) && !defined(FLAT_SHADED)
+  #if (defined(LAMBERT) || defined(PHONG)) && !defined(FLAT_SHADED)
   {
     vec3 n = inverseTransformDirection(transformedNormal, viewMatrix);
     vUp = n.y;
@@ -191,10 +309,13 @@ export function applyWeather(place, storm, { limit, flash = 0, me = null, far = 
   place.hemi.intensity = less(C.fill, 'fill') + flash * 2.6
   place.sun.color.copy(mix(C.sun, L.sun, NIGHT.sun))
   place.sun.intensity = less(C.power, 'power')
+  U.uCliffs.value = place.cliffs ? 1 : 0
+  if (place.river) U.uRiver.value.set(...place.river)
+  U.uBeach.value = place.beach ? 1 : 0
   U.uAmount.value = t
   // Old ruts and rubber don't show through snow.
   place.rubber.opacity = 0.15 * (1 - (L.snow ?? 0) * t)
-  place.ruts.opacity = 0.45 * (1 - (L.snow ?? 0) * t * 0.85)
+  place.ruts.opacity = (place.beach ? .17 : .45) * (1 - (L.snow ?? 0) * t * 0.85)
   for (const [u, k] of [['uSnow', 'snow'], ['uWet', 'wet'], ['uDust', 'dust'], ['uFog', 'fog']]) U[u].value = (L[k] ?? 0) * t
   // Snow throws the headlights back: half as bright there, or it is only white.
   U.uBeams.value = dark ? 1 - 0.55 * (L.snow ?? 0) * t : 0

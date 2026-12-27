@@ -153,7 +153,8 @@ export const TRIMMINGS = {
     const parts = [[box(56, 1.6, 44, 0, 1.6, 0), '#f7efe2']]
     for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2) parts.push([box(11.2, 2, 11, (i - 2) * 11.2, 2, (j - 1.5) * 11), c])
     parts.push([box(18, 11, 12, -12, 8, -6), '#b9793f'], [box(20, 2.5, 14, -12, 14, -6), '#d79a55'], [ball(4, 10, 6, 6, 0), '#58a64e'], [cyl(7, 7, 1.4, 8, 14, 3.4, -9), '#ffffff'])
-    return { r: 32, h: 16, parts }
+    parts.push([bar(.65, [12, 0, 8], [12, 51, 8]), '#f8eab4'], [ball(11, 12, 55, 8), c])
+    return { r: 32, h: 67, parts }
   }),
   palm: () => ['#ef6f5a', '#35b3a6', '#f2b33d'].map((c) => {
     const parts = [[cyl(1.6, 1.6, 46, 5, 0, 23, 0), '#f7efe2'], [box(18, 2, 40, 28, 2, 6), c], [box(18, 2.4, 9, 28, 2, -4), '#f7efe2']]

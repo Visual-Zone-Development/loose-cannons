@@ -446,3 +446,51 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
 - 0.3.0: No aim help against cars, a timed block, signs that give perks, and rivals who swerve, block and go for the signs.
 - 0.2.0: Rivals, shields, the blaster's reload, and four extra weapons.
 - 0.1.0: The test track, playable on a controller through PushPlay.
+
+## Course identity and driving cues
+
+The six fixed races draw their layouts from the same generator. Palm Bay and Driftwood Coast used the same seaside setting, and Timber Valley and Pinewood Pass shared a forest. A fork could bypass a landmark entirely. Each race now has a section on common road, with a cue before entry. The weather and weapons can change without taking that section away.
+
+| Track | What to learn on lap one | What to try on lap two |
+| --- | --- | --- |
+| Picnic Park | The pink carpet leads into the existing ramp. | Straighten early and take the boost through the jump. |
+| Palm Bay | The outer forks follow the beach. The inner routes climb the dunes. | Stay right of the foam and hit the wooden ramp for a landing boost. |
+| Timber Valley | The boards let you accelerate harder and run faster. | Hold the narrow line as the road begins to turn. |
+| Driftwood Coast | The mint edge markers follow a series of bends. | Build extra drift charge and pick a release point before the reversal. |
+| Pinewood Pass | The ice down the middle has less grip. | Carry a slide across it or use the grippy shoulder to change direction. |
+| Lantern Loop | The gates alternate left, right, left. | Link all three in a lap for a longer final boost. |
+| Switchback | Pink gates appear early in the lap. | Cross the racing line for the chain while watching for traffic. |
+
+The four combat tracks keep their handling. The dusk lanterns on Test Loop, picnic blankets on Lakeside, log stacks on Forest Run and parasols on Grand Tour give players places to call out in a fight. Procedural races and battle arenas keep their own layouts.
+
+For a playtest, ask drivers to describe the bend they remember after one lap without showing the map name. On the next lap, watch whether they change line before the HUD cue. If Driftwood still blends into Palm Bay, try a sweeping lighthouse beam synchronized to the charged turns. If the two gate sequences feel alike, try splitting Switchback into two simultaneous scoring lines. These are playtest ideas.
+
+The positions, widths and rewards live in `moments.js`. Run `node --test test/*.test.mjs` after moving a feature. Check the geometry against both forks, the ramp and any new shortcuts. Compare Bare and High on the same bend with four cars, including rain at night. Hardware frame times still need measuring on Steam Deck.
+
+### Moving crossings
+
+The first car to enter the approach each lap triggers a shared change. Rivals plan around that same state. The race clock freezes during pauses. Crossing cues take priority over the usual section tip, and airborne cars pass over hazards.
+
+* **Pinewood Pass** has a signal crossing at the end of the ice. Red warns of a train that reverses direction each lap. Brake for the tail or slip past the nose. Contact takes speed and boost without trapping the car.
+* **Timber Valley** has a twelve-plank bridge on the fast line. The middle drops on lap two, then the approaches drop on lap three. Both outer lanes stay open. A car caught in the gap can drive out of the shallow ford.
+* **Palm Bay** has a moving shoreline just before the boardwalk jump. The sea reaches farther up the sand each lap. It slows the car and reduces grip, leaving a dry strip on the right.
+
+The simulation lives in `crossings.js`. The train and boards use `crossingview.js`; `land.js` draws the water using the same section coordinates and tide height.
+
+### Palm Bay
+
+The outer paths of both forks form the island boundary. The sand at the start, the beach routes and the tidal bend are at sea level. The inland routes climb towards the sandcastle. Flags mark the dune side and buoys the seaward limit. The existing course centre lines, lap checkpoints and gun shortcut are retained.
+
+`island.js` calculates the distance inland for the terrain and the sea. `beach.js` builds the ocean, shoreline markers and timber launch. The animated foam can drift a few units either side of the physical waterline. Regenerate the menu views with `node test/take-pictures.cjs http://localhost:5401 palm skies:palm` against a local game server.
+
+### Cup landscapes
+
+The main landmarks follow the driving sections in `moments.js`. Course props are placed in `places.js` before the remaining roadside scenery. The same camera clearance check applies to the festival balloons and village buildings. Calm mode holds the balloons still.
+
+- Picnic Park opens onto a striped lawn. The pink boost releases confetti and lifts the festival balloons for the rest of the lap.
+- Timber Valley crosses a winding river. Two fixed wooden lanes flank the collapsing centre boards.
+- Driftwood Coast uses its outside forks to define the cliffs and surf. The inside roads climb above the coastal shelf.
+- Pinewood Pass levels out at a frozen lake. Poles mark the course, with extra grip outside the centre lane before the level crossing.
+- Lantern Loop uses stone paving, glowing shop windows and paired shrine posts. The lights turn mint as the player links the gates.
+
+The renderer uses the same course positions for menu shots. Run `node test/take-pictures.cjs http://localhost:5401 timber skies:timber` to refresh one course and its weather variants.

@@ -1,3 +1,5 @@
+import { tideEdge } from './crossings.js'
+import { MOMENTS } from './moments.js'
 // Draws the race in 3D: the camera, the cars, everything that moves, and the effects. The track
 // itself is scene.js and the models models.js. Nothing here changes the game; it only looks at it.
 import { KART, LIMIT, TUNING, clamp, lerp, targets, trackId, wrap } from './sim.js'
@@ -345,7 +347,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
     if (e === 'lifted' || e === 'dropped') burst(12, a.s.x, a.s.y, 170, 0.5, 7, ['#c9ff9a', '#ffffff'], 12)
     if (e === 'struck' && a.id === 0) trauma = Math.min(1, trauma + 0.6)
     if (e === 'dent') burst(14, a, b, 230, 0.4, 7, ['#fff4ee', '#e23a28', PINK], 26)
-    if (e === 'strip') burst(8, a.s.x, a.s.y, 200, 0.35, 6, ['#ff7a1f', '#ffffff'], 10)
+    if (e === 'strip' && trackId === 'picnic') burst(32, a.s.x, a.s.y, 320, .8, 8, ['#ff247a', '#ffdf17', '#54ffdf'], 24)
+    else if (e === 'strip') burst(8, a.s.x, a.s.y, 200, 0.35, 6, ['#ff7a1f', '#ffffff'], 10)
     if (e === 'land') {
       if (a.id === 0) trauma = Math.min(1, trauma + 0.25)
       burst(12, a.s.x, a.s.y, 190, 0.4, 9, ['#f1e6ea', '#ffffff'], 6)
@@ -423,6 +426,11 @@ export function createView(canvas, { quality = 'high' } = {}) {
     markCount = 0
     markGeometry.setDrawRange(0, 0)
     lastMark = []
+    for (const c of cars) {
+      c.mud = 0
+      c.flecks.visible = false
+      c.lacquer.color.set(0xffffff)
+    }
     parts = []
     gusts = []
     trauma = flash = 0
@@ -452,6 +460,12 @@ export function createView(canvas, { quality = 'high' } = {}) {
     // As many puffs a second whatever the frame rate.
     if (Math.random() > dt * (feel === TUNING ? 60 : 100) * tier.puffs) return
     const o = Math.random() < 0.5 ? -14 : 14, a = rx - n * o, b = ry + c * o
+    if (!spray && trackId === 'palm' && sp > 180) puff(a, b, -s.vx * .1, -s.vy * .1, .32, marking ? 10 : 5, cars[id].wetSand ? '#d6ffff' : '#ffe2aa', 5, 22)
+    if (!spray && sp > 180 && (trackId === 'timber' || trackId === 'forest')) {
+      puff(a, b, -s.vx * .09, -s.vy * .09, .42, marking ? 13 : 7, '#de9e5d', 5, 23)
+      if (marking) puff(a, b, -s.vx * .19 + o * 6, -s.vy * .19, .23, 3, '#81512f', 6, 55)
+    }
+    if (marking && !spray && sp > 400 && Math.random() < .32) puff(a, b, -c * 140, -n * 140, .16, 3, '#ffb545', 5, 40)
     if (s.grass && sp > 80) puff(a, b, -s.vx * 0.15, -s.vy * 0.15, 0.5, 9, '#c89a62')
     else if (marking && feel === TUNING) puff(a, b, -s.vx * 0.08, -s.vy * 0.08, 0.6, 10, '#f1e6ea')
     else if (marking) {
@@ -814,6 +828,16 @@ export function createView(canvas, { quality = 'high' } = {}) {
     for (const c of cars) c.group.visible = c.ring.visible = c.bumper.visible = false
     list.forEach((car, i) => {
       const [cx, cy, ch] = pose(car.s)
+      const model = cars[car.id]
+      model.wetSand = car.inCrossing
+      model.brakeLights.visible = Boolean(car.braking)
+      if (world?.storm?.kind === 'mud' && world.storm.amt > .1 && !(car.air > 0)) {
+        model.mud = Math.min(.52, model.mud + dt * world.storm.amt * Math.hypot(car.s.vx, car.s.vy) * .000055)
+        const count = Math.floor(model.mud * 60)
+        model.flecks.visible = count > 0
+        model.flecks.geometry.setDrawRange(0, count * 60)
+        model.lacquer.color.setRGB(1 - model.mud * .32, 1 - model.mud, 1 - model.mud * 1.3)
+      }
       drawCar(car.id, car, cx, cy, ch, world)
       if (dt > 0) trail(car.s, cx, cy, ch, i, dt, world?.race ? { feel: KART.feel, height: car.height, jet: car.jet, using: car.using, slung: car.slung > 0 } : {})
     })
@@ -822,6 +846,12 @@ export function createView(canvas, { quality = 'high' } = {}) {
     aimLine.visible = Boolean(s.aiming) && !(world?.race && me.gun?.kind === 'mines') && (!world?.race || Boolean(me.gun)) && !(me && (me.spin > 0 || me.charge > 0 || me.spot))
     aimLine.position.set(x, 0, y)
     aimLine.rotation.y = -s.aim
+    const crossing = world?.race?.crossing
+    place.animate?.(cam, world?.cars[0], clock, calm)
+    place.crossing?.(crossing, cam, puff, dt)
+    if (crossing && crossing.kind !== 'train') {
+      U.uCrossing.value.set(crossing.k, crossing.reach, crossing.kind === 'tide' ? tideEdge(crossing) : -300, crossing.age)
+    } else U.uCrossing.value.set(0, 0, 0, 0)
     if (world) drawWorld(world, dt)
     events(world, dt, { puff })
     // The ground shaking, without the shake for anyone who asked for calm.
@@ -831,7 +861,16 @@ export function createView(canvas, { quality = 'high' } = {}) {
     if (struck && (struck.t -= dt) <= 0) struck = null
     bolt3.visible = Boolean(struck)
     if (struck) bolt3.position.set(struck.x, 4, struck.y)
+    U.uSection.value.set(MOMENTS[trackId]?.k ?? 0, MOMENTS[trackId]?.surface ?? 0)
+    U.uLantern.value = trackId === 'lantern' ? 1 : 0
+    U.uPolish.value = name === 'bare' || name === 'low' ? 0 : 1
+    if (place.halo) place.halo.visible = Boolean(U.uPolish.value)
+    U.uMotion.value = calm ? 0 : 1
     U.uTime.value = clock
+    U.uCars.value.forEach((q, i) => {
+      if (i >= list.length) q.set(-10000, -10000, 1, 0)
+      U.uBrake.value.setComponent(i, list[i]?.braking ? 1 : 0)
+    })
     U.uMid.value.set(cam.x, cam.y)
     list.forEach((c, i) => U.uCars.value[i].set(...pose(c.s).slice(0, 2), Math.cos(c.s.h), Math.sin(c.s.h)))
     // Less of a flash for anyone who asked for calm.
