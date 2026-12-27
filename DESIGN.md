@@ -250,7 +250,7 @@ violet, and pictures from the game. `menus.js` draws them; every one is still a 
 - **Calm** (the owner, 2026-12-26: the menus had become crowded and overwhelming). A screen asks one thing; what isn't needed to answer it isn't there. Before adding a row or a
   line to a screen, look for where it could go instead.
 - **Title:** Race now (straight into the last cup, track or battle), three pictures for Cups, Race and Battle, and Settings and Quit small in the corner. The first item has to
-  start play in one press, which is why Race now is there; for its first second the title takes only that, so a stick leaning as the game opens moves nothing. *Play online* joins them when there is something behind it.
+  start play in one press, which is why Race now is there; in its first moment the title takes no stick, so one leaning as the game opens moves nothing. *Play online* joins them when there is something behind it.
 - **Settings → Driving** holds difficulty, steering, guns, storms, rivals, the car for single races and the practice tracks. They are the game's own saves, so the
   screen is made afresh whenever it opens.
 - **The weapon for a cup:** one large, with its name and a line; all eight as plain symbols under it.
@@ -259,7 +259,7 @@ violet, and pictures from the game. `menus.js` draws them; every one is still a 
 - **Before a race** (`map`): a picture of the track, its name, which race it is, the weather and Start. The standings are on the result. The next track is
   built while it shows (`keepLaying`, `layScene`), so starting rarely waits.
 - A red and gold sweep covers the change into a race, and stays, moving, until the road is built and its first pictures are drawn. **Starting must never stop the game:** nothing may build
-  a road in one go while a player waits (`keepLaying` in `game.js`; a battle once froze for seconds, 0.36.0 and 0.37.0).
+  a road in one go while a player waits (`keepLaying` in `game.js`; a battle once froze for seconds, 0.36.0 and 0.37.0). `test/scene.test.mjs` builds every map, arena and practice track: whatever a map gets, the other places must do without it.
 - **When something goes wrong** the game shows what, goes on if it can, and returns to the title if it can't (`trouble`).
 - Pictures are in `pictures/`, taken from the game by `test/take-pictures.cjs`. **Take them again when a map or the look changes.**
 
@@ -405,7 +405,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
-- 0.38.0: The list for setting up a race, cup or battle is back (*Ready to go* was hated), with Surprise me in its own corner. Starting no longer freezes while the road is built. The sky chosen for a battle is always the one that comes.
+- 0.38.0: The list for setting up a race, cup or battle is back (*Ready to go* was hated), with Surprise me in its own corner. Battles run again: the arenas had no moving scenery, and the new kind on the maps stopped every picture. Starting no longer freezes while the road is built. The sky chosen for a battle is always the one that comes.
 - 0.37.0: Calmer menus, picked from working mock-ups: pictures on the title, a race ready to start with Change and Surprise me beside it, one weapon at a time, and only the place, weather and Start before a race. The garage's settings are in Settings.
 - 0.36.0: A battle is one game. Everyone starts with twin blasters, and the other weapons are picked up in the arena.
 - 0.35.0: Battles are simpler: no garage, and guns that hit hard and never reload.

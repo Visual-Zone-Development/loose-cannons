@@ -5,7 +5,7 @@
   "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Pick your road at every fork, pick a weapon that grows as you hit people, bolt nitro, jump jets or twin guns on your car before each race, and shoot open the shortcut. Six hilly maps in two cups, with cliffs and waterfalls, each with its own landmark and its own storm, a Surprise cup with a different track every race, and a Chaos cup with earthquakes, meteors or flying saucers. Every cup starts gentle and ends wild. Or make your own: any map, by day or night, in any weather. Or battle for the crown in two arenas: keep it to score, wreck the carrier to take it. On four more tracks you can fight as well. Duel with charged shots everyone sees coming, set off traps beside the track, or lob bombs where they are about to be. This is a test build: try it all and tune the car until it feels right.",
   "version": "0.38.0",
   "whatsNew": {
-    "0.38.0": "The old way of setting up a race or battle is back. Battles no longer freeze as they start, and always have the sky you picked",
+    "0.38.0": "Fixed: battles froze as they started. The old way of setting up a race or battle is back, and a battle always has the sky you picked",
     "0.37.0": "Calmer menus: three pictures to play from, one weapon at a time, and Surprise me on its own button. The garage options are now in Settings",
     "0.36.0": "Battles are now one quick game: everyone starts with twin blasters, and rockets, mines, boomerangs and more lie about the arena to pick up",
     "0.35.0": "Battles are simpler and hit harder: guns never need reloading, a few good shots wreck a car, and there are no parts to pick between rounds",

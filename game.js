@@ -1063,11 +1063,13 @@ function playerEvent(e) {
   }
 }
 
-/** The title's first moment takes only A, a click or a tap: a stick already leaning as the game opens would move off Race now.
+/** The title's first moment takes no stick: one already leaning as the game opens would move off Race now.
  * One that leans on after that counts once it has been let go. */
 let opening = 1.6
 const calmInput = Object.create(input, { navX: { value: 0 }, navY: { value: 0 }, pressed: { value: (b) => b === 'a' && input.pressed(b) } })
 const still = (dt) => {
+  // The D-pad and the arrow keys are meant.
+  if (['up', 'down', 'left', 'right'].some((b) => input.pressed(b))) opening = 0
   if (opening > 0 && (opening -= dt) <= 0 && Math.hypot(input.x, input.y) > 0.3) opening = 1e-6
   return opening > 0
 }
