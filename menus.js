@@ -122,19 +122,19 @@ export function createRaceDay({ ui, fit }) {
   }
   const BACK = () => ({ x: right() - 236, y: top() + 32, w: 196, h: 66 })
 
-  /** One row of a list: its name, and what it is set to between two arrows. */
-  function rowItem(ctx, it, r, on, hover, display) {
+  /** One row of a list: its name, and what it is set to between two arrows. `shows` is a value without arrows, for a row that opens something. split: how far along the values start. */
+  function rowItem(ctx, it, r, on, hover, display, split = 0.5) {
     const d = r.h * LEAN, colour = on ? INK : '#fff', mid = r.y + r.h / 2 + 2, size = Math.min(ui.px(38), r.h * 0.6)
     slab(ctx, r.x, r.y, r.w - d, r.h, on ? GOLD : hover ? '#40366cee' : `${INK}d8`)
     ctx.globalAlpha = it.disabled ? 0.4 : 1
-    const value = it.type ? display(it) : ''
+    const value = it.type ? display(it) : it.shows ?? ''
     const glyph = on && !value ? ui.glyph(ctx, 'a', -9999, -9999) || 0 : 0
     const room = r.w - d * 2 - 56
-    write(ctx, it.label, r.x + d + 24, mid, { size, colour, fixed: true, max: value ? room * 0.46 : room - (glyph ? glyph + 12 : 0) })
+    write(ctx, it.label, r.x + d + 24, mid, { size, colour, fixed: true, max: value ? room * (split - 0.04) : room - (glyph ? glyph + 12 : 0) })
     if (glyph) ui.glyph(ctx, 'a', r.x + r.w - d - glyph - 20, mid - 2, { bg: INK, fg: GOLD })
     if (value) {
       // The arrows stay put whatever the words between them.
-      const a = r.x + d + 24 + room * 0.5, b = r.x + r.w - d - 26
+      const a = r.x + d + 24 + room * split, b = r.x + r.w - d - 26
       if (it.type) {
         write(ctx, '‹', a, mid - 3, { size: size * 1.1, colour, fixed: true })
         write(ctx, '›', b, mid - 3, { size: size * 1.1, colour, fixed: true, align: 'right' })
@@ -155,50 +155,39 @@ export function createRaceDay({ ui, fit }) {
     }
   }
 
-  // Until a new picture has arrived the last one stays.
-  let last = null
-  /** The picture of a race being set up, dark at the foot, and for a cup its three races along the top. */
-  function scene(ctx, m) {
-    if (picture(m.picture)) last = m.picture
-    fill(ctx, last ?? m.picture, 0, 0, fit.w, fit.h, 0.5, INK)
-    shade(ctx)
-    if (m.races) races(ctx, m.races, left() + 40, top() + 32, right() - 276 - left() - 40, 80)
-  }
-  /** A race, cup or battle ready to start: items `start`, `change`, `luck` in a corner of its own, and `back`. about(): { name, line, picture } and, for a cup, { races }. */
-  function ready(about) {
-    return {
-      nav: 'row',
-      rect(i, { items }) {
-        const y = bottom() - 130
-        return { start: { x: left() + 60, y, w: 440, h: 88 }, change: { x: left() + 514, y, w: 280, h: 88 }, luck: { x: right() - 420, y: y + 9, w: 380, h: 70 }, back: BACK() }[items[i].id]
-      },
-      draw(ctx, { menu, hovered, rect }) {
-        const m = about(), y = bottom() - 160 - ui.px(36) / 2
-        scene(ctx, m)
-        write(ctx, m.line, left() + 76, y, { size: 36, colour: GOLD, max: right() - left() - 140 })
-        write(ctx, m.name.toUpperCase(), left() + 66, y - ui.px(36) / 2 - 58, { face: 'Race Black', size: 96, fixed: true, max: right() - left() - 130 })
-        menu.items.forEach((it, i) => button(ctx, rect(i), it.label, it === menu.selected, hovered === i, { size: it.id === 'back' || it.id === 'luck' ? 28 : 38, key: it.id === 'luck' && 'y' }))
-      }
-    }
-  }
-  /** One question about it at a time: what is asked, the answer large, and an arrow at each side. Items are the choice itself, `ok` and `back`. */
-  function ask(about) {
+  /**
+   * A race of your own making, set up over a picture of it: a list down the left, `back` at the top right and `luck` at the bottom right.
+   * about(): { title, picture, say, best } and, for a cup, { races } as races() takes them.
+   */
+  function live(about) {
+    const list = rows({ x: 146, from: () => top() + 146, foot: 22, wide: 560, tall: 84 })
+    // Until a new picture has arrived the last one stays.
+    let last = null
     return {
       nav: 'list',
-      rect: (i, { items }) => (items[i].id === 'back' ? BACK() : items[i].id === 'ok' ? { x: right() - 340, y: bottom() - 130, w: 300, h: 88 } : { x: left() + 20, y: fit.h * 0.36, w: right() - left() - 40, h: 110 }),
+      rect: (i, { items }) => {
+        if (items[i].id === 'back') return BACK()
+        if (items[i].id === 'luck') return { x: right() - 404, y: bottom() - 104, w: 380, h: 70 }
+        const down = items.filter((it) => it.id !== 'back' && it.id !== 'luck')
+        return list.rect(down.indexOf(items[i]), { items: down })
+      },
       draw(ctx, { menu, hovered, rect, display }) {
-        scene(ctx, about())
-        menu.items.forEach((it, i) => {
-          const r = rect(i)
-          if (it.type) {
-            for (const [x, sign] of [[r.x, '‹'], [r.x + r.w - 110, '›']]) {
-              slab(ctx, x, r.y, 86, r.h, hovered === i ? '#40366ce6' : `${INK}d8`)
-              write(ctx, sign, x + 55, r.y + r.h / 2 - 4, { size: 74, fixed: true, align: 'center' })
-            }
-            write(ctx, it.label, left() + 76, bottom() - 176, { size: 34, colour: GOLD, max: 500 })
-            write(ctx, display(it).toUpperCase(), left() + 66, bottom() - 88, { face: 'Race Black', size: 84, fixed: true, max: right() - left() - 440 })
-          } else button(ctx, r, it.label, it.id === 'ok', hovered === i, { size: it.id === 'ok' ? 38 : 28 })
-        })
+        const m = about()
+        if (picture(m.picture)) last = m.picture
+        fill(ctx, last ?? m.picture, 0, 0, fit.w, fit.h, 0.5, INK)
+        const g = ctx.createLinearGradient(0, 0, fit.w * 0.68, 0)
+        g.addColorStop(0, `${INK}d8`)
+        g.addColorStop(1, `${INK}00`)
+        ctx.fillStyle = g
+        ctx.fillRect(0, 0, fit.w, fit.h)
+        slab(ctx, left() - 200, 0, 200 + 410, top() + 118, RED)
+        write(ctx, m.title.toUpperCase(), left() + 34, top() + 62, { face: 'Race Black', size: 50, fixed: true, max: 366 })
+        if (m.races) races(ctx, m.races, left() + 470, top() + 28, right() - 262 - left() - 470, 80)
+        menu.items.forEach((it, i) => (it.id === 'back' || it.id === 'luck' ? button(ctx, rect(i), it.label, it === menu.selected, hovered === i, { size: 28, key: it.id === 'luck' && 'y' }) : rowItem(ctx, it, rect(i), it === menu.selected, hovered === i, display, 0.36)))
+        // Over that corner, on a dark edge so that it reads on snow too.
+        const words = [m.say, m.best].filter(Boolean), tall = 30 + words.length * ui.px(27) * 1.4, wide = 430, y = bottom() - 124 - tall
+        slab(ctx, right() - wide - tall * LEAN, y, wide + 200, tall, `${INK}d8`)
+        words.forEach((w, i) => write(ctx, w, right() - 34, y + 15 + ui.px(27) * 1.4 * (i + 0.5), { size: 27, colour: i ? '#ffc069' : '#fff', align: 'right', max: wide - 60 }))
       }
     }
   }
@@ -478,7 +467,7 @@ export function createRaceDay({ ui, fit }) {
   }
 
   return {
-    slab, write, lines, fill, bands, rows, ready, ask, cards, map, guns, garage, races, home,
+    slab, write, lines, fill, bands, rows, live, cards, map, guns, garage, races, home,
     /** Over a picture or the race itself: dark from the left, the bands, a heading. */
     side(ctx, heading, { back = 0.94, size = 92 } = {}) {
       const g = ctx.createLinearGradient(0, 0, fit.w, 0)
@@ -489,6 +478,11 @@ export function createRaceDay({ ui, fit }) {
       ctx.fillRect(0, 0, fit.w, fit.h)
       bands(ctx)
       write(ctx, heading.toUpperCase(), left() + 134, top() + 104, { face: 'Race Black', size, fixed: true, max: fit.w * 0.62 })
+    },
+    /** Over the sweep while it covers the screen and something is still being built: what for, and bars that keep moving. */
+    wait(ctx, words, t) {
+      write(ctx, words.toUpperCase(), fit.w / 2, fit.h / 2 - 34, { face: 'Race Black', size: 64, fixed: true, align: 'center', max: fit.w - 160 })
+      for (let i = 0; i < 5; i++) slab(ctx, fit.w / 2 - 170 + i * 68, fit.h / 2 + 36, 48, 26, Math.floor(t * 6) % 5 === i ? GOLD : `${INK}70`)
     },
     /** A red and gold sweep across the screen. f: 0 clear, 0.5 covered, 1 clear again. */
     wipe(ctx, f) {

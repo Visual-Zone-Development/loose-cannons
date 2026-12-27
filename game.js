@@ -75,7 +75,7 @@ const state = {
   screen: 'title', // title | cups | races (a cup's three) | single (a race of your own, a cup of three, or a battle) | guns (the weapon for a cup) | shop (the garage before each of its races) | map (just before a race) | garage | playing | paused | settings | gameover (the race's result)
   from: 'title', // where Settings returns to
   own: 'race', // on the single screen: setting up a 'race', a whole 'cup' or a 'battle'
-  ask: null, // there: which question of Change is up
+  carFrom: 'single', // where the car for single races was opened from: its row there, or 'settings'
   race: 0, // which of that cup's races is in hand
   setup: false // the Car setup panel, over the pause screen
 }
@@ -280,9 +280,9 @@ function* build(place) {
   yield
   yield* view.prepare()
 }
-/** Get on with it for a few milliseconds, or all the way. */
-function keepLaying(all = false) {
-  const until = performance.now() + 7
+/** Get on with it for this many milliseconds, or all the way. */
+function keepLaying(all = false, much = 7) {
+  const until = performance.now() + much
   do if (laying.steps.next().done) return void (laying = null)
   while (all || performance.now() < until)
 }
@@ -357,13 +357,15 @@ function openRaces(id) {
 const noteOf = (id) => MAPS.find((q) => q.id === id)?.note ?? TRACK_NOTES[id] ?? ''
 const mapMenu = createMenu([{ id: 'start', label: 'Start race' }, { id: 'back', label: 'Back' }], { style: 'console' })
 /**
- * The screen for a race of the player's own, for their own cup, or for a battle (state.own): a picture of it, ready to start, and Change to be asked about it. Every change shows at once.
+ * The screen for a race of the player's own, for each race of their own cup, or for a battle (state.own): rows over a picture of it. Every change shows at once.
  */
 const inHand = () => (state.own === 'cup' ? save.data.mine[state.race] : save.data[state.own === 'battle' ? 'battle' : 'single'])
 const setRace = (key) => (v) => {
   const q = inHand(), map = q.map
   q[key] = v
   if (key === 'map' && v !== map) laySingle()
+  // A cup or a battle in hand took its skies when it was made: once more, with what they are now.
+  else if (CUPS[save.data.track]?.skies) startCup()
   save.save()
   showSingle()
 }
@@ -373,12 +375,12 @@ const mapItem = choice('map', 'Map', MAPS.map((q) => ({ value: q.id, label: q.na
 const arenaItem = choice('map', 'Arena', ARENAS.map((q) => ({ value: q.id, label: q.name })), setRace('map'))
 const hourItem = choice('hour', 'Time', Object.entries(HOURS).map(([value, { name }]) => ({ value, label: name })), setRace('hour'))
 const skyItem = choice('sky', 'Sky', SKIES.map((q) => ({ value: q.id, label: q.name })), setRace('sky'))
+/** What is on the car for single races, in a few words. */
+const carItem = { id: 'car', label: 'Your car', get shows() { const { gun, speed, extra } = save.data.kit; return save.data.guns ? [WARES[gun || 'blaster'], WARES[speed], WARES[extra]].filter(Boolean).map((q) => q.name).join(', ') : 'No guns' } }
 const luckItem = { id: 'luck', label: 'Surprise me' }, backItem = { id: 'back', label: 'Back' }
-/** Ready to start, or to be changed: one question at a time, each a menu of its own around the choice itself. */
-const readyMenus = Object.fromEntries([['race', 'Start race'], ['cup', 'Start cup'], ['battle', 'Start battle']].map(([own, label]) => [own, createMenu([{ id: 'start', label }, { id: 'change', label: 'Change' }, luckItem, backItem], { style: 'console' })]))
-const okItem = { id: 'ok', label: 'Next' }
-const questions = () => ({ race: [mapItem, hourItem, skyItem], cup: [raceItem, mapItem, hourItem, skyItem], battle: [arenaItem, hourItem, skyItem] })[state.own]
-const askMenus = new Map([raceItem, mapItem, arenaItem, hourItem, skyItem].map((it) => [it, createMenu([it, okItem, backItem], { style: 'console' })]))
+const makeRaceMenu = () => createMenu([mapItem, hourItem, skyItem, levelItem, carItem, { id: 'start', label: 'Start race' }, luckItem, backItem], { style: 'console' })
+const makeCupMenu = () => createMenu([raceItem, mapItem, hourItem, skyItem, levelItem, { id: 'start', label: 'Start cup' }, luckItem, backItem], { style: 'console' })
+const makeBattleMenu = () => createMenu([arenaItem, hourItem, skyItem, levelItem, { id: 'start', label: 'Start battle' }, luckItem, backItem], { style: 'console' })
 /** Put the rows and the picture in step with the race in hand. */
 function showSingle() {
   const q = inHand()
@@ -395,51 +397,26 @@ function laySingle() {
   else if (state.race === 0 || save.data.track !== 'mine') pickTrack('mine')
 }
 function openSingle(own = 'race') {
-  Object.assign(state, { own, race: 0, ask: null, screen: 'single' })
+  Object.assign(state, { own, race: 0, screen: 'single' })
   const menu = singleMenu()
   menu.select('start')
   if (save.data.track !== ({ cup: 'mine', battle: 'battle' }[own] ?? save.data.single.map) || cup?.race) laySingle()
   showSingle()
 }
 function aboutSingle() {
-  const q = inHand(), cups = state.own === 'cup'
+  const q = inHand(), own = state.own, best = own === 'race' && save.data.best[raceKey(q.map, q)], chips = own === 'cup' && save.data.mine
   return {
-    name: cups && state.ask === null ? CUPS.mine.name : TRACKS[q.map].name, line: cups ? 'Three races, worse every time' : skyName(q), picture: pictureOf(q),
-    ...(cups ? { races: save.data.mine.map((r, i) => ({ name: TRACKS[r.map].name, line: skyName(r), picture: pictureOf(r), now: state.ask !== null && i === state.race })) } : {})
+    title: { race: 'Single race', cup: CUPS.mine.name, battle: 'Battle' }[own], picture: pictureOf(q), say: own === 'battle' && q.sky === 'dry' ? 'Nothing but the crown' : SKIES.find((s) => s.id === q.sky).tip,
+    best: own === 'cup' ? 'Worse every race' : own === 'battle' ? (save.data.won.battle ? wins(save.data.won.battle) : '') : best ? `Best: ${best.toFixed(2)}` : '',
+    ...(chips ? { races: chips.map((r, i) => ({ name: TRACKS[r.map].name, line: skyName(r), picture: pictureOf(r), now: i === state.race })) } : {})
   }
-}
-/** Change: from question to question, and back to where it starts. */
-function askNext(by) {
-  const to = state.ask + by
-  state.ask = to < 0 || to >= questions().length ? null : to
-  if (state.ask !== null) okItem.label = state.ask === questions().length - 1 ? 'Done' : 'Next'
-  else {
-    state.race = 0
-    showSingle()
-    if (by > 0) singleMenu().select('start')
-  }
-}
-function asking() {
-  const menu = singleMenu(), it = questions()[state.ask]
-  menu.select(it.id)
-  // A goes on; left and right are what changes the answer.
-  if (input.pressed('a')) return sounds.event(['pick']), askNext(1)
-  const was = it.value, choice = menu.update(input)
-  if (it.value !== was) sounds.event(['move'])
-  if (choice) sounds.event([choice === 'back' ? 'back' : 'pick'])
-  if (choice === 'ok') askNext(1)
-  if (choice === 'back') askNext(-1)
 }
 function choosingRace(dt) {
-  if (state.ask !== null) return asking()
   // Surprise me has a button of its own, wherever the choice is.
   const lucky = input.pressed('y'), choice = turn(singleMenu(), dt) ?? (lucky ? 'luck' : null)
   if (lucky) sounds.event(['pick'])
   if (choice === 'back') state.screen = state.own === 'cup' ? 'cups' : 'title'
-  if (choice === 'change') {
-    state.ask = -1
-    askNext(1)
-  }
+  if (choice === 'car') Object.assign(state, { screen: 'garage', carFrom: 'single' })
   if (choice === 'luck') {
     if (state.own === 'cup') save.data.mine = surpriseCup(save.data.mine)
     else if (state.own === 'battle') save.data.battle = surpriseBattle(save.data.battle)
@@ -451,7 +428,10 @@ function choosingRace(dt) {
   }
   if (choice !== 'start') return
   if (state.own === 'race') return sweepTo(drive)
-  if (state.own === 'battle') return save.data.track === 'battle' || pickTrack('battle'), sweepTo(drive)
+  if (state.own === 'battle') {
+    if (save.data.track !== 'battle') pickTrack('battle')
+    return sweepTo(drive)
+  }
   // Afresh, with the three as they are now.
   pickTrack('mine')
   goShopping()
@@ -522,9 +502,9 @@ cupsMenu.place({ look: look.cards((on) => ({ title: 'Choose your cup', foot: on.
 mapMenu.place({ look: look.map(aboutRace) })
 pauseMenu.place({ look: look.rows({ from: middle(196), foot: 40, wide: 480 }) })
 for (const m of [raceSetupMenu, kitMenu]) m.place({ look: look.rows({ x: 122, from: middle(196), foot: 130, wide: 760 }) })
-const singleMenu = () => (state.ask === null ? readyMenus[state.own] : askMenus.get(questions()[state.ask]))
-for (const m of Object.values(readyMenus)) m.place({ look: look.ready(aboutSingle) })
-for (const m of askMenus.values()) m.place({ look: look.ask(aboutSingle) })
+const ownMenus = { race: makeRaceMenu(), cup: makeCupMenu(), battle: makeBattleMenu() }
+const singleMenu = () => ownMenus[state.own]
+for (const m of Object.values(ownMenus)) m.place({ look: look.live(aboutSingle) })
 overMenu.place({ look: look.rows({ x: 30, from: (n) => fit.h - fit.safe.bottom - 40 - n * (n > 2 ? 66 : 86), foot: 40, wide: 440 }) })
 
 /**
@@ -667,7 +647,7 @@ function aboutShop() {
 }
 /** Back to where the cup in hand was chosen. */
 function beforeCup() {
-  if (cup.skies) Object.assign(state, { own: 'cup', race: 0, ask: null, screen: 'single' }), showSingle()
+  if (cup.skies) Object.assign(state, { own: 'cup', race: 0, screen: 'single' }), showSingle()
   else if (cup.maps) openRaces(cup.id)
   else state.screen = 'cups'
 }
@@ -754,10 +734,13 @@ function toTitle(focus = 'play') {
   titleMenu.select(focus)
   state.screen = 'title'
 }
-/** A sweep across the screen into and out of a race; act happens while it is covered. */
+/**
+ * A sweep across the screen into and out of a race; act happens while it is covered. It stays covered, and goes on moving, until the road is built, and for
+ * the first pictures of it, which take the longest: starting must never stop the game. wait: how long it has been held; hold: pictures still to go.
+ */
 let sweep = null
 function sweepTo(act) {
-  sweep ??= { t: 0, act }
+  sweep ??= { t: 0, act, wait: 0, hold: 2 }
 }
 const SWEEP = 0.24
 function openSettings(from) {
@@ -834,8 +817,8 @@ function play(dt) {
   const t = world.t
   advance(dt, I, style, world.race ? KART : TUNING.car)
   if (world.t !== t) rightClick = false
-  for (const e of world.ev) playerEvent(e)
-  world.ev.length = 0
+  // Taken off the list first: one that went wrong would otherwise come back every frame, and stop the game for good.
+  for (const e of world.ev.splice(0)) playerEvent(e)
   if (world.race) raceTurn(dt)
 }
 /** Once a frame in a race: feel each stage of the drift, and show the result a moment after the line. */
@@ -1078,9 +1061,14 @@ function playerEvent(e) {
   }
 }
 
-/** The title's first moment takes only A, a click or a tap: a stick already leaning as the game opens would move off Race now. */
-let opening = 1.2
+/** The title's first moment takes only A, a click or a tap: a stick already leaning as the game opens would move off Race now.
+ * One that leans on after that counts once it has been let go. */
+let opening = 1.6
 const calmInput = Object.create(input, { navX: { value: 0 }, navY: { value: 0 }, pressed: { value: (b) => b === 'a' && input.pressed(b) } })
+const still = (dt) => {
+  if (opening > 0 && (opening -= dt) <= 0 && Math.hypot(input.x, input.y) > 0.3) opening = 1e-6
+  return opening > 0
+}
 /** One frame of a menu, with a tick as the choice moves and a note as one is made. */
 function turn(menu, dt, by = input) {
   const was = menu.selected, choice = menu.update(by, dt)
@@ -1092,16 +1080,19 @@ function update(dt) {
   if (sweep) {
     sweep.t += dt
     if (sweep.act && sweep.t >= SWEEP) {
+      sweep.t = SWEEP
+      sweep.wait += dt
+      if (laying) return keepLaying(false, 24)
       sweep.act()
-      Object.assign(sweep, { act: null, t: SWEEP })
-    }
+      sweep.act = null
+    } else if (!sweep.act && sweep.hold-- > 0) sweep.t = SWEEP
     if (sweep.t >= SWEEP * 2) sweep = null
     if (sweep?.act) return
   }
   if (laying && state.screen !== 'playing' && state.screen !== 'paused') keepLaying()
   switch (state.screen) {
     case 'title': {
-      const choice = turn(titleMenu, dt, (opening -= dt) > 0 ? calmInput : input)
+      const choice = turn(titleMenu, dt, still(dt) ? calmInput : input)
       if (choice === 'play') sweepTo(drive)
       if (choice === 'cups') state.screen = 'cups'
       if (choice === 'single') openSingle()
@@ -1152,12 +1143,12 @@ function update(dt) {
       shopping()
       return
     case 'garage':
-      if (turn(kitMenu, dt) === 'back') openSettings('title')
+      if (turn(kitMenu, dt) === 'back') state.carFrom === 'settings' ? openSettings('title') : (state.screen = 'single')
       return
     case 'settings': {
       const choice = settingsScreen.update(input, dt)
       if (choice === 'practice') openRaces('practice')
-      if (choice === 'car') state.screen = 'garage'
+      if (choice === 'car') Object.assign(state, { screen: 'garage', carFrom: 'settings' })
       if (choice === 'back') state.screen = state.from
       return
     }
@@ -1666,6 +1657,7 @@ function draw(dt) {
       drawHud()
   }
   if (sweep) look.wipe(ctx, clamp(sweep.t / (SWEEP * 2), 0, 1))
+  if (sweep?.wait > 0.12 && sweep.t === SWEEP) look.wait(ctx, 'Get ready', sweep.wait)
   canvas.style.cursor = state.screen === 'playing' ? 'crosshair' : ''
 }
 
@@ -1685,18 +1677,46 @@ function drawDebug() {
 // The check presses Start and expects state.screen 'paused', and finds the menus here.
 window.__game = { get shop() { return shop }, get shopMenu() { return shopMenu }, state, view, TUNING, save, settings, titleMenu, pauseMenu, setupMenu, raceSetupMenu, overMenu, cupsMenu, mapMenu, get singleMenu() { return singleMenu() }, gunsMenu, get settingsScreen() { return settingsScreen }, get racesMenu() { return racesMenu }, get laying() { return laying }, get sweep() { return sweep }, get cup() { return cup }, get pauseButton() { return pauseButton() }, get sim() { return sim }, get world() { return world }, targets }
 
+/**
+ * Something went wrong: the game goes on if it can, and back to the title if it can't, never a picture that stands still. What it was shows for a
+ * while, short enough to pass on.
+ */
+let failing = 0
+const upset = { text: '', t: 0 }
+function trouble(e, text = `Something went wrong: ${e?.message ?? e}`) {
+  if (upset.text !== text || !(upset.t > 0)) console.error(e)
+  Object.assign(upset, { text, t: 12 })
+  // Whatever the drawing was in the middle of.
+  ctx.reset?.()
+  ctx.setTransform(canvas.width / fit.w, 0, 0, canvas.height / fit.h, 0, 0)
+  if (++failing < 20 || state.screen === 'title') return
+  failing = 0
+  sweep = null
+  toTitle()
+}
+function drawUpset() {
+  plate(upset.text.slice(0, 110), fit.w / 2, fit.h - fit.safe.bottom - 70, { align: 'center', size: 20 })
+}
+stage.addEventListener('webglcontextlost', (e) => trouble(e, 'The graphics stopped. If the picture stays still, go back to the library and start the game again'))
+
 let last = performance.now()
 function frame(now) {
   requestAnimationFrame(frame)
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000))
   last = now
   fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05
-  input.update(dt)
-  update(dt)
-  sounds.update(state.screen === 'playing' ? sim : null, settings.data.motor, world.cars[0].air > 0)
-  sounds.weather(state.screen === 'playing' ? world.storm : null)
-  music.play(tuneFor(state.screen, world.crown ? nearly : Boolean(world.race) && sim.laps >= world.race.laps - 1), world)
-  draw(dt)
+  try {
+    input.update(dt)
+    update(dt)
+    sounds.update(state.screen === 'playing' ? sim : null, settings.data.motor, world.cars[0].air > 0)
+    sounds.weather(state.screen === 'playing' ? world.storm : null)
+    music.play(tuneFor(state.screen, world.crown ? nearly : Boolean(world.race) && sim.laps >= world.race.laps - 1), world)
+    draw(dt)
+    failing = 0
+  } catch (e) {
+    trouble(e)
+  }
+  if (upset.t > 0 && (upset.t -= dt) > 0) drawUpset()
   if (debug) drawDebug()
 }
 requestAnimationFrame(frame)

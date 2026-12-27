@@ -80,28 +80,27 @@ test('the weapons fit every shape and text size, and each can be reached', () =>
   for (const way of [...Array(7).fill('right'), 'up']) press(menu, way), seen.add(menu.selected.id)
   assert.equal(seen.size, GUN_IDS.length + 1, `${name}: ${[...seen]}`)
 }))
-test('a race is ready to start with one press, and Surprise me is on its own, away from Start', () => each((look, fit, name) => {
-  const menu = createMenu([{ id: 'start', label: 'Start race' }, { id: 'change', label: 'Change' }, { id: 'luck', label: 'Surprise me' }, { id: 'back', label: 'Back' }], { style: 'console' })
-  menu.place({ look: look.ready(() => ({})) })
-  sound(menu, fit, `ready, ${name}`)
-  const [start, change, luck] = all(menu)
-  assert.ok(luck.x - change.x - change.w >= 60 && luck.x - start.x - start.w > 300, name)
-  const seen = ['right', 'right', 'up'].map((way) => (press(menu, way), menu.selected.id))
-  assert.deepEqual(seen, ['change', 'luck', 'back'], name)
-  menu.select('start')
-  assert.equal(press(menu, 'a'), 'start')
-  assert.equal(press(menu, 'b'), 'back')
-}))
-test('a question about a race fits every shape and text size, and left and right change the answer', () => each((look, fit, name) => {
-  const it = { id: 'sky', label: 'Sky', type: 'choice', value: 0, options: [0, 1, 2].map((v) => ({ value: v, label: String(v) })) }
-  const menu = createMenu([it, { id: 'ok', label: 'Next' }, { id: 'back', label: 'Back' }], { style: 'console' })
-  menu.place({ look: look.ask(() => ({})) })
-  sound(menu, fit, `question, ${name}`)
-  press(menu, 'right')
-  assert.equal(menu.value('sky'), 1)
-  press(menu, 'left')
-  press(menu, 'left')
-  assert.equal(menu.value('sky'), 2)
+test('setting up a race, a cup or a battle fits every shape and text size, starts with one press, and its rows change with left and right', () => each((look, fit, name) => {
+  for (const rows of [['map', 'hour', 'sky', 'level', 'car'], ['race', 'map', 'hour', 'sky', 'level'], ['map', 'hour', 'sky', 'level']]) {
+    const row = (id) => (id === 'car' ? { id, label: 'Your car', shows: 'Blaster' } : { id, label: id, type: 'choice', value: 0, options: [0, 1, 2].map((v) => ({ value: v, label: String(v) })) })
+    const menu = createMenu([...rows.map(row), { id: 'start', label: 'Start race' }, { id: 'luck', label: 'Surprise me' }, { id: 'back', label: 'Back' }], { style: 'console' })
+    menu.place({ look: look.live(() => ({})) })
+    sound(menu, fit, `${rows}, ${name}`)
+    menu.select('start')
+    assert.equal(press(menu, 'a'), 'start')
+    // Surprise me is away from the list, in a corner of its own.
+    press(menu, 'down')
+    assert.equal(menu.selected.id, 'luck')
+    const [start, luck] = ['start', 'luck'].map((id) => menu.rect(menu.items.findIndex((it) => it.id === id)))
+    assert.ok(luck.x > start.x + start.w + 60, name)
+    press(menu, 'up')
+    press(menu, 'up')
+    assert.equal(menu.selected.id, rows.at(-1))
+    menu.select('sky')
+    press(menu, 'right')
+    assert.equal(menu.value('sky'), 1)
+    assert.equal(press(menu, 'b'), 'back')
+  }
 }))
 test('the title fits every shape and text size: a race in one press, and everything else a few directions away', () => each((look, fit, name) => {
   const card = (id) => ({ id, label: id, card: { name: id } }), base = [{ id: 'play', label: 'Race now' }, ...['cups', 'single', 'battle'].map(card), { id: 'settings', label: 'Settings' }]

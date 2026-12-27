@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.37.0*
+*Status: a test, not the game · Version: 0.38.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -186,12 +186,13 @@ mock-ups: all six kinds, and "a real change" to the driving. Rules and every num
 - A cup is all day or all night: the hour of the map that lends it its weather, or one time in three for the Surprise and Chaos cups. The old Night storm is now a thunderstorm at night.
 
 ## Races of your own
-The owner's pick of three working mock-ups (2026-12-25): one live picture; and on 2026-12-26 *Ready to go*, without the rows. `single.js` has what can be chosen, `ready` and `ask` in `menus.js` draw it.
-- **Race** (title screen): a picture of that very race, its name and its weather, and **Start** in hand, so it is one press to the last one again. **Change** asks for the map, the time
-  and the sky, one at a time: left and right change the answer, A goes on, B goes back. A battle works the same way.
+The owner's pick of three working mock-ups (2026-12-25): one live picture. On 2026-12-26 it became one picture with *Change* asking a question at a time; the owner hated that way of setting up a game, so the rows are back (0.38.0). **Leave them.**
+`single.js` has what can be chosen, `live` in `menus.js` draws it.
+- **Race** (title screen): rows over a picture of that very race: map, time, sky, difficulty, your car. **Start race** is in hand when the screen opens, so it is one press to the last one again.
+  A battle has the same rows but the car.
   Sky is clear, a storm or a disaster, never two at once. The weather builds up from lap two, as before. A map picked from a cup comes with its own hour and storm.
 - **Surprise me** changes map and sky for others, and the hour by chance. It is a button in a corner of its own, and Y.
-- **Your cup** (last card of the cups): the same screen, with one more question first: which of the three races. Each has its own map, hour and sky, gentle in the first race and at its worst in the
+- **Your cup** (last card of the cups): the same screen with one more row, for which of the three races is in hand. Each has its own map, hour and sky, gentle in the first race and at its worst in the
   third, for points, with the garage before each.
 - After a single race, **Change race** goes back to the screen. Best times are kept apart by map, hour and sky (`timeKey`); those from before still count.
 - **Pictures:** `pictures/sky/` has every map by day and night under every sky. For a new map, or a new look, run `test/take-pictures.cjs` with `skies:<map>`; a test fails while one is missing.
@@ -257,7 +258,9 @@ violet, and pictures from the game. `menus.js` draws them; every one is still a 
   straight to the map screen, with the new track's outline. Practice holds Switchback and the four fighting tracks.
 - **Before a race** (`map`): a picture of the track, its name, which race it is, the weather and Start. The standings are on the result. The next track is
   built while it shows (`keepLaying`, `layScene`), so starting rarely waits.
-- A red and gold sweep covers the change into a race.
+- A red and gold sweep covers the change into a race, and stays, moving, until the road is built and its first pictures are drawn. **Starting must never stop the game:** nothing may build
+  a road in one go while a player waits (`keepLaying` in `game.js`; a battle once froze for seconds, 0.36.0 and 0.37.0).
+- **When something goes wrong** the game shows what, goes on if it can, and returns to the title if it can't (`trouble`).
 - Pictures are in `pictures/`, taken from the game by `test/take-pictures.cjs`. **Take them again when a map or the look changes.**
 
 ## Which way round
@@ -402,6 +405,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.38.0: The list for setting up a race, cup or battle is back (*Ready to go* was hated), with Surprise me in its own corner. Starting no longer freezes while the road is built. The sky chosen for a battle is always the one that comes.
 - 0.37.0: Calmer menus, picked from working mock-ups: pictures on the title, a race ready to start with Change and Surprise me beside it, one weapon at a time, and only the place, weather and Start before a race. The garage's settings are in Settings.
 - 0.36.0: A battle is one game. Everyone starts with twin blasters, and the other weapons are picked up in the arena.
 - 0.35.0: Battles are simpler: no garage, and guns that hit hard and never reload.
