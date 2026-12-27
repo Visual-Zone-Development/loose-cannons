@@ -282,9 +282,21 @@ function* build(place) {
   yield
   yield* view.prepare()
 }
-/** Get on with it for this many milliseconds, or all the way. */
-function keepLaying(all = false, much = 7) {
-  const until = performance.now() + much
+/** What a frame costs without the building, in milliseconds, and how long the last one built for. */
+let frameCost = 16, built = 0
+/**
+ * Get on with it for this many milliseconds, or all the way. share: at least this many times what the rest of a frame costs, so that where drawing is slow
+ * the building isn't slow as well.
+ */
+function keepLaying(all = false, much = 10, share = 0.5) {
+  const from = performance.now(), until = from + Math.max(much, Math.min(500, frameCost * share))
+  try {
+    return buildUntil(all, until)
+  } finally {
+    built = performance.now() - from
+  }
+}
+function buildUntil(all, until) {
   do if (laying.steps.next().done) return void (laying = null)
   while (all || performance.now() < until)
 }
@@ -1086,12 +1098,16 @@ function update(dt) {
     if (sweep.act && sweep.t >= SWEEP) {
       sweep.t = SWEEP
       sweep.wait += dt
-      if (laying) return keepLaying(false, 24)
+      if (laying) return keepLaying(false, 24, 3)
       sweep.act()
       sweep.act = null
     } else if (!sweep.act && sweep.hold-- > 0) sweep.t = SWEEP
     if (sweep.t >= SWEEP * 2) sweep = null
-    if (sweep?.act) return
+    if (sweep?.act) {
+      // Not a moment lost on the way there.
+      if (laying) keepLaying()
+      return
+    }
   }
   if (laying && state.screen !== 'playing' && state.screen !== 'paused') keepLaying()
   switch (state.screen) {
@@ -1715,6 +1731,8 @@ let last = performance.now()
 function frame(now) {
   requestAnimationFrame(frame)
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000))
+  frameCost += (Math.max(0, now - last - built) - frameCost) * 0.4
+  built = 0
   last = now
   fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05
   try {
