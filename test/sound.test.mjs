@@ -41,14 +41,14 @@ function deaf() {
 const settle = () => new Promise((r) => setTimeout(r, 0))
 
 /** Everything the game can say happened, from the code that says it. */
-const HAPPENS = new Set(['sim', 'combat', 'tools', 'guns', 'race', 'storm', 'events', 'battle'].flatMap((f) => [...readFileSync(at(`${f}.js`), 'utf8').matchAll(/ev\.push\(\['([a-z]+)'/g)].map((m) => m[1])))
+const HAPPENS = new Set(['sim', 'combat', 'guns', 'moments', 'race', 'storm', 'events', 'battle'].flatMap((f) => [...readFileSync(at(`${f}.js`), 'utf8').matchAll(/ev\.push\(\['([a-z]+)'/g)].map((m) => m[1])))
 
 test('everything that happens in a race can be heard', async () => {
   // Said another way on screen or by another sound: a chain is a boost, an event is announced like a twist, a bolt is thunder, a storm is thunder far off.
   for (const quiet of ['chain', 'bolt', 'storm', 'event']) HAPPENS.delete(quiet)
   const audio = deaf(), sounds = createCarSounds(audio)
   await sounds.ready
-  assert.ok(HAPPENS.size > 25)
+  assert.ok(HAPPENS.size > 25, `${HAPPENS.size}`)
   for (const e of [...HAPPENS, 'stage', 'thunder', 'move', 'pick', 'back']) {
     const before = audio.started.length
     sounds.event(e === 'shot' ? [e, {}, 'blaster'] : e === 'crunch' ? [e, {}, 300] : [e, 300, {}, 0, 'tyres'])
@@ -79,16 +79,6 @@ test('a crash into a barrier is louder the harder it is', async () => {
     return Math.max(...audio.gains.slice(from).map((g) => g.gain.value))
   }
   assert.ok((await loudest(420)) > (await loudest(240)))
-})
-
-test('the blasters and what the practice tracks fire each have a shot of their own', async () => {
-  const audio = deaf(), sounds = createCarSounds(audio)
-  await sounds.ready
-  for (const kind of ['blaster', 'scatter', 'rocket', 'bouncer', 'power', 'lob', 'mine', 'trap']) {
-    const before = audio.started.length
-    sounds.event(['shot', {}, kind])
-    assert.ok(audio.started.length > before, kind)
-  }
 })
 
 test('what is out of earshot makes no sound, and the same sound never doubles up', async () => {

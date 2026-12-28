@@ -9,7 +9,7 @@ import { WAY, waySide, wayAt } from './ways.js'
 import { eventful, eventHazards, holdBack, holdCar, newEvent, pastCracks } from './events.js'
 import { climbing } from './hills.js'
 import { blind, clearLane, newStorm, stormHazards, stormHere, stormy } from './storm.js'
-import { DT, HALF, KART, LIMIT, N, S, START, TRACKS, TUNING, clamp, dirAt, near, noIn, trackId, wrap } from './sim.js'
+import { DT, HALF, KART, LIMIT, N, START, TRACKS, clamp, dirAt, near, noIn, trackId, wrap } from './sim.js'
 
 /** Every number of the race worth tuning. Seconds and world units (a car is 54 long). */
 export const RACE = {
@@ -54,7 +54,6 @@ export const TWISTS = { oil: 'Oil on the track', tyres: 'Loose tyres', strips: '
 /** Points for each place in a cup race. */
 export const POINTS = [10, 7, 4, 2]
 const GRID = [[-22, 42], [-4, -42], [-10, 42], [-16, -42]]
-export const isRace = (id = trackId) => Boolean(TRACKS[id].race)
 
 export const roll = (w) => (w.seed = (w.seed * 16807) % 2147483647) / 2147483647
 function shuffled(w, list) {
@@ -79,9 +78,6 @@ export function rampAt() {
 export function lineUp(w, round = 2, guns = false, storm = false, event = null, level = 'easy', stage = null) {
   w.level = LEVELS[level]
   w.guns = guns
-  w.pickups = []
-  w.crates = []
-  if (!guns) w.traps = []
   // Seeds close together start alike; a few turns set them apart.
   for (let i = 0; i < 6; i++) roll(w)
   // Boost strips on the ways, enough of them that either road is worth taking.
@@ -110,7 +106,7 @@ export function lineUp(w, round = 2, guns = false, storm = false, event = null, 
 export function placeCar(c) {
   const [back, off] = GRID[c.id], k = START + back, [x, y, h] = side(k, off)
   Object.assign(c.s, { on: null, x, y, h, px: x, py: y, ph: h, aim: h, k: (k + N) % N })
-  Object.assign(c, { gateLap: -1, gates: 0, braking: false, safe: 0, shield: 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, wet: false, health: BODY.health, gun: null, load: 0, still: 0, airFor: RACE.jump.time, airHigh: RACE.jump.high, airBase: RAMP.high, held: 0, leap: false, fell: 0, stun: 0, deep: false, rough: false, wasFast: 0, gap: 0, spin: 0, turn: 0, calm: 9, time: 0, best: 0, place: c.id ? c.id : 4 })
+  Object.assign(c, { gateLap: -1, gates: 0, braking: false, safe: 0, prog: back, seenK: (k + N) % N, chain: 0, chainT: 0, air: 0, height: 0, wake: 0, slick: 0, wet: false, health: BODY.health, gun: null, load: 0, still: 0, airFor: RACE.jump.time, airHigh: RACE.jump.high, airBase: RAMP.high, held: 0, leap: false, fell: 0, stun: 0, deep: false, rough: false, wasFast: 0, gap: 0, spin: 0, turn: 0, calm: 9, time: 0, best: 0, place: c.id ? c.id : 4 })
 }
 
 /** First to last: those who have finished, then by how far they have come. */
@@ -300,7 +296,7 @@ export function afterStep(w, car) {
     }
     if (e[0] === 'wall' && w.guns && w.level.wall && e[1] > 230) {
       w.ev.push(['crunch', car, e[1]])
-      harm(w, car, Math.min(30, (e[1] - 230) * w.level.wall * (w.crown ? 0.5 : 1)), null, true)
+      harm(w, car, Math.min(30, (e[1] - 230) * w.level.wall * (w.crown ? 0.5 : 1)), null)
     }
     if (e[0] === 'lap') car.best = Math.min(car.best || 1e9, e[1])
   }
@@ -382,7 +378,7 @@ function meet(w, car) {
       w.ev.push(['tyre', car, z.x, z.y])
       s.vx *= RACE.tyre.slow
       s.vy *= RACE.tyre.slow
-      if (w.guns) harm(w, car, GUNS.tyre, z.by, true)
+      if (w.guns) harm(w, car, GUNS.tyre, z.by)
     } else if (((dx * Math.cos(z.h) + dy * Math.sin(z.h)) / RACE.oil.long) ** 2 + ((dy * Math.cos(z.h) - dx * Math.sin(z.h)) / RACE.oil.wide) ** 2 < 1) {
       if (!(car.slick > 0)) w.ev.push(['slip', car])
       car.slick = RACE.oil.time

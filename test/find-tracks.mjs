@@ -61,7 +61,7 @@ for (let number = from; number < to; number++) {
   if (gain < LEAST.gain) continue
   // Laid out again with its ways, through the front door.
   delete TRACKS[id]
-  setTrack('short')
+  setTrack('picnic')
   course()
   makeTrack(number, ways.map((w) => w.n))
   setTrack(id)

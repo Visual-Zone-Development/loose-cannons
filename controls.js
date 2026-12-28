@@ -1,7 +1,6 @@
 // Turns a controller, or a keyboard with a mouse, into what the car understands: { mx, my, thr,
-// brake, drift, ax, ay, far, fire, extra, block }. extra is
-// the second weapon among the guns and the shove everywhere else; far is how far off the mouse points. The controller is read straight from the browser because the
-// triggers are analogue here and input.js only says pressed or not. Menus, pausing and the X / Y /
+// brake, drift, ax, ay, fire }. The controller is read straight from the browser because the
+// triggers are analogue here and input.js only says pressed or not. Menus, pausing and the Y and
 // View buttons stay with input.js, so Swap A/B and X/Y works.
 import { input } from './input.js'
 import { noIn } from './sim.js'
@@ -11,31 +10,20 @@ export const STYLES = { go: 'Point and go', steer: 'Point to steer', classic: 'C
 
 /** Each control's name for the device in hand: what steers, and what drifts, brakes, fires, accelerates. */
 export function controlNames(style) {
-  if (input.mode !== 'gamepad') return { stick: 'WASD', drift: 'Shift', fire: 'click or F', extra: 'E', block: 'C', brake: style === 'classic' ? 'S' : '', gas: style === 'classic' ? 'W' : 'Space' }
+  if (input.mode !== 'gamepad') return { stick: 'WASD', drift: 'Shift', fire: 'click or F', brake: style === 'classic' ? 'S' : '', gas: style === 'classic' ? 'W' : 'Space' }
   return style === 'go'
-    ? { stick: input.stickLabel(), drift: input.label('lt'), fire: input.label('rt'), extra: input.label('rb'), block: input.label('lb') }
-    : { stick: input.stickLabel(), drift: input.label('lb'), fire: input.label('rb'), extra: input.label('rs'), block: input.label('ls'), brake: input.label('lt'), gas: input.label('rt') }
+    ? { stick: input.stickLabel(), drift: input.label('lt'), fire: input.label('rt') }
+    : { stick: input.stickLabel(), drift: input.label('lb'), fire: input.label('rb'), brake: input.label('lt'), gas: input.label('rt') }
 }
 
-/** What the right stick is for in each kind of gunplay, for the start of a drive. */
-export function modeLine(style, mode) {
-  const n = controlNames(style), shove = `${n.extra} shoves, ${n.block} blocks.`
-  return {
-    duel: `Aim and hold ${n.fire} until the line fills. ${shove}`,
-    traps: `Shoot the pink symbols with ${n.fire}. ${shove}`,
-    lob: `Aim where it should land, ${n.fire} throws. ${shove}`,
-    guns: `Aim and fire with ${n.fire}. ${n.extra} fires the extra weapon, ${n.block} blocks.`
-  }[mode]
-}
-
-/** The same for a race, where the drift is everything. */
+/** What to do, for the start of a race. */
 export const raceLine = (style, guns) => (guns ? `${controlNames(style).fire} fires. Drift for a boost.` : `Hold ${controlNames(style).drift} through a bend, let go for a boost.`)
 
-/** Every control in one short line, for the menus and the start of a drive. */
-export function controlLine(style, racing = false, guns = false) {
+/** Every control in one short line, for the menus and as the steering changes. */
+export function controlLine(style, guns = false) {
   const n = controlNames(style)
   const move = { go: `${n.stick} steers and sets speed`, steer: `${n.stick} picks the direction, ${n.gas} goes`, classic: `${n.stick} turns the car, ${n.gas} goes` }[style]
-  return `${move}. ${racing ? `Hold ${n.drift} to drift, let go for a boost${guns ? `. ${n.fire} fires` : ''}` : `${n.drift} drifts, ${n.fire} fires, ${n.block} blocks`}${n.brake ? `, ${n.brake} brakes` : ''}.`
+  return `${move}. Hold ${n.drift} to drift, let go for a boost${guns ? `. ${n.fire} fires` : ''}${n.brake ? `, ${n.brake} brakes` : ''}.`
 }
 
 /** Dead zone and full-scale point of a stick, as on the design page. */
@@ -66,7 +54,7 @@ export function readPad(style) {
   const [mx, my] = style === 'classic' ? stick : onTrack(...stick)
   const [ax, ay] = onTrack(...dz(p.axes[2] || 0, p.axes[3] || 0))
   const go = style === 'go'
-  return { mx, my, ax, ay, thr: go ? 0 : b(7), brake: go ? 0 : b(6), block: go ? b(4) > 0.3 : b(10) > 0.5, drift: go ? b(6) > 0.3 : b(4) > 0.3, fire: go ? b(7) > 0.3 : b(5) > 0.3, extra: go ? b(5) > 0.3 : b(11) > 0.5 }
+  return { mx, my, ax, ay, thr: go ? 0 : b(7), brake: go ? 0 : b(6), drift: go ? b(6) > 0.3 : b(4) > 0.3, fire: go ? b(7) > 0.3 : b(5) > 0.3 }
 }
 
 /** A light buzz on the controller in hand; quietly nothing where the browser can't. */
@@ -103,11 +91,6 @@ export function readKeys(style, aim, blocked) {
   I.drift = Boolean(down('ShiftLeft', 'ShiftRight'))
   const mouse = input.pointer.active && input.pointer.type === 'mouse'
   I.fire = Boolean(down('KeyF')) || (mouse && input.pointer.down && !blocked)
-  I.extra = Boolean(down('KeyE'))
-  I.block = Boolean(down('KeyC'))
-  if (mouse) {
-    ;[I.ax, I.ay] = aim
-    I.far = Math.hypot(...aim)
-  }
+  if (mouse) [I.ax, I.ay] = aim
   return I
 }

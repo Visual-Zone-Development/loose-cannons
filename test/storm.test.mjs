@@ -45,11 +45,10 @@ test('each set map brings a storm, no storm is left without a map, and a race wi
     assert.equal(world(q.id, 7, { storm: false }).storm, null)
   }
 })
-test('tracks in the Surprise cup have a storm about half the time, and Switchback never', () => {
+test('tracks in the Surprise cup have a storm about half the time', () => {
   setTrack(goodTrack(3))
   const n = Array.from({ length: 200 }, (_, i) => stormHere(1 + i * 7919)).filter(Boolean).length
   assert.ok(n > 60 && n < 140, `${n} of 200`)
-  assert.equal(world('switchback').storm, null)
 })
 test('lap one is dry, the storm is announced before it comes, and the last lap has all of it', () => {
   for (const [id, { ev, laps, w, dry }] of Object.entries(raced)) {

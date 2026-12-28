@@ -2,7 +2,7 @@
 // Landmarks: every set map has its own, beside a road where it is seen, on no road and hiding none.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { HALF, LIMIT, N, at, near, setTrack, targets } from '../sim.js'
+import { HALF, LIMIT, N, at, near, setTrack } from '../sim.js'
 import { course, inCut } from '../course.js'
 import { WAY, inWays } from '../ways.js'
 import '../maker.js'
@@ -35,7 +35,6 @@ for (const map of MAPS)
     corners(m, (a, b, c) => {
       check(x + a, z + c, LIMIT + 8, 8, 'stands on')
       check(x + a, z + c - b * HIDES, HALF, -WAY.verge, 'hides')
-      for (const q of targets) assert.ok(Math.hypot(q.x - x - a, q.y - z - c) > 20)
     })
     for (const [, a, b, , dx, dz] of m.ground ?? [])
       for (let i = 0; i < 24; i++) check(x + dx + Math.cos((i / 24) * 6.283) * a, z + dz + Math.sin((i / 24) * 6.283) * b, LIMIT, 0, 'spreads onto')

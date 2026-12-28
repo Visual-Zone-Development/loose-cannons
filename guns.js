@@ -27,14 +27,9 @@ export const giveGun = (car) => {
   return (car.gun = { n: GUNS.twin.shots })
 }
 
-/** Take health off car. by: who did it, for the hit count and the messages. knock: driven into, which a shield doesn't stop. */
-export function harm(w, car, n, by, knock = false) {
+/** Take health off car. by: who did it, for the hit count and the messages. */
+export function harm(w, car, n, by) {
   if (car.spin > 0 || car.safe > 0 || car.time) return false
-  if (car.shield && !knock) {
-    car.shield = 0
-    w.ev.push(['saved', car, by])
-    return false
-  }
   if (car.id === 0) n *= w.level?.hurt ?? 1
   car.health -= n
   car.calm = 0
@@ -218,7 +213,6 @@ export function gunplay(w, car, I) {
   ai.aim += wrap(to - ai.aim) * Math.min(1, DT * 8)
   I.ax = Math.cos(ai.aim)
   I.ay = Math.sin(ai.aim)
-  I.far = far(at)
   if (Math.abs(wrap(to - ai.aim)) > 0.08 || car.gap > 0) return I
   I.fire = true
   if (--ai.left <= 0) Object.assign(ai, { mark: null, rest: 3 + roll(w) * 3 })

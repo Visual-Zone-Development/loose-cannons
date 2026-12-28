@@ -42,7 +42,7 @@ function over(list, x, z) {
   return top
 }
 
-for (const id of [...MAPS.map((q) => q.id), goodTrack(13), goodTrack(80), 'switchback', 'short', 'lakeside', 'forest', 'grand']) test(`the start line lies whole across the road on ${TRACKS[id].name}`, () => {
+for (const id of [...MAPS.map((q) => q.id), goodTrack(13), goodTrack(80), goodTrack(5)]) test(`the start line lies whole across the road on ${TRACKS[id].name}`, () => {
   setTrack(id)
   const steps = layScene()
   let q
@@ -56,8 +56,7 @@ for (const id of [...MAPS.map((q) => q.id), goodTrack(13), goodTrack(80), 'switc
     assert.ok(top !== null && top > under + 0.5, `${o} from the middle the line is at ${top}, the road at ${under}`)
   }
   q.value.dispose()
-  if (!TRACKS[id].race) return
   // Everyone starts behind it, the front car with its nose nearly there.
-  const front = newWorld({ mode: 'race', rivals: 3 }).cars.map((c) => (mx - c.s.x) * Math.cos(c.s.h) + (mz - c.s.y) * Math.sin(c.s.h))
+  const front = newWorld({ rivals: 3 }).cars.map((c) => (mx - c.s.x) * Math.cos(c.s.h) + (mz - c.s.y) * Math.sin(c.s.h))
   assert.ok(Math.min(...front) > 60 && Math.min(...front) < 130, `${front}`)
 })

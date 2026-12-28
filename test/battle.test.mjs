@@ -103,7 +103,7 @@ test('the gun is the same as in a race: as many shots, as hard, as quick to relo
   }
   const battle = firing(ready())
   setTrack(MAPS[0].id)
-  const race = firing(newWorld({ mode: 'race', guns: true, rivals: 3, storm: false, seed: 77773 }))
+  const race = firing(newWorld({ guns: true, rivals: 3, storm: false, seed: 77773 }))
   assert.ok(race.ev.some((e) => e.endsWith('empty')) && race.ev.some((e) => e.endsWith('loaded')))
   assert.deepEqual(battle, race)
   assert.equal(battle.size, GUNS.twin.shots)

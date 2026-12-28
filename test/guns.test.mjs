@@ -2,7 +2,7 @@
 // Guns in a race: always one to hand, soon empty, many hits to a wreck, and a road full of things to shoot.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DT, KART, LIMIT, N, TRACKS, at, near, noIn, setTrack, targets } from '../sim.js'
+import { DT, KART, LIMIT, N, near, noIn, setTrack } from '../sim.js'
 import { along, course, inCut, side } from '../course.js'
 import { newWorld, stepWorld } from '../combat.js'
 import { BODY } from '../body.js'
@@ -10,7 +10,7 @@ import { GUNS, harm } from '../guns.js'
 import { goodTrack } from '../maker.js'
 import { SKILL, racer } from '../race.js'
 
-setTrack('switchback')
+setTrack('picnic')
 const MADE = [0, 14, 28, 42, 56, 70, 84, 98]
 function world(rivals = 0, guns = true) {
   const w = newWorld({ guns, rivals }), [me] = w.cars
@@ -113,7 +113,6 @@ test('made tracks fork twice, and most have a shortcut that saves real time', ()
     const { cut, traps, ways } = course()
     forks += ways.length
     assert.ok(traps.every((q) => q.kind === 'gate'))
-    assert.equal(targets.length, 0)
     if (!cut) continue
     some++
     assert.ok((cut.kb - cut.ka) * 10.6 - cut.long > 400)
@@ -121,7 +120,7 @@ test('made tracks fork twice, and most have a shortcut that saves real time', ()
   }
   assert.ok(some >= 4, `${some} of ${MADE.length}`)
   assert.equal(forks, MADE.length * 2, 'two forks a track')
-  setTrack('switchback')
+  setTrack('picnic')
 })
 test('an open shortcut can be driven and the lap still counts; shut, it is a wall', () => {
   let driven = 0
@@ -157,7 +156,7 @@ test('an open shortcut can be driven and the lap still counts; shut, it is a wal
   }
   // A driver may miss the turning now and then, but then drives on.
   assert.ok(driven >= 3, `${driven} got through`)
-  setTrack('switchback')
+  setTrack('picnic')
 })
 test('races with guns finish, rivals shoot and hit, and nobody is wrecked over and over', () => {
   const seen = new Set()
@@ -176,14 +175,13 @@ test('races with guns finish, rivals shoot and hit, and nobody is wrecked over a
   }
   for (const kind of ['credit', 'shot', 'hurt']) assert.ok(seen.has(kind), kind)
   assert.ok(wrecks <= 9, `${wrecks} wrecks in four races`)
-  setTrack('switchback')
+  setTrack('picnic')
 })
 test('without guns the race is as it was: nothing to pick up or shoot', () => {
   const { w } = world(3, false)
-  assert.ok(!w.traps.length && !w.pickups.length)
+  assert.ok(!w.traps.length && !w.shots.length)
   const ev = go(w, 20)
-  assert.ok(!['credit', 'shot', 'hurt', 'trap', 'perk', 'hit'].some((k) => kinds(ev, k).length))
-  assert.ok(TRACKS.switchback.race && at(0))
+  assert.ok(!['credit', 'shot', 'hurt', 'trap'].some((k) => kinds(ev, k).length))
 })
 test('wrecking someone is told to whoever did it, and the leader counts as more', () => {
   const { w, me, foe } = world(1)

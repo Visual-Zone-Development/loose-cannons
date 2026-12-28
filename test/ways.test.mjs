@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { DT, KART, LIMIT, N, TRACKS, at, near, setTrack } from '../sim.js'
 import { course } from '../course.js'
 import { newWorld, stepWorld } from '../combat.js'
-import { WAY, onWay } from '../ways.js'
+import { WAY } from '../ways.js'
 import { goodTrack } from '../maker.js'
 import { CUPS, GOOD, MAPS } from '../tracks.js'
 import { SKILL, racer } from '../race.js'
@@ -17,7 +17,7 @@ const each = (f) => {
     setTrack(typeof n === 'string' ? n : goodTrack(n))
     f(n, course().ways)
   }
-  setTrack('switchback')
+  setTrack('picnic')
 }
 /** From before a fork to after it, by the way or by the road: seconds, or Infinity. */
 function past(f, take) {
@@ -44,8 +44,6 @@ function past(f, take) {
 }
 
 test('every track forks twice', () => {
-  setTrack('switchback')
-  assert.equal(course().ways.length, 2)
   each((n, ways) => {
     assert.deepEqual(ways.map((w) => w.kind).sort(), ['boost', 'supply'], String(n))
     // Long ones: a real part of the lap, not a passing lane.
@@ -98,16 +96,11 @@ test('there are six set maps, on the list, in two cups, and plenty of tracks for
 test('the forks are quiet, and nothing lies on the road or beside it but the gate of the shortcut and boost strips', () => {
   for (const { id } of MAPS) {
     setTrack(id)
-    const { ways, crates, traps } = course(), w = newWorld({ guns: true, rivals: 3 })
-    assert.ok(traps.every((q) => q.kind === 'gate') && !w.pickups.length && !w.crates.length && !w.hazards.length, id)
+    const { traps } = course(), w = newWorld({ guns: true, rivals: 3 })
+    assert.ok(traps.every((q) => q.kind === 'gate') && !w.hazards.length, id)
     assert.ok(w.ways.every((way) => w.race.strips.filter((q) => q.way === way).length >= 3), id)
-    for (const way of ways) {
-      const row = crates.filter(([k]) => (k - way.kb + N) % N < 40)
-      assert.equal(row.length, 4, id)
-      assert.ok(!crates.some(([k]) => k > way.ka + 10 && k < way.kb - 10), `${id}: crates on the road in a fork`)
-    }
   }
-  setTrack('switchback')
+  setTrack('picnic')
 })
 test('a driver on a way passes an open shortcut by: it leaves the other road', () => {
   for (const { id } of MAPS) {
@@ -126,5 +119,5 @@ test('a driver on a way passes an open shortcut by: it leaves the other road', (
     }
     assert.equal(me.s.laps, 1, id)
   }
-  setTrack('switchback')
+  setTrack('picnic')
 })

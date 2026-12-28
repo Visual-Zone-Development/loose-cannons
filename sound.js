@@ -6,7 +6,7 @@ import { CUTS, RATE } from './sounds/cuts.js'
 /** What each storm sounds like: the rain recording, then the wind's loudness, pitch and how narrow it is. */
 const SKIES = { rain: [0.75, 0.22, 420, 1.2], snow: [0, 0.8, 520, 1.6], fog: [0, 0.4, 240, 1] }
 /** How loud each kind of sound is, so that nothing buries the rest. */
-const LEVEL = { drift: 0.95, guns: 0.85, hits: 1, calls: 1, storm: 1.1, tools: 1 }
+const LEVEL = { drift: 0.95, guns: 0.85, hits: 1, calls: 1, storm: 1.1, road: 1 }
 const ENGINE = 0.27, WEATHER = 0.6
 /** Most sounds at once. Past it, only what happens close by is heard. */
 const VOICES = 28
@@ -124,25 +124,13 @@ export function createCarSounds(audio) {
       land: () => (s('hood', 0.5, { rate: 0.8 }), t(95, 0.2, 0.5, { to: 42, type: 'sine' }), s('spring3', 0.12, { rate: 0.8 }))
     },
     guns: {
-      shot: (_, k) => ({
-        blaster: () => (s('snap', 0.42, { rate: 1.12 }), t(190, 0.09, 0.3, { to: 70, type: 'sine' })),
-        scatter: () => (s('shotgun', 0.62, { rate: 0.92 }), t(140, 0.18, 0.4, { to: 45, type: 'sine' }), s('clip1', 0.24, { at: 0.3, rate: 0.9 })),
-        rocket: () => (s('rifle', 0.32, { rate: 0.7 }), n(1700, 0.85, 0.42, { to: 500, q: 0.7, attack: 0.04 })),
-        bouncer: () => (s('rifle', 0.34, { rate: 1.35 }), s('bing', 0.12, { rate: 1.5 })),
-        power: () => (s('shotgun', 0.6, { rate: 0.8 }), t(120, 0.25, 0.45, { to: 40, type: 'sine' })),
-        lob: () => (s('gun', 0.6, { rate: 0.6 }), n(500, 0.35, 0.3, { to: 1400 })),
-        mine: () => s('clang', 0.3, { rate: 1.3 }),
-        trap: () => s('swish', 0.35, { rate: 0.7 })
-      })[k]?.(),
-      boom: () => (s('blast', 0.75, { room: true }), s('debris', 0.32, { at: 0.05, rate: 0.8 }), t(90, 0.45, 0.55, { to: 32, type: 'sine' })),
+      shot: () => (s('snap', 0.42, { rate: 1.12 }), t(190, 0.09, 0.3, { to: 70, type: 'sine' })),
       ping: () => s('metal1', 0.16, { rate: 1.6, by: 0.15 }),
       empty: () => s('dry', 0.6),
       loaded: () => (s('clip2', 0.55, { rate: 0.95 }), s('clip1', 0.4, { at: 0.1 }))
     },
     hits: {
       hurt: () => (s(Math.random() < 0.5 ? 'metal1' : 'metal3', 0.5, { by: 0.12 }), n(3500, 0.05, 0.2)),
-      hit: () => s('metal3', 0.45),
-      saved: () => (s('bing', 0.4, { rate: 0.8 }), n(2400, 0.2, 0.15)),
       out: () => (s('crash', 0.75, { rate: 0.85 }), s('blast2', 0.6, { room: true }), s('parts', 0.42, { at: 0.14 }), s('parts2', 0.3, { at: 0.42 })),
       dent: () => s('clang', 0.42, { rate: 1.1 }),
       bump: (v) => s('door', 0.5 * force(v), { rate: 1.15, by: 0.12 }),
@@ -154,13 +142,10 @@ export function createCarSounds(audio) {
       go: () => (t(880, 0.6, 0.24, { type: 'square', lp: 2600 }), t(1108, 0.6, 0.12, { type: 'square', lp: 2600 })),
       lap: () => (s('bell2', 0.5, { by: 0 }), s('bell2', 0.4, { by: 0, at: 0.13, rate: 1.26 })),
       twist: () => (t(660, 0.12, 0.17, { type: 'square', lp: 2000 }), t(880, 0.2, 0.17, { type: 'square', lp: 2000, at: 0.13 })),
-      crate: () => (s('box', 0.5, { rate: 1.2 }), s('conf1', 0.34, { by: 0, at: 0.05 })),
-      perk: () => s('conf1', 0.36, { by: 0 }),
       credit: () => (t(1175, 0.09, 0.1), t(1568, 0.16, 0.1, { at: 0.05 }), s('bell2', 0.4, { by: 0, rate: 1.5 })),
       crown: () => (t(784, 0.12, 0.2), t(988, 0.12, 0.2, { at: 0.09 }), t(1318, 0.3, 0.22, { at: 0.18 })),
       home: () => (t(660, 0.16, 0.14), t(440, 0.24, 0.14, { at: 0.12 })),
       sunk: () => (s('splash1', 0.9, { rate: 0.75 }), n(500, 0.6, 0.4, { to: 160 })),
-      shield: () => (s('toyopen', 0.45), t(420, 0.3, 0.16, { to: 840, type: 'sine' })),
       finish: () => [0, 4, 7, 12].forEach((k, i) => (t(C5 * up(k), i > 2 ? 0.8 : 0.22, 0.16, { at: i * 0.13, type: 'sawtooth', lp: 2400 }), s('bell2', 0.2, { at: i * 0.13, by: 0, rate: up(k) }))),
       move: () => s('tick', 0.42, { by: 0.02 }),
       pick: () => (s('clip2', 0.5), s('drop', 0.3, { by: 0 })),
@@ -179,16 +164,9 @@ export function createCarSounds(audio) {
       lifted: () => (t(260, 1.3, 0.2, { to: 1300, type: 'sine' }), t(266, 1.3, 0.12, { to: 1320, type: 'triangle' })),
       dropped: () => (t(900, 0.35, 0.14, { to: 200, type: 'sine' }), s('hood', 0.5, { at: 0.2, rate: 0.8 }))
     },
-    // What comes down on the road, and Practice's tools.
-    tools: {
-      ready: () => (s('clip2', 0.45), s('clip1', 0.35, { at: 0.1 })),
-      dry: () => s('dry', 0.5),
-      charge: () => t(220, 0.75, 0.05, { to: 740, type: 'sawtooth', lp: 2400 }),
-      lock: () => t(1320, 0.2, 0.06, { type: 'square', lp: 4000 }),
-      shove: (_, hit) => s('door', hit ? 0.5 : 0.22, { rate: 0.9 }),
-      guard: () => s('toyopen', 0.4),
-      block: (_, x, y, back) => (s('bing', back ? 0.45 : 0.3, { rate: back ? 1.3 : 0.9 }), n(2400, 0.12, 0.15)),
-      trap: (x, y, by, what) => (what === 'gate' ? (s('clang', 0.5), s('box', 0.45)) : (s('slam', 0.45, { rate: 0.8 }), s('woodfall', 0.4, { at: 0.04 }))),
+    // What there is on the road and beside it.
+    road: {
+      trap: () => (s('clang', 0.5), s('box', 0.45)),
       slip: () => n(1250, 0.5, 0.5, { to: 800, q: 7 })
     }
   }
@@ -293,9 +271,9 @@ export function createCarSounds(audio) {
       near = 1 - far
       if (!kind || near <= 0 || (voices > VOICES && far > 0.1)) return
       // The same sound at most once in 40 ms, however many things happen at once.
-      const now = ctx.currentTime, key = e === 'shot' ? e + b : e
-      if (now > 0 && now - (last[key] ?? -1) < 0.04) return
-      last[key] = now
+      const now = ctx.currentTime
+      if (now > 0 && now - (last[e] ?? -1) < 0.04) return
+      last[e] = now
       level = LEVEL[kind]
       SOUNDS[kind][e](a, b, c, d)
     }

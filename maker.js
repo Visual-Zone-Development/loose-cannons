@@ -1,7 +1,7 @@
 // Makes new race tracks, a different one for every number. The road runs round the outside of a random
 // branching shape on a grid, so it always closes, never crosses itself and is nearly all bends.
 import { GOOD, MAPS } from './tracks.js'
-import { TRACKS, even, spline, wrap } from './sim.js'
+import { TRACKS, even, setTrack, spline, wrap } from './sim.js'
 
 /** cell: how far apart neighbouring stretches of road lie. A track is `cells` shapes of 2 by 2 of them. */
 const MAKER = { half: 155, verge: 50, cell: 800, cells: [4, 6], wide: 4, tall: 3, weave: [80, 190], edge: 620, closest: 436, tightest: 118, start: 46, ramp: 58, longest: 135, shortest: 1150, round: 20, loop: 92 }
@@ -138,3 +138,5 @@ for (const { id, name, number, ways } of MAPS) {
   const lay = () => (laid ??= draw(number))
   TRACKS[id] = { ...RACE, name, ways, get setting() { return lay().setting }, get mirror() { return lay().mirror }, get S() { return lay().S }, get W() { return lay().W }, get H() { return lay().H }, get ramp() { return lay().ramp } }
 }
+// Something to stand on until the game chooses.
+setTrack(MAPS[0].id)

@@ -1,11 +1,11 @@
-# Top-Down Racer: handling and weapons test
+# Top-Down Racer
 
-> A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
+> Slide a little racer through bend after bend, let go for a boost, and wreck whoever is in the way. Driving first, shooting second, nothing to pick or upgrade.
 
-*Status: a test, not the game · Version: 0.40.0*
+*Status: a test build, being shaped by playing it · Version: 0.41.0*
 
-The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
-purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
+There are cups of three races, single races and battles for the crown. The five practice tracks the game grew out of, with their four ways to
+fight, went in 0.41.0 (the owner, 2026-12-28); they are in the git history.
 
 ## The game this is for
 A top-down racer with kart elements, played on a controller: one stick moves the car, the other aims
@@ -15,53 +15,39 @@ attacks. Driving skill comes first, items second. References: GeneRally and Circ
 | Decision | Options | Where it stands |
 |---|---|---|
 | Steering style | Point and go / Point to steer / Classic | **Point and go**: it felt good on the Deck. The others stay in the menu for now |
-| What makes driving fun | Drift and boost / brake and line / beat the clock | **Drift and boost** chosen 2026-12-23 and being tried in the drift race. On the older tracks full stick all the way is the fastest way round, so nothing was asked of the driver |
+| What makes driving fun | Drift and boost / brake and line / beat the clock | **Drift and boost** chosen 2026-12-23 and being tried in the drift race. Full stick all the way must never be the fastest way round |
 | What brings a player back | New tracks, surprises, a cup | Being tried in the Surprise cup, after the driving "felt good" (2026-12-23). The Kart handling is settled for now: don't change it in passing |
-| What makes it unlike other racers | A gun for the track as much as for the cars / paint the road by drifting / others | **Guns for the track** being tried (0.11.0), to the owner's own brief: guns as pickups, a lot of health, things beside the road to shoot. A **hook** for posts and rivals was tried in 0.10.0 and turned down by the owner (2026-12-23); it is in the git history |
-| Handling | Grippy / Balanced / Slidey, or custom numbers | Open: this test is to choose it |
-| What the right stick is for | Duel / Traps / Lob / Guns | Open: 0.6.0 is to choose it. Guns, as in 0.5.1, was a mess in a pack, hard to block and too easy to hit with |
-| Weapons | Scatter, rocket, bouncer, mines | Open: only in Guns for now |
-| Aim help against cars | Off / Light / Full (Duel and Guns) | Off to start with: shooting was too easy with it. Being tried |
-| How shots are earned | A drift boost or an ammo sign, one at a time | Being tried in the three new versions. Guns keeps its reload; the other two refills left Car setup in 0.6.0 |
+| What makes it unlike other racers | A gun for the track as much as for the cars / paint the road by drifting / others | Twin blasters for everyone, a lot of health, and a gate to shoot open (since 0.39.0). A **hook** for posts and rivals was tried in 0.10.0 and turned down by the owner (2026-12-23); it is in the git history |
 | Players | Solo, shared screen, split screen, online | Open; camera and track size follow from it |
-| Track length | About 15, 40, 57 and 82 seconds a lap | Longer was asked for after 0.3.0; which length suits is open |
-| Race length | About 1, 3 or over 5 minutes | Open |
-| Hit strength | Lose some speed / spin for a second / wreck and respawn | Being tried: a one-second spin, unless you carry a shield. Three shields that grew back (0.6.0) made most shots worthless |
-| Speed on straights | Fast / Normal, in Car setup | Being tried: Fast, after "a little slow especially in straightaways" |
+| Race length | About 1, 3 or over 5 minutes | About a minute: three laps of 17 to 24 s |
 
 ## Controls
 | Controller | Point and go | Point to steer, Classic |
 |---|---|---|
 | Left stick | Steers and sets speed | Picks the direction / turns the car |
-| RT | Twin blasters in a race or battle; power shot (hold), trap shot, lob or blaster elsewhere | Accelerate (analogue) |
+| RT | Twin blasters | Accelerate (analogue) |
 | LT | Drift | Brake (analogue) |
-| LB | Block (pulling the stick back hard brakes) | Drift |
-| Left stick click | – | Block |
-| RB | Shove the way you aim (Guns: extra weapon) | Power shot, trap shot, lob or blaster |
-| Right stick click | – | Shove (Guns: extra weapon) |
-| D-pad | Pick an extra weapon (Guns) | same |
-| Right stick | Aim; in Lob, how far you push it is how far you throw | same |
-| Y / X | Next steering / next handling | same |
+| LB | – (pulling the stick back hard brakes) | Drift |
+| RB | – | Twin blasters |
+| Right stick | Aim | same |
+| Y | Next steering | same |
 | View / Start | Back to the start line / pause | same |
 
 Keyboard: WASD or arrows, Shift drifts, F or click fires, the mouse aims, Space accelerates (Point to
-steer), 1 2 3 pick the steering, H the next handling, E shoves (Guns: fires the extra weapon, and Q picks one), C or a right click blocks, R the start line, Esc pauses. Without a mouse the
+steer), 1 2 3 pick the steering, R the start line, Esc pauses. Without a mouse the
 car fires straight ahead.
 
 **Inputs:** `gamepad` and `keyboard` each play everything alone. A mouse only aims and touch can't
 drive, so neither is listed, and the title screen says a controller or keyboard is needed.
 
 ## Handling
-- `sim.js` holds every number (`TUNING`, `PRESETS`) and one fixed step of 1/120 s. It came from the
-  design page unchanged; `test/sim.test.mjs` holds the end states that prove it. A deliberate change
+- `sim.js` holds every number (`KART`, and the shared ones in `TUNING`) and one fixed step of 1/120 s. The step came from the page the driving was first tried on, unchanged.
+- **There is one handling**, and it doesn't change in passing: `test/sim.test.mjs` holds where a minute's drive ends, for each way to steer. A deliberate change
   to the handling means updating those numbers in the same commit.
-- Pause → Car setup changes grip, grip in a drift, turning, acceleration and top speed, and is the
-  place to read the values out. Changing one makes a fourth handling, Custom, which is kept.
-- Best laps are kept per steering style and handling, and laps with rivals apart from laps alone. A lap during which either changed isn't saved,
-  and changing a Custom number clears Custom's best laps.
+- Best times are kept per map, sky and steering style, and with and without guns.
 
 ## Guns in the races
-On unless Car setup → Right stick says Nothing. Rules, numbers (`GUNS`) and the rivals' use of them are in `guns.js`; the driving is untouched.
+On unless Settings → Driving → Right stick says Nothing. Rules, numbers (`GUNS`) and the rivals' use of them are in `guns.js`; the driving is untouched.
 - **Everyone has the same twin blasters, always, and nothing else** (the owner, 2026-12-27: "remove all the picking of parts and extra weapons"). One pull is two shots side by side.
   Nothing is chosen, found, bought or grown, in a race or a battle. **Don't add weapons, parts or pickups back** unless the owner asks.
 - **Tuned against 120 health** (same day: "with the extra health … the twin blaster needs to compensate"): 14 pulls to a clip (6 before), one every 0.15 s (0.2), 8 a shot (7) and 1.6 s to
@@ -69,7 +55,7 @@ On unless Car setup → Right stick says Nothing. Rules, numbers (`GUNS`) and th
   spray of shots, which spoiled an early version. Shots keep the car's own speed (point at a car and you hit it).
 - **The gun shows at the car, not in a corner** (the owner, 2026-12-23: ring and badge chosen from three of each, played over real footage). A ring round
   your car has one piece for each shot, and fills in white as it reloads (`gunmarks.js`). A badge jumps out
-  over the car when you wreck someone. The shield's thin circle lies inside the ring.
+  over the car when you wreck someone. A thin white circle blinks inside the ring while nothing can hit you.
 - **Health is 120** (`BODY` in `body.js`). A hit does nothing to the driving. At nothing the car spins for 1.1 s and comes back whole,
   2.5 s untouchable. Yours always shows as a bar above the ring (under it, it could not be seen); a small bar shows over a rival that has lost some; under 35 it smokes.
   Scripted races on Hard have the player wrecked about 2.4 times and each rival 1.1 to 1.6 times.
@@ -153,8 +139,8 @@ mock-ups: "a real change" to the driving. Rules and every number are in `storm.j
 - **Rivals see no more than you** (same day): in fog, dark and snow (`dim`, `blind`) they ease off sooner, wander and miss more bends.
 - **The fog is one coarse picture** (`haze`), read by the rules (`fogAt`, `hidden`) and drawn by `land.js`, like the puddles.
 - **Fair to see:** cars show a little through fog, the ramp stays clear of snow, and rivals steer round the same lightning and puddles. Reduced shake also softens the flash.
-- Surprise cup tracks have one about half the time, chosen by their setting. Switchback and the four fighting tracks have none.
-- Car setup → Storms turns them off. Best times with and without are kept apart.
+- Surprise cup tracks have one about half the time, chosen by their setting.
+- Settings → Driving → Storms in cups turns them off. Best times with and without are kept apart.
 
 ## Day and night
 **Every map can be raced by day or night, in any storm, any event or none, and so must every new one** (the owner, 2026-12-25). The hour is a matter of its own (`HOURS` in `storm.js`,
@@ -228,21 +214,21 @@ violet, and pictures from the game. `menus.js` draws them; every one is still a 
   line to a screen, look for where it could go instead.
 - **Title:** Race now (straight into the last cup, track or battle), three pictures for Cups, Race and Battle, and Settings and Quit small in the corner. The first item has to
   start play in one press, which is why Race now is there; in its first moment the title takes no stick, so one leaning as the game opens moves nothing. *Play online* joins them when there is something behind it.
-- **Settings → Driving** holds difficulty, steering, guns, storms, rivals and the practice tracks. They are the game's own saves, so the
+- **Settings → Driving** holds difficulty, steering, guns, storms and rivals. They are the game's own saves, so the
   screen is made afresh whenever it opens.
 - **Cups → a cup's races → the map → the race.** A cup opens on *Race the cup*; its three maps beside it can be raced alone. The Surprise cup goes
-  straight to the map screen, with the new track's outline. Practice holds Switchback and the four fighting tracks.
+  straight to the map screen, with the new track's outline.
 - **Before a race** (`map`): a picture of the track, its name, which race it is, the weather and Start. The standings are on the result. The next track is
   built while it shows (`keepLaying`, `layScene`), so starting rarely waits.
 - A red and gold sweep covers the change into a race, and stays, moving, until the road is built and its first pictures are drawn. **Starting must never stop the game:** nothing may build
-  a road in one go while a player waits (`keepLaying` in `game.js`; a battle once froze for seconds, 0.36.0 and 0.37.0). `test/scene.test.mjs` builds every map, arena and practice track: whatever a map gets, the other places must do without it.
+  a road in one go while a player waits (`keepLaying` in `game.js`; a battle once froze for seconds, 0.36.0 and 0.37.0). `test/scene.test.mjs` builds every map and arena: whatever a map gets, the other places must do without it.
   Without a graphics chip (PushPlay's own check runs that way) the first picture of a race took five seconds; there a new place now shows two kinds of thing more in each picture until it is whole (`unveil` in `view.js`).
 - **When something goes wrong** the game shows what, goes on if it can, and returns to the title if it can't (`trouble`).
 - Pictures are in `pictures/`, taken from the game by `test/take-pictures.cjs`. **Take them again when a map or the look changes.**
 
 ## Which way round
 Every race goes clockwise (the owner, 2026-12-23). A track drawn the other way is turned over, left for right (`mirror`), rather than driven backwards, so its
-bends, forks, shortcut and balance are exactly those it was picked for. The four fighting tracks aren't races and stay as they were: tests hold their handling to the last digit.
+bends, forks, shortcut and balance are exactly those it was picked for.
 
 ## Hills and cliffs
 Picked by the owner from three mock-ups (2026-12-23), after No Plates. `hills.js` gives one height for every spot of a track, worked out from the roads:
@@ -252,7 +238,7 @@ Picked by the owner from three mock-ups (2026-12-23), after No Plates. `hills.js
   about 20% (`HILLS`), and grip never. Drifting still beats full stick by as much.
 - **How it is drawn:** the height is a small texture, and `land.js` lifts every corner of everything, shadows included, in the graphics chip. Mouse aim
   follows the line of sight down to the land.
-- The six maps and the Surprise cup have hills. Switchback and the fighting tracks are flat, so the handling can still be compared there.
+- The six maps and the Surprise cup have hills. Arenas are flat.
 - **Richer ground:** meadows, grass, stones, and rubber from old races, on every track. Flowers and grass are left out on Low graphics.
 - Stretch: roads that cross over each other, as in No Plates. That needs new tracks, and a rule for which level a car is on.
 - **Anything painted on the road must use the road's own triangles** (`strip` in `scene.js`, with the same edges): a flat sheet, or finer squares, has the road coming through it. The start line is the
@@ -266,19 +252,19 @@ For a change: three races by the drift race's rules, each on a track from the li
   number too. `test/cup.test.mjs` checks 24 of them, and that drifting beats full stick there.
 - **Surprises.** On tracks without a storm: when the leader starts lap two, and again on lap three, four patches of one thing land: oil (little grip for a moment), loose
   tyres over half the road, or boost strips. Two different ones a race, and the first stays. Never close ahead of a car, and a
-  jump clears them. Numbers are in `RACE`. Switchback has them too.
+  jump clears them. Numbers are in `RACE`.
 - **Rivals** are dealt the three skills afresh each race, with a little luck on top, and miss a bend now and then. On a new track
-  they are slower than on Switchback, and slowest in the first race, because the player is still learning the road.
+  they are slower than on the set maps, and slowest in the first race, because the player is still learning the road.
 - Stretch: a cup number to share with a friend, cars or liveries to win, more surprises (rain, a gate that opens a shortcut).
 
 ## The drift race
-The track Switchback, three laps, up to three rivals, no shooting. `race.js` holds the rules and every number (`RACE`, `SKILL`); the
-handling is `KART` in `sim.js`, whose `feel` replaces the shared numbers for this race only.
+Three laps, up to three rivals. `race.js` holds the rules and every number (`RACE`, `SKILL`); the
+handling is `KART` in `sim.js`, whose `feel` replaces the shared numbers.
 - **The rule it stands on:** drifting well must clearly beat holding the stick at full. `test/race.test.mjs` holds that. Lap times of the
-  scripted drivers: full stick 30 s, braking for bends 29.5, holding the drift button for ever 27.4, drifting well 23.7.
+  scripted drivers on the first track it was tuned on: full stick 30 s, braking for bends 29.5, holding the drift button for ever 27.4, drifting well 23.7.
 - **Why drift:** at speed the car pushes wide of the bends. In a drift it turns more than twice as hard. The boost charges by how hard
   the car is turning, so weaving down a straight earns little.
-- **Boosts** come in three stages (0.4, 0.8 and 1.25 s of full charge). The smoke, a bar at the bottom right, a rising note and a buzz
+- **Boosts** come in three stages (0.4, 0.8 and 1.25 s of full charge). The smoke, a rising note and a buzz
   all say which. Boosting again within 0.7 s of the last one ending is a chain, up to four, each a little faster.
 - **The jump** stands on the only straight. Quick cars fly, can barely steer in the air, fly over others, and get a short boost if they
   come down on the road. There is room to drive round it.
@@ -286,87 +272,26 @@ handling is `KART` in `sim.js`, whose `feel` replaces the shared numbers for thi
 - **Rivals** drift by the same rules with a slower car (`SKILL.top`), drive round each other, ease off ahead of the player and hurry
   behind. An average scripted driver comes third or fourth within a second or two; a sharp one first to third; full stick is always last.
 - Countdown, place, lap and time, then a result with Race again. R or View restarts at once. Best race time is kept per steering style.
-- Stretch: a ghost of the best race, more tracks, a risky shortcut, shooting back in once the driving is right.
+- Stretch: a ghost of the best race.
 
 ## Tracks
-`TRACKS` in `sim.js`, picked on the title, which shows the chosen one being driven. The Test loop is the
-track the handling was tuned on and never changes. Lakeside, Forest run and Grand tour are each a list of
-corners; the game spaces the points evenly, opens up any bend too tight to drive and places the signs,
-crates and trees. Tests check that a track never comes close enough to itself to touch and that rivals can
-lap it. Best laps are kept per track, and laps in Traps (because of the shortcut) and with fast straights apart.
+`TRACKS` in `sim.js` has every one by its id: the set maps and the made-up tracks from `maker.js`, the arenas from `arenas.js`. Each is a list of points 10.6 apart. Tests check
+that a road never comes close enough to itself to touch, and that rivals can lap it.
 
-`course.js` places the signs, crates, traps and each track's shortcut (`CUTS`). A shortcut is a dirt lane
-between two gates, solid until someone shoots the gate open. A lap through it counts (tests drive each one
-shut and open).
-
-## Fighting
-Car setup → Right stick picks one of four versions; changing it starts the drive again. The first three are
-the answer to "it should take care to shoot someone else": one shot at a time, earned by driving well, and
-every attack is shown before it lands. Their numbers are `TOOLS` in `tools.js`, all first guesses.
-- **Duel:** hold fire for 0.8 s while a yellow line fills along the aim, for everyone to see. The aim is live until
-  the shot leaves (0.6.0 locked it early, which made hitting a matter of luck). The line flashes white for the last
-  quarter; letting go before that keeps the shot. It passes over cars closer than 130, so it does nothing in a scrum. Block, swerve or shove to answer it.
-- **Traps:** shots pass cars and set off what stands beside the road under a pink symbol: a stack that
-  rolls tyres across, barrels that leave oil, and the gate to the shortcut (open six seconds).
-- **Lob:** a bomb that lands 0.8 s later. How far the stick is pushed (or where the mouse points) sets the
-  distance, and a red circle fills on the ground until it lands. It never hurts
-  whoever threw it. The white ring is for pointing at a car: the bomb keeps the thrower's speed, as below.
-- Power shots and lobs keep the speed of the car they leave, so pointing at a car that drives along with you hits it.
-- **Shields** lie on the road, two to six a track, and are back 16 s after someone takes one. A car starts with none and holds
-  one at most; it stops one hit and doesn't grow back. Without it any hit is a one-second spin. Rivals mostly
-  drive round them.
-- **Shove**, in all three: a barge at a car beside you, the way you aim. It breaks a charge; every 2 s.
-- **Guns** is how 0.5.1 played, to compare with. Crates and extra weapons are only here.
-- Block and signs are in all four; in the first three an ammo sign gives a shot, and there is no shield sign.
-  Rivals in them attack less often than with Guns, and leave a car alone for 15 seconds after it was hit.
-
-Looks chosen from mock-ups (2026-12-22): the filling line, a symbol above each trap, the red circle.
-
-**Speed and company** (`rush`, `tow`, `chase` in `FIGHT`; `quicker()` applies them on top of `sim.js`, whose numbers
-are unchanged). At full stick on a straight the car gains up to a third more speed, and loses it within a third of a
-second of turning, so bends drive as tuned. Close behind another car there is a little more: the slipstream. Rivals
-who drop behind drive faster until they are back; a test driver had nobody in range 90% of the time in 0.6.0 and
-about 10% now. Wind streaks show both. Car setup → Straights → Normal turns the lot off.
-
-`combat.js` holds the shared rules and Guns' numbers (`FIGHT`) and wraps the driving without changing it: with no rivals the
-car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned from play:
-- **Shields** (Guns): three. A hit takes one; at none, the next hit is a one-second spin, then full shields and
-  two seconds untouchable. Unhurt for five seconds, they start to come back. A third of a second's
-  grace after each hit stops one burst taking them all.
-- **Blaster** (always there in Guns): six shots, then a reload, which also
-  tops up a part-used clip after 2.5 s without firing.
-- **Extra weapons**, from crates off the racing line or freely from the d-pad while this is a test:
-  scatter (one shield, two up close), rocket (two shields, a shove, half as much to cars nearby),
-  bouncer (ricochets off the barrier), mines (dropped behind, or tossed where you aim; two shields).
-- **Aiming:** shots at cars go exactly where you aim (Car setup → Aim help: Off, Light, Full; Full is what
-  0.2.0 had). Signs keep a little help. A shot has to touch the car itself, not a circle round it.
-- **Block:** a bumper swings out where you aim for 0.45 s, then recharges for 2 s. It stops anything but
-  mines and scatter fired from close up, and sends back what it meets in its first 0.18 s. No shooting
-  while it is out, and holding the button blocks only once.
-- **Signs** beside the track give whoever shoots them a perk: speed (a one-second boost), shield (one
-  back) or ammo (a full blaster). They return after six seconds. Speed signs stand on the outside of
-  bends and slide, so the best perk is the hardest shot. Crates stay the thing you drive to.
-- **Rivals** swerve from or block shots they see coming, and shoot signs they need. They follow the road
-  in drifting lanes, fire in short bursts with a wobble at whoever is nearest,
-  and ease off when far ahead so there is always someone to fight.
+`course.js` finds each track's other roads and its shortcut: a dirt lane between two gates, solid until someone shoots the gate open. A lap through it counts (tests drive them
+shut and open). `combat.js` puts a race together out of all these and steps it.
 
 ## Look and sound
-- A shield is a small ring close around the car (in three pieces with Guns), white while nothing can hit it. The two weapons
-  and their shots sit in the bottom right corner, under the block's recharge (chosen from three mock-ups, 2026-12-22).
-- Perk signs have a shape, a colour and a symbol each; a block is a striped bumper on an arm (chosen from
-  three mock-ups each, 2026-12-22).
 - **Reference:** Circuit Superstars, asked for by name. Taken from it: low-poly 3D, a camera tilted 52 degrees
   from flat, purple-tinted asphalt, warm sun with purple shade, orange run-off, stubby touring cars and a
   busy trackside. The tracks, cars, sponsors and scenery are our own. Camera and car were chosen from
   mock-ups (2026-12-22).
-- **Settings**, one per track, in `SETTINGS` in `scene.js`: Lakeside a summer circuit, Forest run dirt among
-  pines, Grand tour a seaside, Test loop dusk.
+- **Settings**, one per track, in `SETTINGS` in `scene.js`: a summer circuit, dirt among pines, a seaside, or dusk.
 - **How it is drawn:** three.js, kept in `vendor/three` so the game needs no build step. `models.js` makes
   every model from simple solids, `scene.js` lays a track out and bakes all that stands still into one mesh
   per square of land, `view.js` draws what moves. About 110 draw calls and 160,000 triangles a frame. The build machine draws without a graphics chip and has 15 s to take its picture: after adding scenery, compare frame times with the last release in the `bare` quality.
 - **The camera's angle never changes the rules.** Sticks and mouse are turned from screen to track
-  (`onTrack`, `toTrack`), so shots go where the thumb points on the screen. Signs stand where they cover the
-  spot a shot must reach. Nothing tall may hide the road or a sign: `room()` in `scene.js` checks.
+  (`onTrack`, `toTrack`), so shots go where the thumb points on the screen. Nothing tall may hide the road or the gate: `room()` in `scene.js` checks.
 - The Graphics setting changes sharpness, shadows and smoke. Shadows are off on Low. With no graphics chip
   (such as the build check's machine) the game draws a bare picture whatever the setting; `?graphics=high`
   overrides that for taking pictures.
@@ -384,6 +309,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.41.0: The practice tracks are gone, and with them the old weapons, crates, signs, shields, blocking, shoving, handling presets and their buttons. Races and battles drive exactly as before.
 - 0.40.0: The gun in a battle is the same as in a race, clip and reload too. The start line is whole on every map: where the road bends with the land it had been partly buried, worst on Picnic Park and Lantern Loop.
 - 0.39.0: Simpler, as the owner asked: twin blasters for everyone and nothing to pick, find or grow. They fire faster, hit harder and hold 14 pulls instead of 6. The Sandstorm and the Autumn gale are gone (Palm Bay has rain, Timber Valley fog; best times in their old storms were cleared) and the blizzard hides more. Practice tracks keep the old ways to fight.
 - 0.38.0: The list for setting up a race, cup or battle is back (*Ready to go* was hated), with Surprise me in its own corner. Battles run again: the arenas had no moving scenery, and the new kind on the maps stopped every picture. Starting no longer freezes while the road is built. The sky chosen for a battle is always the one that comes.
@@ -440,11 +366,10 @@ The six fixed races draw their layouts from the same generator. Palm Bay and Dri
 | Driftwood Coast | The mint edge markers follow a series of bends. | Build extra drift charge and pick a release point before the reversal. |
 | Pinewood Pass | The ice down the middle has less grip. | Carry a slide across it or use the grippy shoulder to change direction. |
 | Lantern Loop | The gates alternate left, right, left. | Link all three in a lap for a longer final boost. |
-| Switchback | Pink gates appear early in the lap. | Cross the racing line for the chain while watching for traffic. |
 
-The four combat tracks keep their handling. The dusk lanterns on Test Loop, picnic blankets on Lakeside, log stacks on Forest Run and parasols on Grand Tour give players places to call out in a fight. Procedural races and battle arenas keep their own layouts.
+Procedural races and battle arenas keep their own layouts.
 
-For a playtest, ask drivers to describe the bend they remember after one lap without showing the map name. On the next lap, watch whether they change line before the HUD cue. If Driftwood still blends into Palm Bay, try a sweeping lighthouse beam synchronized to the charged turns. If the two gate sequences feel alike, try splitting Switchback into two simultaneous scoring lines. These are playtest ideas.
+For a playtest, ask drivers to describe the bend they remember after one lap without showing the map name. On the next lap, watch whether they change line before the HUD cue. If Driftwood still blends into Palm Bay, try a sweeping lighthouse beam synchronized to the charged turns. These are playtest ideas.
 
 The positions, widths and rewards live in `moments.js`. Run `node --test test/*.test.mjs` after moving a feature. Check the geometry against both forks, the ramp and any new shortcuts. Compare Bare and High on the same bend with four cars, including rain at night. Hardware frame times still need measuring on Steam Deck.
 

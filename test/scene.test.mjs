@@ -1,5 +1,5 @@
 // Run with: node --test test/scene.test.mjs
-// Every place there is can be built, the arenas and practice tracks too, and has what view.js asks of a place on every picture.
+// Every place there is can be built, the arenas too, and has what view.js asks of a place on every picture.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -13,7 +13,7 @@ const { ARENAS } = await import('../arenas.js')
 const { MAPS } = await import('../tracks.js')
 const { layScene } = await import('../scene.js')
 
-const places = [...ARENAS.map((q) => q.id), ...MAPS.map((q) => q.id), 'switchback', 'short', 'lakeside', 'forest', 'grand', goodTrack(13), goodTrack(80)]
+const places = [...ARENAS.map((q) => q.id), ...MAPS.map((q) => q.id), goodTrack(13), goodTrack(80)]
 for (const id of places) test(`${TRACKS[id].name} can be built and drawn`, () => {
   setTrack(id)
   const steps = layScene()

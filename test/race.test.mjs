@@ -2,13 +2,13 @@
 // The drift race stands or falls on one thing: drifting well must clearly beat holding the stick at full.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DT, KART, LIMIT, N, PRESETS, TUNING, at, near, noIn, setTrack } from '../sim.js'
+import { DT, KART, LIMIT, N, at, near, noIn, setTrack } from '../sim.js'
 import { newWorld, stepWorld } from '../combat.js'
 import '../maker.js'
 import { MAPS } from '../tracks.js'
 import { RACE, SKILL, placeOf, racer, standings } from '../race.js'
 
-setTrack('switchback')
+setTrack('picnic')
 const go = (w, seconds, I = noIn()) => {
   const ev = []
   for (let i = 0; i < Math.round(seconds / DT); i++) {
@@ -37,8 +37,12 @@ test('drifting beats braking, holding the stick at full and never letting go, by
 })
 test('a good drifter gets long boosts, chains them, and is boosting for a good part of the lap', () => {
   const { ev } = raced.drift, boosts = kinds(ev, 'boost')
-  assert.ok(boosts.length > 15 && boosts.some((e) => e[1] === 3))
+  assert.ok(boosts.length > 15)
   assert.ok(kinds(ev, 'chain').length > 3)
+  // A full one takes a long bend, and Palm Bay has them.
+  setTrack('palm')
+  assert.ok(kinds(race('drift').ev, 'boost').some((e) => e[1] === 3))
+  setTrack('picnic')
 })
 test('on the set maps, full stick is last or next to it and never wins; good drifting is in front', () => {
   const places = (how) => MAPS.map(({ id }, i) => {
@@ -46,7 +50,7 @@ test('on the set maps, full stick is last or next to it and never wins; good dri
     return race(how, { rivals: 3, seed: 77 * (i + 1) }).place
   })
   const hold = places('hold'), drift = places('drift')
-  setTrack('switchback')
+  setTrack('picnic')
   assert.ok(hold.every((p) => p >= 3) && hold.filter((p) => p === 4).length >= 3, `full stick came ${hold}`)
   assert.ok(drift.filter((p) => p <= 2).length >= 4, `drifting came ${drift}`)
 })
@@ -89,9 +93,7 @@ test('the ramp throws a quick car, and coming down on the road gives a boost', (
   assert.equal(kinds(take(200), 'jump').length, 0)
   assert.equal(kinds(take(560, 85), 'jump').length, 0, 'driving round it')
 })
-test('the race track never touches itself, and its handling leaves the others alone', () => {
+test('the race track never touches itself', () => {
   for (let i = 0; i < N; i += 5) for (let j = i + 70; j < N - 70 + Math.min(i, 70); j += 5) assert.ok(Math.hypot(at(i)[0] - at(j)[0], at(i)[1] - at(j)[1]) > LIMIT * 2 + 20, `${i} and ${j}`)
   assert.ok(near(...at(100))[1] < 1)
-  assert.ok(Object.values(PRESETS).every((p) => !p.feel))
-  assert.deepEqual(TUNING.stages, [0.55, 1.1, 1.8])
 })

@@ -6,6 +6,7 @@ import { H, HALF, KART, N, at, dirAt, setTrack } from '../sim.js'
 import { course } from '../course.js'
 import { WAY, waySide } from '../ways.js'
 import { goodTrack } from '../maker.js'
+import { ARENAS } from '../arenas.js'
 import { MAPS } from '../tracks.js'
 import { HILLS, climbing, hillsHere } from '../hills.js'
 
@@ -57,8 +58,8 @@ test('up is a little slower and down a little quicker, never by more than a tent
     assert.ok(up > 20 && down > 20, id)
   }
 })
-test('Switchback and the fighting tracks are flat, and drive as they always did', () => {
-  for (const id of ['switchback', 'lakeside', 'short']) {
+test('an arena is flat, and drives as the plain handling says', () => {
+  for (const { id } of ARENAS) {
     setTrack(id)
     assert.equal(hillsHere(), null)
     assert.equal(climbing({ x: 0, y: 0, vx: 1, vy: 0 }, KART), KART)

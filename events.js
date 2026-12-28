@@ -127,7 +127,7 @@ function quake(w, st, next) {
       stun(car, Q.slow, Q.stuck, BODY.ease.susp, true)
       car.fell = Q.stuck + 0.8
       w.ev.push(['fell', car])
-      if (w.guns) harm(w, car, Q.harm * (1 - BODY.ease.susp), null, true)
+      if (w.guns) harm(w, car, Q.harm * (1 - BODY.ease.susp), null)
       break
     }
   }
@@ -188,7 +188,7 @@ function meteor(w, st, next) {
     const rough = !(car.height > 8) && st.craters.some((q) => Math.hypot(car.s.x - q.x, car.s.y - q.y) < M.crater)
     if (rough && !car.rough) {
       w.ev.push(['rough', car])
-      if (w.guns) harm(w, car, M.rough * (1 - BODY.ease.susp), null, true)
+      if (w.guns) harm(w, car, M.rough * (1 - BODY.ease.susp), null)
     }
     car.rough = rough
     if (!rough) continue
@@ -245,7 +245,7 @@ function lift(w, car) {
   car.heldAt = { x: s.x, y: s.y, h: s.h, back: EVENT.ufo.back * less }
   Object.assign(s, { vx: 0, vy: 0, boost: 0, charge: 0, drift: false, yaw: 0 })
   w.ev.push(['lifted', car])
-  if (w.guns) harm(w, car, EVENT.ufo.harm * less, null, true)
+  if (w.guns) harm(w, car, EVENT.ufo.harm * less, null)
 }
 /** A car in the saucer's light, once a step after it has moved. */
 export function holdCar(w, car) {

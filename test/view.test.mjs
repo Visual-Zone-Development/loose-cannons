@@ -1,7 +1,8 @@
 // Run with: node --test test/view.test.mjs
-// What is in the picture: every car, its twin blasters and its shots, in a race, a battle and practice, under every sky.
+// What is in the picture: every car, its twin blasters and its shots, in a race and a battle, under every sky.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 
 // Enough of a browser for the painted textures.
 const pen = () => new Proxy({}, { get: (o, k) => o[k] ?? (k === 'getImageData' || k === 'createImageData' ? (...a) => ({ data: new Uint8ClampedArray(a.at(-1) * a.at(-2) * 4) }) : k === 'measureText' ? () => ({ width: 10 }) : () => pen()), set: (o, k, v) => ((o[k] = v), true) })
@@ -9,7 +10,8 @@ globalThis.document = { createElement: () => ({ width: 1, height: 1, style: {}, 
 
 const { DT, KART, noIn, setTrack } = await import('../sim.js')
 const { newWorld, stepWorld } = await import('../combat.js')
-const { createView } = await import('../view.js')
+const { createView, onTrack } = await import('../view.js')
+const { PITCH } = await import('../scene.js')
 
 /** Draws a world and gives back what the camera was shown. */
 function shown(world) {
@@ -32,7 +34,7 @@ for (const [what, map, more] of [
   ['a battle', 'ring', {}]
 ]) test(`every car and its twin blasters are in the picture from the start line on in ${what}`, () => {
   setTrack(map)
-  const w = newWorld({ mode: 'race', guns: true, rivals: 3, storm: false, seed: 5, ...more })
+  const w = newWorld({ guns: true, rivals: 3, storm: false, seed: 5, ...more })
   // Cars far off the screen are left out, and a battle starts in the corners.
   if (w.arena) w.cars.forEach((c, i) => { c.s.x = c.s.px = w.arena.cx + i * 90; c.s.y = c.s.py = w.arena.cy + 300 })
   const cars = named(shown(w), 'car')
@@ -41,15 +43,9 @@ for (const [what, map, more] of [
   assert.equal(named(shown(w), 'gun').length, 4)
 })
 
-test('your car is in the picture on a practice track', () => {
-  setTrack('switchback')
-  const w = newWorld({ mode: 'race', rivals: 0 })
-  assert.equal(named(shown(w), 'car').length, w.cars.length)
-})
-
 test('without a graphics chip a new place is made ready a little in each picture, and then it is all there', () => {
   setTrack('picnic')
-  const w = newWorld({ mode: 'race', guns: true, rivals: 3, storm: false, seed: 5 }), seen = []
+  const w = newWorld({ guns: true, rivals: 3, storm: false, seed: 5 }), seen = []
   let ready = 0
   const renderer = new Proxy({ shadowMap: {}, render: (scene) => {
     const now = new Set()
@@ -72,10 +68,27 @@ test('without a graphics chip a new place is made ready a little in each picture
 
 test('both shots of a pull are in the picture', () => {
   setTrack('picnic')
-  const w = newWorld({ mode: 'race', guns: true, rivals: 3, storm: false, seed: 5 })
+  const w = newWorld({ guns: true, rivals: 3, storm: false, seed: 5 })
   const before = shown(w).length
   w.race.count = 0
   stepWorld(w, { ...noIn(), fire: true, ax: 1, ay: 0 }, 'go', KART)
   assert.equal(w.shots.filter((b) => b.by.id === 0).length, 2)
   assert.ok(shown(w).length >= before + 2)
+})
+
+test('a stick points where it points on the tilted screen, as hard as it is pushed', () => {
+  const [x, y] = onTrack(0.6, -0.6)
+  assert.ok(Math.abs(Math.hypot(x, y) - Math.hypot(0.6, 0.6)) < 1e-9)
+  // Up and down looks shorter by the sine of the camera's angle; seen that way it is 45 degrees again.
+  assert.ok(Math.abs((-y * Math.sin(PITCH)) / x - 1) < 1e-9)
+  assert.deepEqual(onTrack(0, 0), [0, 0])
+})
+
+test('the library pictures still find everything they take from the game', async () => {
+  assert.equal(typeof (await import('../art/scene.js')).scene, 'function')
+  const { TRACKS } = await import('../sim.js')
+  for (const name of ['cover', 'hero']) {
+    const track = readFileSync(new URL(`../art/${name}.js`, import.meta.url), 'utf8').match(/track: '(\w+)'/)[1]
+    assert.ok(TRACKS[track], track)
+  }
 })

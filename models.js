@@ -145,40 +145,18 @@ export function createCar(n) {
   return { group, top, body: shell, gun, front, brakeLights }
 }
 
-/** Just outside the car's corners: close enough that cars side by side keep their rings apart. */
-const RING = 34
-/** The shield rings for 0 to `count` shields left, and the white one while nothing can hit the car. */
-export function shieldRings(count) {
-  const arc = (r, i, n, c, y) => [new THREE.TorusGeometry(RING, r, 4, 14, TAU / n - (n > 1 ? 0.28 : 0)).rotateX(Math.PI / 2).rotateY(Math.PI / 2 - (i * TAU) / n - 0.14).scale(1, 0.5, 1).translate(0, y, 0), c]
-  const rings = Array.from({ length: count + 1 }, (_, left) => {
-    const parts = []
-    for (let i = 0; i < count; i++) parts.push(...(i < left ? [arc(3, i, count, '#0b3a5c', 2), arc(1.9, i, count, '#7fe3ff', 4)] : [arc(1.6, i, count, '#4a4068', 3)]))
-    return toGeometry(solid(parts, true))
-  })
-  const all = (c) => toGeometry(solid([arc(2.9, 0, 1, '#4a4068', 2), arc(1.9, 0, 1, c, 4)], true))
-  return { rings, safe: all('#ffffff'), hit: rings.map((_, left) => toGeometry(solid(Array.from({ length: count }, (_, i) => arc(i < left ? 3 : 1.6, i, count, i < left ? '#ffffff' : '#4a4068', 5)), true))) }
+/** The white ring round a car while nothing can hit it, just outside its corners: close enough that cars side by side keep their rings apart. */
+export function safeRing() {
+  const ring = (r, c, y) => [new THREE.TorusGeometry(34, r, 4, 14, TAU).rotateX(Math.PI / 2).scale(1, 0.5, 1).translate(0, y, 0), c]
+  return toGeometry(solid([ring(2.9, '#4a4068', 2), ring(1.9, '#ffffff', 4)], true))
 }
 export const ringMaterial = glow
 
-// --- Things in a fight ---
-/** The striped bumper on its arm, pointing right. */
-export function createBumper() {
-  const parts = [[box(40, 5, 5, 28, 14, 0), DARK]]
-  for (let i = -3; i <= 3; i++) parts.push([box(9, 22, 12.4).translate(58, 15, 0).rotateY(-i * 0.21), i % 2 ? '#fff4ee' : '#e23a28'])
-  return mesh(parts)
-}
-export const createRocket = () => mesh([[cyl(5.5, 5.5, 28, 8).rotateZ(Math.PI / 2), '#f0ece6'], [new THREE.ConeGeometry(5.5, 12, 8).rotateZ(-Math.PI / 2).translate(20, 0, 0), '#ff4a37'], [box(9, 1.6, 22, -13, 0, 0), '#ff4a37'], [box(9, 18, 1.6, -13, 0, 0), '#ff4a37']])
-export const createMine = () => mesh([[lumpy(13, 1, 0).translate(0, 9, 0), DARK], ...Array.from({ length: 8 }, (_, i) => [box(6, 5, 5, 14, 8, 0).rotateY((i * TAU) / 8), '#4a4562']), [cyl(5, 5, 5, 8, 0, 21, 0), '#ff4b3a']])
-export const createCrate = () => mesh([[box(32, 32, 32, 0, 16, 0), '#f2b062'], ...[-1, 1].flatMap((s) => [[box(35, 5, 35, 0, 16 + s * 14, 0), '#b9743a']]), [box(6, 1, 15, 0, 33, -5), '#fff4e6'], [box(6, 1, 5, 0, 33, 9), '#fff4e6']], { plain: false })
+// --- Things in a race ---
 export const boltGeometry = () => new THREE.CapsuleGeometry(3.6, 26, 2, 7).rotateZ(Math.PI / 2)
 export const ballGeometry = (r) => new THREE.IcosahedronGeometry(r, 1)
-
-export const createBomb = () => mesh([[new THREE.IcosahedronGeometry(15, 1), DARK], [cyl(5, 6, 8, 8, 0, 16, 0), '#ffcf33'], [new THREE.IcosahedronGeometry(4, 0).translate(0, 23, 0), '#ff7a1f']])
 const RUBBER = ['#f4efe6', '#e23a28']
-export const createTyre = (i) => {
-  const m = mesh([[new THREE.TorusGeometry(12, 6.6, 6, 10).rotateX(Math.PI / 2), RUBBER[i % 2]]], { plain: false })
-  return m
-}
+export const createTyre = (i) => mesh([[new THREE.TorusGeometry(12, 6.6, 6, 10).rotateX(Math.PI / 2), RUBBER[i % 2]]], { plain: false })
 /** A car's health, over its roof: a dark strip and the part that is left, leaning back to face the camera. */
 export function createHealth(lean) {
   const g = new THREE.Group(), bar = (long, high, z, c) => mesh([[box(long, high, 1, 0.5 * long, 0, z), c]], { shadow: false, material: glow })
@@ -188,11 +166,6 @@ export function createHealth(lean) {
   g.add(back, left, low)
   g.rotation.x = lean
   return { g, left, low }
-}
-/** The standing traps: a pair of tyre stacks, and a pair of oil barrels. */
-export const createTrap = {
-  tyres: () => mesh([-17, 17].flatMap((x, j) => Array.from({ length: 5 - j }, (_, i) => [new THREE.TorusGeometry(12, 6.6, 5, 9).rotateX(Math.PI / 2).translate(x, 7 + i * 11, j * 5), RUBBER[(i + j) % 2]])), { plain: false }),
-  oil: () => mesh([-17, 17].flatMap((x) => [[cyl(15, 15, 38, 10, x, 19, 0), '#35406b'], [cyl(15.8, 15.8, 4, 10, x, 10, 0), '#ffcf33'], [cyl(15.8, 15.8, 4, 10, x, 29, 0), '#ffcf33'], [cyl(12, 12, 2, 10, x, 38.6, 0), '#4a5a8c']]), { plain: false })
 }
 /** A gate's bar, hinged at 0,0 and `long` across, with the post it hangs from. */
 export function createGate(long) {
@@ -215,26 +188,6 @@ export const createStrip = (long, half) => {
 /** Oil on the road, 1 across each way: a few overlapping pools and a rainbow streak. */
 export const createOil = () => mesh([[new THREE.CircleGeometry(0.9, 26).rotateX(-Math.PI / 2), '#1b1430'], [new THREE.CircleGeometry(0.45, 18).rotateX(-Math.PI / 2).translate(0.62, 0.05, 0.32), '#1b1430'], [new THREE.CircleGeometry(0.4, 18).rotateX(-Math.PI / 2).translate(-0.6, 0.05, -0.38), '#1b1430'], [new THREE.CircleGeometry(0.3, 18).rotateX(-Math.PI / 2).scale(1.3, 1, 0.5).translate(-0.2, 0.3, -0.25), '#6d5bb0']], { shadow: false, material: glow })
 
-/** What lies on the road under a shield to pick up. */
-export const createPad = () => mesh([[new THREE.RingGeometry(25, 31, 32).rotateX(-Math.PI / 2), '#7fe3ff'], [new THREE.CircleGeometry(25, 32).rotateX(-Math.PI / 2), '#2b6f9e']], { shadow: false, material: glow })
-
-const SIGN = { speed: ['#ff7a1f', '#a33d00', '#ffffff'], shield: ['#35b6ff', '#0d5f94', '#ffffff'], ammo: ['#ffcf33', '#9c7400', '#3a2b00'] }
-/** A perk's sign: board and post apart, the board facing the camera when leaned back by `lean`. */
-export function createSign(perk) {
-  const [col, dark, ink] = SIGN[perk], s = perk === 'speed' ? shape([[-34, 22], [10, 22], [36, 0], [10, -22], [-34, -22], [-18, 0]]) : perk === 'ammo' ? shape([[-28, -28], [28, -28], [28, 28], [-28, 28]]) : new THREE.Shape()
-  if (perk === 'shield') {
-    s.moveTo(0, 34)
-    s.lineTo(30, 24)
-    s.quadraticCurveTo(30, -18, 0, -36)
-    s.quadraticCurveTo(-30, -18, -30, 24)
-  }
-  const slab = (sh, depth, z, c, k = 1) => [new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 6 }).scale(k, k, 1).translate(0, 0, z), c]
-  const parts = [slab(s, 7, -7, dark, 1.14), slab(s, 2, 0, '#ffffff', 1.12), slab(s, 1.5, 1.5, col, 0.95)]
-  if (perk === 'speed') for (const o of [-12, 6]) parts.push(slab(shape([[o - 7, 13], [o, 13], [o + 11, 0], [o, -13], [o - 7, -13], [o + 3, 0]]), 1, 3, ink))
-  if (perk === 'shield') parts.push(slab(s, 1, 3, ink, 0.48))
-  if (perk === 'ammo') for (const o of [-13, 0, 13]) parts.push(slab(shape([[o - 4, -15], [o + 4, -15], [o + 4, 6], [o, 17], [o - 4, 6]]), 1, 3, ink))
-  return { board: mesh(parts, { material: glow }), post: mesh([[box(6, 30, 6, 0, 14, -8), '#4a3a55']]) }
-}
 /** The crown: gold, with a stone on every point. */
 export const createCrown = () => mesh([[cyl(17, 15, 8, 12), '#f5b820'], ...Array.from({ length: 6 }, (_, i) => (i * TAU) / 6).flatMap((a, i) => [[new THREE.ConeGeometry(6.5, 20, 4).translate(Math.cos(a) * 13.5, 12, Math.sin(a) * 13.5), '#ffcf33'], [new THREE.IcosahedronGeometry(3.8, 0).translate(Math.cos(a) * 13.5, 24, Math.sin(a) * 13.5), i % 2 ? '#e8402f' : '#5fd0ff']])], { material: glow, shadow: true })
 export { THREE }

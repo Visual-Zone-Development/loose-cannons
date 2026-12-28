@@ -68,7 +68,7 @@ test('something new lands as laps two and three start, two different things, nev
   assert.equal(seen.size, 3)
 })
 test('tyres cost speed and roll away, oil takes the grip, a strip gives a boost, and a jump clears them all', () => {
-  setTrack('switchback')
+  setTrack('picnic')
   const meet = (put, height = 0) => {
     const w = newWorld(), me = w.cars[0], [x, y] = at(60)
     w.race.count = 0
@@ -95,10 +95,10 @@ test('rivals change form: the same one does not win every time', () => {
   })
   assert.equal(new Set(best).size, 3)
 })
-test('every race goes round clockwise, on the set maps, Switchback and the Surprise cup', () => {
-  for (const id of [...MAPS.map((q) => q.id), 'switchback', ...Array.from({ length: 40 }, (_, i) => goodTrack(i * 7))]) {
+test('every race goes round clockwise, on the set maps and the Surprise cup', () => {
+  for (const id of [...MAPS.map((q) => q.id), ...Array.from({ length: 40 }, (_, i) => goodTrack(i * 7))]) {
     setTrack(id)
     assert.ok(clockwise(S), id)
   }
-  setTrack('switchback')
+  setTrack('picnic')
 })

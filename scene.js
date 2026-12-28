@@ -7,7 +7,7 @@ import { MOMENTS, lanes } from './moments.js'
 // A track as a 3D place: road, kerbs, rails, and the trees, stands, tents and crowds around it. All of
 // it stands still, so it is baked into a few big pieces per square of land, and only the squares on
 // screen are drawn.
-import { H, HALF, LIMIT, N, TRACKS, near as near0, W, at, dirAt, ponds, targets, trackId, wrap } from './sim.js'
+import { H, HALF, LIMIT, N, TRACKS, near as near0, W, at, dirAt, ponds, trackId, wrap } from './sim.js'
 import { CUT_HALF, course, inCut } from './course.js'
 import { WAY, inWays, waySide } from './ways.js'
 import { RAMP, rampAt } from './race.js'
@@ -41,7 +41,6 @@ const SETTINGS = {
   seaside: { meadow: { flowers: 1.5e-5, grass: 0.8e-3 }, grass: '#7fae4a', grass2: '#93bd54', road: '#7d7089', edge: '#f3ece2', kerb: ['#35b3a6', '#f7efe2'], runoff: '#eebd74', rail: '#f2ede4', sky: '#b4b6f6', bounce: '#9a6a90', sun: '#ffdfb2', power: 3.2, fill: 1.7, from: [-0.5, 0.92, 0.3], trees: ['palm'], density: 2.8e-5, vans: 0.3, van: ['#5bb5c0', '#f2b33d', '#f3ede2'], tent: ['#35b3a6', '#f4efe4', '#ef6f5a'], huts: ['#ef8d5a', '#5bb5c0', '#f2c063', '#e98a94'], roof: '#35b3a6', busy: 1, sea: true },
   dusk: { meadow: { flowers: 1.6e-5, grass: 0.9e-3 }, grass: '#557f4a', grass2: '#66904e', road: '#685f8c', edge: '#e6d9ea', kerb: ['#f0a13c', '#f4e6d4'], runoff: '#a9573f', rail: '#d8d3e2', sky: '#9c9cf0', bounce: '#6b4a92', sun: '#ffa566', power: 4.1, fill: 1.9, from: [-0.82, 0.46, -0.2], trees: ['pine', 'oak'], density: 6e-5, vans: 0.55, van: ['#e4574a', '#3f8fd0', '#f2b33d', '#f3ede2'], tent: ['#e4574a', '#f2b33d'], roof: '#6b5a9a', busy: 1 }
 }
-const SETTING_OF = { short: 'dusk', lakeside: 'circuit', forest: 'forest', grand: 'seaside', switchback: 'circuit' }
 /** Made-up sponsors: name, board, ink. */
 const SPONSORS = [['ROVERLO', '#d9483b', '#ffffff'], ['PEAK OIL', '#f4e9d6', '#2d4f8e'], ['TURNIP', '#3d8f63', '#ffffff'], ['ZIPLINE', '#f2b33d', '#3a2350'], ['MOSSGRIP', '#35406b', '#ffd98a']]
 const SHIRTS = ['#e4574a', '#f2b33d', '#3f8fd0', '#f3ede2', '#5aa872', '#8d5bb8', '#ef8d5a', '#34405e']
@@ -134,7 +133,7 @@ function distanceGrid(margin, ways) {
 /** Build the current track, resting now and then so whoever asked can get on with something else. Returns { scene, sun, from, dispose }. */
 export function* layScene() {
   const moment = MOMENTS[trackId]
-  const C = { ...SETTINGS[TRACKS[trackId].setting ?? SETTING_OF[trackId]], ...PALETTES[trackId] }, scene = new THREE.Scene(), rubbish = []
+  const C = { ...SETTINGS[TRACKS[trackId].setting], ...PALETTES[trackId] }, scene = new THREE.Scene(), rubbish = []
   const keep = (x) => (rubbish.push(x), x)
   reseed(11)
   scene.background = new THREE.Color(C.grass)
@@ -365,7 +364,6 @@ export function* layScene() {
     if (hills && r > 14 && [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => steep(x + a * r * 0.8, z + b * r * 0.8) > 0.46)) return false
     const over = hills ? Math.max(0, lie(x, z) - lie(x, z - h * HIDES - 30)) : 0, back = (h + over) * HIDES
     for (let t = 0; t <= back + 30; t += 30) for (const o of [-r * 0.7, 0, r * 0.7]) if (away(x + o, z - Math.min(t, back)) < (t ? HALF + 40 : clear) || (t && inCut(cut, x + o, z - Math.min(t, back)))) return false
-    for (const q of targets) if (Math.abs(q.x - x) < r + 85 && z - q.y > -45 - r && z - q.y < back + r + 30) return false
     for (const [a, b, c, d] of ponds) if (((x - a) / (c + r + 30)) ** 2 + ((z - b) / (d + r + 30)) ** 2 < 1) return false
     return !near(x, z, ([a, b, q]) => Math.hypot(a - x, b - z) < q + r)
   }

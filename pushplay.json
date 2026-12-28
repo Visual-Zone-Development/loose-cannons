@@ -2,9 +2,10 @@
   "$schema": "https://raw.githubusercontent.com/Visual-Zone-Development/pushplay-kit/v1/schema/manifest.schema.json",
   "id": "top-down-racer",
   "name": "Top-Down Racer",
-  "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Pick your road at every fork, wreck rivals with the twin blasters every car carries, and shoot open the shortcut. Nothing to pick or upgrade: just drive, aim and dodge. Six hilly maps in two cups, with cliffs and waterfalls, each with its own landmark and its own rain, fog or blizzard, a Surprise cup with a different track every race, and a Chaos cup with earthquakes, meteors or flying saucers. Every cup starts gentle and ends wild. Or make your own: any map, by day or night, in any weather. Or battle for the crown in two arenas: keep it to score, wreck the carrier to take it. On four more tracks you can fight as well. Duel with charged shots everyone sees coming, set off traps beside the track, or lob bombs where they are about to be. This is a test build: try it all and tune the car until it feels right.",
-  "version": "0.40.0",
+  "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Pick your road at every fork, wreck rivals with the twin blasters every car carries, and shoot open the shortcut. Nothing to pick or upgrade: just drive, aim and dodge. Six hilly maps in two cups, with cliffs and waterfalls, each with its own landmark and its own rain, fog or blizzard, a Surprise cup with a different track every race, and a Chaos cup with earthquakes, meteors or flying saucers. Every cup starts gentle and ends wild. Or make your own: any map, by day or night, in any weather. Or battle for the crown in two arenas: keep it to score, wreck the carrier to take it. This is a test build: play it and tell us how it feels.",
+  "version": "0.41.0",
   "whatsNew": {
+    "0.41.0": "The practice tracks and their old weapons are gone. What is left is what counts: cups, single races and battles, driving just as before",
     "0.40.0": "The gun in a battle now works just as it does in a race: 14 shots, then a quick reload. Fixed: the start line was partly missing on some maps",
     "0.39.0": "Simpler: no weapons or parts to pick. Every car has twin blasters that fire faster, hit harder and hold 14 shots. The windy storms are gone, and the blizzard now hides the road",
     "0.38.0": "Fixed: battles froze as they started. The old way of setting up a race or battle is back, and a battle always has the sky you picked",
@@ -23,8 +24,7 @@
     "0.25.0": "Storms with tricks of their own: an arrow shows the next gust so you can ride it, tracks in the snow are worth following, and fog lies in banks where nobody can lock on to you. Rivals can't see through it either",
     "0.24.0": "A simpler shop, all your own, on one screen: pick a weapon, upgrade it, and level up speed, boost, grip and armour. The mortar now locks on to the car you point near",
     "0.23.0": "Sixteen new parts in the shop, among them a mortar, mines, a boomerang, a nitro tank, a ghost drive and flame jets",
-    "0.22.1": "Ice ammo now slows whoever it hits right down",
-    "0.22.0": "Earn coins in cup races and spend them between races in a shared shop: 32 parts, from ice and fire ammo to spikes"
+    "0.22.1": "Ice ammo now slows whoever it hits right down"
   },
   "entry": {
     "web": "index.html"
@@ -60,21 +60,6 @@
       "keyboard": "Click or F"
     },
     {
-      "action": "Shove; extra weapon (practice tracks)",
-      "gamepad": "R1",
-      "keyboard": "E"
-    },
-    {
-      "action": "Pick an extra weapon (practice tracks)",
-      "gamepad": "DPAD",
-      "keyboard": "Q"
-    },
-    {
-      "action": "Block",
-      "gamepad": "L1",
-      "keyboard": "C or right-click"
-    },
-    {
       "action": "Brake (Point and go)",
       "gamepad": "LS",
       "keyboard": "Pull back"
@@ -83,11 +68,6 @@
       "action": "Change steering",
       "gamepad": "Y",
       "keyboard": "1, 2, 3"
-    },
-    {
-      "action": "Change handling",
-      "gamepad": "X",
-      "keyboard": "H"
     },
     {
       "action": "Back to the start line",

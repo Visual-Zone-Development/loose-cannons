@@ -23,7 +23,7 @@ function setup(id) {
 }
 
 test('each race feature is on a common stretch outside the forks and ramp', () => {
-  for (const id of [...MAPS.map(m => m.id), 'switchback']) {
+  for (const id of MAPS.map(m => m.id)) {
     setTrack(id)
     const { k, span } = MOMENTS[id]
     assert.ok(k - span > 20 && k + span < N)
@@ -77,15 +77,13 @@ test('Breaker Bends rewards a real slide', () => {
 })
 
 test('the full gate bonus needs all three gates on one lap', () => {
-  for (const id of ['lantern', 'switchback']) {
-    const { drive, s } = setup(id)
-    for (const [delta] of lanes(id)) drive(delta, 0)
-    assert.equal(s.boost, 0)
-    for (const [delta, off] of lanes(id)) drive(delta, off)
-    assert.ok(s.boost > 1)
-    s.laps++
-    s.boost = 0
-    drive(68, -52)
-    assert.ok(s.boost > 0 && s.boost < 1)
-  }
+  const { drive, s } = setup('lantern')
+  for (const [delta] of lanes('lantern')) drive(delta, 0)
+  assert.equal(s.boost, 0)
+  for (const [delta, off] of lanes('lantern')) drive(delta, off)
+  assert.ok(s.boost > 1)
+  s.laps++
+  s.boost = 0
+  drive(68, -52)
+  assert.ok(s.boost > 0 && s.boost < 1)
 })

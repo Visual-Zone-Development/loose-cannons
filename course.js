@@ -1,17 +1,11 @@
-// What a track carries besides road: perk signs, crates, the traps beside it, and the shortcut behind
-// its gates. Worked out once a track, from the road itself. The rules and the scenery both read it.
-import { WAY, findWays, inWays, waySide } from './ways.js'
+// What a track carries besides road: its other roads, and the shortcut behind its gates. Worked out once a track, from
+// the road itself. The rules and the scenery both read it.
+import { findWays } from './ways.js'
 import { arenaHere } from './arenas.js'
-import { LIMIT, N, at, dirAt, near, targets, TRACKS, trackId, wrap } from './sim.js'
+import { LIMIT, N, at, dirAt, near, TRACKS, trackId, wrap } from './sim.js'
 
-/** The first track's signs in order: [perk, how far it slides to and fro]. */
-const TEST_SIGNS = [['ammo', 0], ['speed', 60], ['shield', 0], ['ammo', 0], ['speed', 60], ['shield', 50], ['ammo', 0], ['speed', 60], ['shield', 0]]
-/** Crates sit near the edge of the road, away from the quick way round. */
-const TEST_CRATES = [[86, 66], [205, -66], [345, 66], [505, -66]]
-/** Each shortcut leaves the road at the first track point and joins it at the second. None skips a lap checkpoint. */
-const CUTS = { short: [220, 355], lakeside: [1474, 1828], forest: [2278, 2554], grand: [1546, 1971] }
 /** Half the width of a shortcut, rail to rail. */
-export let CUT_HALF = 80
+export const CUT_HALF = 115
 
 /** The point beside the road at track point k, off units to the right, and the road's direction there. */
 export const side = (k, off) => {
@@ -50,14 +44,15 @@ function findCut(ramp) {
 
 let current = null
 let currentOf = null
-/** { signs, crates, shields, traps, cut } for the current track. */
+/** { traps, ways, cut } for the current track: the other roads, and a shortcut where there is room for one, behind the gate among the traps. */
 export function course() {
   if (currentOf === trackId) return current
   currentOf = trackId
   // An arena has no road to leave, and nothing beside one.
-  if (arenaHere()) return (current = { signs: [], crates: [], shields: [], traps: [], ways: [], cut: null })
-  CUT_HALF = TRACKS[trackId].race ? 115 : 80
-  const { race, ramp = -999 } = TRACKS[trackId], ends = race ? findCut(ramp) : CUTS[trackId], [ka, kb] = ends ?? [0, 1], a = at(ka), b = at(kb), long = Math.hypot(b[0] - a[0], b[1] - a[1])
+  if (arenaHere()) return (current = { traps: [], ways: [], cut: null })
+  const { ramp = -999 } = TRACKS[trackId], ends = findCut(ramp)
+  if (!ends) return (current = { traps: [], ways: findWays(ramp, () => false), cut: null })
+  const [ka, kb] = ends, a = at(ka), b = at(kb), long = Math.hypot(b[0] - a[0], b[1] - a[1])
   const cut = { ka, kb, x: a[0], y: a[1], ux: (b[0] - a[0]) / long, uy: (b[1] - a[1]) / long, long, turn: Math.atan2(b[1] - a[1], b[0] - a[0]) }
   /** Where the shortcut crosses the rail, from either end. */
   const mouth = (from, by) => {
@@ -65,45 +60,10 @@ export function course() {
     while (near(cut.x + cut.ux * t, cut.y + cut.uy * t)[1] < LIMIT + 8) t += by
     return { t, x: cut.x + cut.ux * t, y: cut.y + cut.uy * t }
   }
-  cut.gates = ends && [mouth(0, 4), mouth(long, -4)]
-
-  const ways = race ? findWays(ramp, (x, y) => ends && inCut(cut, x, y, 185)) : []
-  let plain = 0
-  const signs = targets.map(({ x, y }, i) => {
-    const [k] = near(x, y), h = dirAt(k), spot = { x, y, h }
-    if (trackId === 'short') return { ...spot, perk: TEST_SIGNS[i][0], far: TEST_SIGNS[i][1] }
-    // Speed signs go on the outside of bends, and slide.
-    const left = Math.sign((x - at(k)[0]) * Math.sin(h) - (y - at(k)[1]) * Math.cos(h)), bend = wrap(dirAt(k + 22) - dirAt(k - 22))
-    if (left * bend > 0.55) {
-      const clear = (d) => [-d, d].every((q) => near(x + Math.cos(h) * q, y + Math.sin(h) * q)[1] > LIMIT + 24)
-      return { ...spot, perk: 'speed', far: [60, 45, 30, 15].find(clear) ?? 0 }
-    }
-    return { ...spot, perk: plain++ % 2 ? 'shield' : 'ammo', far: 0 }
-  })
-  const apart = (i, j) => Math.min((i - j + N) % N, (j - i + N) % N)
-  // In a race the forks are for room to drive, and the crates of Practice lie where the roads join.
-  const split = (k, more = 0) => ways.some((q) => k > q.ka - more && k < q.kb + more), rows = ways.map((q) => (q.kb + 24) % N).map((k) => (apart(k, 20) < 46 ? 68 : k)) // never on the grid
-  if (race) for (let k = 70; k < N; k += 10) if (!split(k, 24) && apart(k, ramp) > 45 && apart(k, 20) > 40 && rows.every((q) => apart(k, q) > 270)) rows.push(k)
-  const crates = race ? rows.flatMap((k) => [-105, -35, 35, 105].map((off) => [k, off])) : trackId === 'short' ? TEST_CRATES : Array.from({ length: Math.floor(N / 170) }, (_, i) => [90 + i * 170, i % 2 ? -66 : 66])
-
-  // Shields to drive over, few enough to race for, off the quick way round by turns.
-  const some = Math.max(2, Math.round(N / 600)), shields = Array.from({ length: some }, (_, i) => [Math.round(110 + (i * N) / some) % N, i % 2 ? -62 : 62])
-
-  // Tyre stacks and oil barrels by turns, on whichever side has room. None in a race: hay to drop was one thing too many to think about.
-  const KINDS = ['tyres', 'oil']
-  const traps = [], gap = N / Math.round(N / 118)
-  if (!race) for (let i = 0; i < Math.round(N / 118); i++)
-    place: for (const nudge of [0, 10, -10, 20, -20, 30])
-      for (const s of i % 2 ? [1, -1] : [-1, 1]) {
-        const k = Math.round(66 + i * gap + nudge) % N, [x, y] = side(k, s * (LIMIT + 32))
-        if (near(x, y)[1] < LIMIT + 28 || (ends && inCut(cut, x, y, 70)) || signs.some((q) => Math.hypot(q.x - x, q.y - y) < 125 + q.far)) continue
-        traps.push({ kind: KINDS[traps.length % KINDS.length], k, s, x, y })
-        break place
-      }
+  cut.gates = [mouth(0, 4), mouth(long, -4)]
   // Hitting the bar at the way in opens both gates.
-  if (ends) traps.push({ kind: 'gate', k: ka, s: 0, x: cut.gates[0].x, y: cut.gates[0].y })
-  current = { signs, crates, shields, traps, ways, cut: ends ? cut : null }
-  return current
+  const gate = { kind: 'gate', k: ka, s: 0, x: cut.gates[0].x, y: cut.gates[0].y }
+  return (current = { traps: [gate], ways: findWays(ramp, (x, y) => inCut(cut, x, y, 185)), cut })
 }
 
 /** How far along the shortcut a point is, and how far to its right. */
