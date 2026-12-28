@@ -917,7 +917,7 @@ function update(dt) {
       if (laying) return keepLaying(false, 24, 3)
       sweep.act()
       sweep.act = null
-    } else if (!sweep.act && sweep.hold-- > 0) sweep.t = SWEEP
+    } else if (!sweep.act && (sweep.hold-- > 0 || (view.settling() && sweep.hold > -60))) sweep.t = SWEEP
     if (sweep.t >= SWEEP * 2) sweep = null
     if (sweep?.act) {
       // Not a moment lost on the way there.

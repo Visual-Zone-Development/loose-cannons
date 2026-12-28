@@ -47,6 +47,29 @@ test('your car is in the picture on a practice track', () => {
   assert.equal(named(shown(w), 'car').length, w.cars.length)
 })
 
+test('without a graphics chip a new place is made ready a little in each picture, and then it is all there', () => {
+  setTrack('picnic')
+  const w = newWorld({ mode: 'race', guns: true, rivals: 3, storm: false, seed: 5 }), seen = []
+  let ready = 0
+  const renderer = new Proxy({ shadowMap: {}, render: (scene) => {
+    const now = new Set()
+    scene.traverseVisible((m) => m.material?.visible && now.add(m.material))
+    seen.push(now)
+  } }, { get: (o, k) => o[k] ?? (() => {}) })
+  const view = createView({}, { renderer, quality: 'bare' })
+  const draw = () => view.draw(1280, 800, { x: 0, y: 0, w: 1280, h: 800 }, w.cars[0].s, DT, 1, { world: w, quality: 'bare' })
+  do draw()
+  while (view.settling() && ++ready < 200)
+  // The sweep waits for 60 pictures at most.
+  assert.ok(ready > 4 && ready < 58, `${ready} pictures`)
+  seen.forEach((now, i) => assert.ok([...now].filter((m) => !seen[i - 1]?.has(m)).length <= 2))
+  // As much as with everything shown at once.
+  const whole = seen.at(-1).size
+  view.place.scene.traverse((o) => o.material && [o.material].flat().forEach((m) => assert.ok(m.visible)))
+  draw()
+  assert.equal(seen.at(-1).size, whole)
+})
+
 test('both shots of a pull are in the picture', () => {
   setTrack('picnic')
   const w = newWorld({ mode: 'race', guns: true, rivals: 3, storm: false, seed: 5 })

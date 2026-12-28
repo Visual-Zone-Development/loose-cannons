@@ -236,6 +236,7 @@ violet, and pictures from the game. `menus.js` draws them; every one is still a 
   built while it shows (`keepLaying`, `layScene`), so starting rarely waits.
 - A red and gold sweep covers the change into a race, and stays, moving, until the road is built and its first pictures are drawn. **Starting must never stop the game:** nothing may build
   a road in one go while a player waits (`keepLaying` in `game.js`; a battle once froze for seconds, 0.36.0 and 0.37.0). `test/scene.test.mjs` builds every map, arena and practice track: whatever a map gets, the other places must do without it.
+  Without a graphics chip (PushPlay's own check runs that way) the first picture of a race took five seconds; there a new place now shows two kinds of thing more in each picture until it is whole (`unveil` in `view.js`).
 - **When something goes wrong** the game shows what, goes on if it can, and returns to the title if it can't (`trouble`).
 - Pictures are in `pictures/`, taken from the game by `test/take-pictures.cjs`. **Take them again when a map or the look changes.**
 

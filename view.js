@@ -339,6 +339,22 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
     return q ? q.height(x, y) + q.smooth(cx, cy) - q.smooth(x, y) : 0
   }
   /** Build the current track a little at a time: each step is short, and the last leaves it ready to draw. */
+  /**
+   * Without a graphics chip, making ready to draw each kind of thing takes a good part of a second, and all of them in one picture stopped the game for five.
+   * So a new place shows two kinds more in each picture, behind the sweep (see `settling`).
+   */
+  let veiled = [], veiledOf = null
+  function unveil() {
+    if (veiledOf !== place) {
+      for (const m of veiled) m.visible = true
+      const all = new Set()
+      place.scene.traverse((o) => o.material && [o.material].flat().forEach((m) => m.visible && all.add(m)))
+      veiled = [...all]
+      veiledOf = place
+      for (const m of veiled) m.visible = false
+    }
+    for (const m of veiled.splice(0, 2)) m.visible = true
+  }
   function* prepare() {
     if (placeOf === trackId) return
     const next = yield* layScene()
@@ -749,6 +765,7 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
     const bottom = h - r.y - r.h
     renderer.setViewport(r.x, bottom, r.w, r.h)
     renderer.setScissor(r.x, bottom, r.w, r.h)
+    if (name === 'bare') unveil()
     renderer.render(place.scene, camera)
     while (old.length) old.pop().dispose()
   }
@@ -761,6 +778,8 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
     get place() {
       return place
     },
+    /** Whether the picture still lacks something, as it does at first without a graphics chip. */
+    settling: () => veiled.length > 0,
     draw,
     event,
     reset,
