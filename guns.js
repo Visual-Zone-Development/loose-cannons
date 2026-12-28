@@ -14,8 +14,6 @@ export const GUNS = {
   // shots: pulls in a clip, gap: seconds between two, harm: of each of the two shots, apart: how far each barrel is from the middle, size: how much wider than itself
   // a car is to it. reload: from the last shot to a full clip; idle: how long without firing before a part-used one is filled.
   twin: { shots: 14, gap: 0.15, speed: 1150, life: 0.55, harm: 8, size: 9, apart: 11, reload: 1.6, idle: 1.2 },
-  // In a battle there is no clip: always another shot, further apart and harder.
-  battle: { gap: 0.35, harm: 15 },
   assist: 0.05, thing: 0.13, // a near miss is bent this far on to a car; and on to something beside the road
   trap: { size: 46, gate: 9 },
   open: 3, // pulls that hit the gate before it opens
@@ -82,9 +80,9 @@ function shoot(w, car, I) {
   reload(w, car, Boolean(I.fire))
   if (!I.fire || !(gun.n > 0) || car.load > 0 || car.gap > 0 || car.spin > 0) return
   release(w, car)
-  car.gap = car.steady ? GUNS.battle.gap : X.gap
+  car.gap = X.gap
   car.still = 0
-  if (car.steady || --gun.n > 0) return
+  if (--gun.n > 0) return
   w.ev.push(['empty', car])
   car.load = X.reload
 }
@@ -142,7 +140,7 @@ function moveShots(w) {
       if (c === b.by || c.spin > 0 || c.height > 30) continue
       const dx = b.x - c.s.x, dy = b.y - c.s.y, u = Math.cos(c.s.h), n = Math.sin(c.s.h)
       if (Math.abs(dx * u + dy * n) > 27 + size || Math.abs(dy * u - dx * n) > 15 + size) continue
-      harm(w, c, b.by.steady ? GUNS.battle.harm : GUNS.twin.harm, b.by)
+      harm(w, c, GUNS.twin.harm, b.by)
       b.t = -1
       break
     }
@@ -209,7 +207,7 @@ export function gunplay(w, car, I) {
     const foes = w.cars.filter((c) => c !== car && !(c.spin > 0) && !(c.safe > 0) && !c.time && c.calm > 1.5 * (1 - heat) && !hidden(w, c) && far(c.s) < range && far(c.s) > 90)
     const gate = things.find((q) => q.kind === 'gate'), pick = (list) => list[Math.floor(roll(w) * list.length)]
     const q = w.crown ? targetOf(w, car, foes) : gate && roll(w) < 0.85 ? gate : hunted(w, foes) ?? pick(foes)
-    if (q) Object.assign(ai, { mark: q, left: q.ai ? (w.crown ? 2 : 3) + Math.floor(roll(w) * (w.crown ? 2 : 3)) : q.kind === 'gate' ? q.left : 1, miss: (roll(w) - 0.5) * (q.ai ? 0.34 * w.level.miss : 0.1) * (1 + blind(w, car)) * (1 - heat * 0.5), until: w.t + 1.6 })
+    if (q) Object.assign(ai, { mark: q, left: q.ai ? 3 + Math.floor(roll(w) * 3) : q.kind === 'gate' ? q.left : 1, miss: (roll(w) - 0.5) * (q.ai ? 0.34 * w.level.miss : 0.1) * (1 + blind(w, car)) * (1 - heat * 0.5), until: w.t + 1.6 })
     else ai.rest = 0.4
   }
   const m = ai.mark

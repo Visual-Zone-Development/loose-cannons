@@ -28,6 +28,8 @@ const PALETTES = {
   lantern: { grass: '#35435b', grass2: '#505475', sky: '#8983ef', road: '#48436c', rail: '#c13d32', kerb: ['#fa4e36', '#ffd48a'] }
 }
 const SQUARE = 1000
+/** The first point of road the start line covers: just ahead of the front car, whose nose reaches it as a lap is counted. */
+const LINE = 23
 /** How far the camera leans from straight down shows how much ground a tall thing hides behind it. */
 export const PITCH = (52 * Math.PI) / 180
 const HIDES = 1 / Math.tan(PITCH)
@@ -218,6 +220,8 @@ export function* layScene() {
     return Math.abs(dx * Math.cos(h) + dz * Math.sin(h)) < 42 + r &&
       Math.abs(dz * Math.cos(h) - dx * Math.sin(h)) < 360 + r
   }
+  // How many points of road the start line is long: about 42.
+  const long = Math.max(2, Math.round(42 / Math.hypot(at(LINE)[0] - at(LINE + 1)[0], at(LINE)[1] - at(LINE + 1)[1])))
   const R = HALF, bend = (i, w = 18) => wrap(dirAt(i + w) - dirAt(i - w))
   if (arena) yield* arenaGround(arena, { heap, put, C })
   else {
@@ -249,6 +253,8 @@ export function* layScene() {
       for (const o of [lo, hi]) band(o - 2, o + 2, start, end, () => '#fff3d7', 2.95)
     }
   }
+  // The start line, a picture on the very triangles of the road under it: anything else has the road coming through wherever it bends with the land.
+  strip('line', -R, R, 2.9, 2.9, { skip: (i) => i < LINE || i >= LINE + long })
   if (!beach) for (const s of [-1, 1]) {
     yield
     const flat = (a, b, ...rest) => strip('solid', Math.min(s * a, s * b), Math.max(s * a, s * b), ...rest)
@@ -555,6 +561,19 @@ export function* layScene() {
   yield
   // --- Turn the heaps into meshes ---
   const lit = (o) => keep(new THREE.MeshLambertMaterial(o))
+  // Two squares deep and right across, stopping short of the white edges; laid out by the road's own measure (see strip).
+  const startLine = (R, long) => {
+    const rows = Math.round((R * 2 - 24) / 20), t = keep(texture(64, 1024, (g, w, h) => {
+      const edge = (h * 12) / (R * 2), tall = (h - edge * 2) / rows
+      for (let i = 0; i < 2; i++) for (let j = 0; j < rows; j++) {
+        g.fillStyle = (i + j) % 2 ? '#f4eee6' : '#2a2338'
+        g.fillRect((i * w) / 2, edge + j * tall, w / 2, tall)
+      }
+    }))
+    t.repeat.set(160 / 10.6 / long, 80 / R)
+    t.offset.set(-LINE / long, 0.5)
+    return t
+  }
   const materials = {
     fans: Object.assign(keep(painted.clone()), { userData: { kind: 'fans' } }),
     solid: Object.assign(keep(painted.clone()), { userData: { kind: 'thing' } }),
@@ -567,17 +586,19 @@ export function* layScene() {
     runoff: lit({ map: keep(speckled(C.runoff, '#7c3d24', '#f0b070', 9000)) }),
     road: lit({ map: keep(speckled(C.road, beach ? '#96572d' : '#3e3560', beach ? '#fff4b0' : '#d9cfe6', 16000)) }),
     rubber: keep(new THREE.MeshBasicMaterial({ color: '#2b2140', transparent: true, opacity: 0.15, depthWrite: false })),
+    line: arena ? null : lit({ map: startLine(R, long), alphaTest: 0.5 }),
     ruts: lit({ color: '#8f4c28', transparent: true, opacity: 0.45, depthWrite: false })
   }
   // What each is to the weather: see land.js.
   for (const [k, kind] of [['road', 'road'], ['runoff', 'runoff'], ['rubber', 'thing'], ['glow', 'plain'], ['ruts', 'plain']]) materials[k].userData.kind = kind
+  if (materials.line) materials.line.name = 'start line'
   for (const h of heaps.values()) {
     yield
     const g = keep(new THREE.BufferGeometry())
     g.setAttribute('position', new THREE.Float32BufferAttribute(h.position, 3))
     if (h.normal.length) g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(h.normal, (v) => Math.round(v * 127)), 3, true))
     if (['solid', 'glow', 'clean', 'fans', 'inlay'].includes(h.kind)) g.setAttribute('color', new THREE.BufferAttribute(Uint16Array.from(h.color, (v) => Math.min(65535, v * 65535)), 3, true))
-    if (h.uv.length && (h.kind === 'road' || h.kind === 'runoff' || h.kind === 'inlay')) g.setAttribute('uv', new THREE.Float32BufferAttribute(h.uv, 2))
+    if (h.uv.length && (h.kind === 'road' || h.kind === 'runoff' || h.kind === 'inlay' || h.kind === 'line')) g.setAttribute('uv', new THREE.Float32BufferAttribute(h.uv, 2))
     const m = new THREE.Mesh(g, materials[h.kind])
     m.castShadow = h.kind === 'solid' || h.kind === 'clean'
     m.receiveShadow = h.kind !== 'rubber'
@@ -644,16 +665,6 @@ export function* layScene() {
     flat(new THREE.PlaneGeometry(w * 2 + 6, wide), stream, x, 0.7, z + Math.sign(z - arena.cy) * 128)
   }
   if (arena) flat(crownSpot(), lit({ color: '#ffcf33', emissive: '#5a4300' }), arena.crown[0], 2.9, arena.crown[1])
-  else {
-  const start = at(20), grid = keep(texture(90, 360, (g) => {
-    for (let i = 0; i < 3; i++)
-      for (let j = 0; j < 12; j++) {
-        g.fillStyle = (i + j) % 2 ? '#f4eee6' : '#2a2338'
-        g.fillRect(i * 30, j * 30, 30, 30)
-      }
-  }, false))
-  flat(new THREE.PlaneGeometry(45, HALF * 2 - 12), lit({ map: grid }), start[0] + Math.cos(dirAt(20)) * 56, 2.9, start[1] + Math.sin(dirAt(20)) * 56, -dirAt(20))
-  }
 
   return {
     scene,

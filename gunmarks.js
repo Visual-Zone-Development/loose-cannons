@@ -19,8 +19,6 @@ export const BADGE = { stay: 1.6, drop: 0.3 }
 export function ringOf(car) {
   if (!car.gun || car.spin > 0) return null
   const { shots, reload } = GUNS.twin, loading = car.load > 0
-  // In a battle there is no clip: one ring, full again when the next shot is ready.
-  if (car.steady) return { size: 1, full: clamp(1 - car.gap / GUNS.battle.gap), colour: GOLD }
   return { size: shots, full: loading ? shots * clamp(1 - car.load / reload) : car.gun.n, colour: loading ? '#ffffff' : GOLD }
 }
 

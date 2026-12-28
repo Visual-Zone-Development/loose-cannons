@@ -89,15 +89,30 @@ test('the longer someone keeps the crown, the harder the others come for it, and
   assert.ok(at(15) > 0 && at(15) < at(20))
   assert.equal(heatOf(w, me), 0)
 })
-test('the gun never runs out or stops to reload in a battle, and wrecks a car in a few pulls', () => {
-  const w = ready(), [me] = w.cars, ev = go(w, 12, () => {}, { ...noIn(), ax: 1, ay: 0, fire: true })
-  assert.ok(ev.filter((e) => e[0] === 'shot' && e[1] === me).length >= Math.floor(12 / GUNS.battle.gap) - 2)
-  assert.ok(!kinds(ev).includes('empty') && !kinds(ev).includes('loaded'))
-  assert.equal(ringOf(me).size, 1)
-  const pulls = BODY.health / (GUNS.battle.harm * 2)
-  assert.ok(pulls > 2 && pulls <= 4, `${pulls}`)
+test('the gun is the same as in a race: as many shots, as hard, as quick to reload', () => {
+  // Everyone else out of the way, so nothing but the clip decides when it fires.
+  const firing = (w) => {
+    const [me] = w.cars, ev = []
+    w.race.count = 0
+    for (const c of w.cars.slice(1)) c.time = 1
+    for (let i = 0; i < 6 / DT; i++) {
+      stepWorld(w, { ...noIn(), ax: 1, ay: 0, fire: true }, 'go', KART)
+      for (const e of w.ev.splice(0)) if (e[1] === me && ['shot', 'empty', 'loaded'].includes(e[0])) ev.push(`${i} ${e[0]}`)
+    }
+    return { ev, size: ringOf(me)?.size }
+  }
+  const battle = firing(ready())
   setTrack(MAPS[0].id)
-  assert.ok(newWorld({ guns: true, rivals: 3 }).cars.every((c) => !c.steady))
+  const race = firing(newWorld({ mode: 'race', guns: true, rivals: 3, storm: false, seed: 77773 }))
+  assert.ok(race.ev.some((e) => e.endsWith('empty')) && race.ev.some((e) => e.endsWith('loaded')))
+  assert.deepEqual(battle, race)
+  assert.equal(battle.size, GUNS.twin.shots)
+  // And one shot takes the same off whoever it hits.
+  const w = ready(), [me, blue] = w.cars
+  put(blue, me.s.x + 200, me.s.y)
+  go(w, DT, () => {}, { ...noIn(), ax: 1, ay: 0, fire: true })
+  go(w, 0.4)
+  assert.equal(BODY.health - blue.health, GUNS.twin.harm * 2)
 })
 test('the river takes the crown back to where it began, and the car is out of it soon', () => {
   const w = ready('river'), [me] = w.cars, [x, y] = w.arena.water[0]

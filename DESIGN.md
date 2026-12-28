@@ -2,7 +2,7 @@
 
 > A drift race, and four tracks with up to three rivals, three new ways to fight and the old guns. Find the driving and the fighting that feel right before building the game around them.
 
-*Status: a test, not the game · Version: 0.39.0*
+*Status: a test, not the game · Version: 0.40.0*
 
 The drift race (0.8.0) is what is being judged now: driving first, shooting later. On the other tracks there is no scoring and no race on
 purpose. Rivals exist there so shields and weapons can be judged, and can be turned off to judge the car alone.
@@ -202,8 +202,8 @@ Chosen by the owner on 2026-12-25 from several modes, then two arenas from a pag
   (`BATTLE.heat`). Before that, 13 of 144 battles had someone sit on it for over 40 s; now 2 do. A battle takes about 2 to 3 minutes and the crown changes hands some 20 times.
 - **Wrecked** cars are back in a couple of seconds, on the nearest open ground at least 520 from the crown. Walls hurt half as much as in a race: they are everywhere.
 - **One game** (the owner, 2026-12-26: no rounds, no parts, simpler). Set it up, start, and at the end: again, or change it.
-- **The same twin blasters as in a race, but they never reload** (the owner, 2026-12-26: reloading was annoying and the gun too weak). There is no clip: one pull after another, 15 a shot,
-  so four pulls wreck a car (`battle` in `GUNS`), slow enough that aim still matters. The ring round the car fills up between shots.
+- **The gun is exactly the race's** (the owner, 2026-12-28): 14 pulls, then a reload, the same harm. For two days before that battles had a gun without a clip, slower and harder, because reloading was
+  annoying with the old six-shot clip. `test/battle.test.mjs` fires both side by side, so they can't drift apart.
 - **Setting it up** is the same screen as a race's: arena, time, sky, Surprise me. A storm or disaster builds up as it goes, by the
   points of whoever leads, and every sky works in every arena at either hour.
 - **On screen:** four points along the top, always in the same order, a gold edge round the carrier's; an arrow at the edge of the screen, in the carrier's colour, when
@@ -254,6 +254,8 @@ Picked by the owner from three mock-ups (2026-12-23), after No Plates. `hills.js
 - The six maps and the Surprise cup have hills. Switchback and the fighting tracks are flat, so the handling can still be compared there.
 - **Richer ground:** meadows, grass, stones, and rubber from old races, on every track. Flowers and grass are left out on Low graphics.
 - Stretch: roads that cross over each other, as in No Plates. That needs new tracks, and a rule for which level a car is on.
+- **Anything painted on the road must use the road's own triangles** (`strip` in `scene.js`, with the same edges): a flat sheet, or finer squares, has the road coming through it. The start line is the
+  example, and `test/line.test.mjs` measures it on every map.
 
 ## The Surprise cup
 For a change: three races by the drift race's rules, each on a track from the list of about 300 good ones, 10, 7, 4 and 2 points, level points settled by the last race.
@@ -381,6 +383,7 @@ car moves exactly as in `sim.js` (a test holds that). First guesses, to be tuned
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.40.0: The gun in a battle is the same as in a race, clip and reload too. The start line is whole on every map: where the road bends with the land it had been partly buried, worst on Picnic Park and Lantern Loop.
 - 0.39.0: Simpler, as the owner asked: twin blasters for everyone and nothing to pick, find or grow. They fire faster, hit harder and hold 14 pulls instead of 6. The Sandstorm and the Autumn gale are gone (Palm Bay has rain, Timber Valley fog; best times in their old storms were cleared) and the blizzard hides more. Practice tracks keep the old ways to fight.
 - 0.38.0: The list for setting up a race, cup or battle is back (*Ready to go* was hated), with Surprise me in its own corner. Battles run again: the arenas had no moving scenery, and the new kind on the maps stopped every picture. Starting no longer freezes while the road is built. The sky chosen for a battle is always the one that comes.
 - 0.37.0: Calmer menus, picked from working mock-ups: pictures on the title, a race ready to start with Change and Surprise me beside it, one weapon at a time, and only the place, weather and Start before a race. The garage's settings are in Settings.

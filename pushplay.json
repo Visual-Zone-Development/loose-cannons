@@ -3,8 +3,9 @@
   "id": "top-down-racer",
   "name": "Top-Down Racer",
   "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Pick your road at every fork, wreck rivals with the twin blasters every car carries, and shoot open the shortcut. Nothing to pick or upgrade: just drive, aim and dodge. Six hilly maps in two cups, with cliffs and waterfalls, each with its own landmark and its own rain, fog or blizzard, a Surprise cup with a different track every race, and a Chaos cup with earthquakes, meteors or flying saucers. Every cup starts gentle and ends wild. Or make your own: any map, by day or night, in any weather. Or battle for the crown in two arenas: keep it to score, wreck the carrier to take it. On four more tracks you can fight as well. Duel with charged shots everyone sees coming, set off traps beside the track, or lob bombs where they are about to be. This is a test build: try it all and tune the car until it feels right.",
-  "version": "0.39.0",
+  "version": "0.40.0",
   "whatsNew": {
+    "0.40.0": "The gun in a battle now works just as it does in a race: 14 shots, then a quick reload. Fixed: the start line was partly missing on some maps",
     "0.39.0": "Simpler: no weapons or parts to pick. Every car has twin blasters that fire faster, hit harder and hold 14 shots. The windy storms are gone, and the blizzard now hides the road",
     "0.38.0": "Fixed: battles froze as they started. The old way of setting up a race or battle is back, and a battle always has the sky you picked",
     "0.37.0": "Calmer menus: three pictures to play from, one weapon at a time, and Surprise me on its own button. The garage options are now in Settings",
@@ -23,8 +24,7 @@
     "0.24.0": "A simpler shop, all your own, on one screen: pick a weapon, upgrade it, and level up speed, boost, grip and armour. The mortar now locks on to the car you point near",
     "0.23.0": "Sixteen new parts in the shop, among them a mortar, mines, a boomerang, a nitro tank, a ghost drive and flame jets",
     "0.22.1": "Ice ammo now slows whoever it hits right down",
-    "0.22.0": "Earn coins in cup races and spend them between races in a shared shop: 32 parts, from ice and fire ammo to spikes",
-    "0.21.0": "Your shots show as a ring round your car, and a big badge says what each crate gave you"
+    "0.22.0": "Earn coins in cup races and spend them between races in a shared shop: 32 parts, from ice and fire ammo to spikes"
   },
   "entry": {
     "web": "index.html"

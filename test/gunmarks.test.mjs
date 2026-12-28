@@ -33,11 +33,6 @@ test('the ring has one piece for each shot, and fills back up while the gun relo
   assert.equal(at(reload / 2), shots / 2)
   assert.ok(at(0.01) > shots - 0.1)
 })
-test('in a battle it is one ring, full again when the next shot is ready', () => {
-  const c = car({ steady: true, gap: GUNS.battle.gap / 2 })
-  assert.deepEqual([ringOf(c).size, ringOf(c).full], [1, 0.5])
-})
-
 test('a wrecked car, or one that has finished, has no ring', () => {
   assert.equal(ringOf(car({ spin: 1 })), null)
   assert.equal(ringOf({ gun: null }), null)
