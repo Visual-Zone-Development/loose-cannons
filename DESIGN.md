@@ -336,7 +336,7 @@ shut and open). `combat.js` puts a race together out of all these and steps it.
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
-- 0.45.0: The game's id is `loose-cannons`, and so is its repository.
+- 0.45.0: The game's id is `loose-cannons`, and so is its repository. Fixed: on a slow machine the sweep into a race stood still in plain red; it now says Get ready until the race shows.
 - 0.44.0: A new name, Loose Cannons, with a new cover and hero.
 - 0.43.0: Rooms among friends take a code to join, shown large to whoever hosts; and a room can play a cup, a race or a battle.
 - 0.42.0: Play online: quick races and rooms with friends, up to four, in races and battles. The kit's `lobby.js` is replaced by `rooms.js`.
