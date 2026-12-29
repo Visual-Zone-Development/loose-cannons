@@ -85,10 +85,9 @@ test('a stick points where it points on the tilted screen, as hard as it is push
 })
 
 test('the library pictures still find everything they take from the game', async () => {
-  assert.equal(typeof (await import('../art/scene.js')).scene, 'function')
-  const { TRACKS } = await import('../sim.js')
-  for (const name of ['cover', 'hero']) {
-    const track = readFileSync(new URL(`../art/${name}.js`, import.meta.url), 'utf8').match(/track: '(\w+)'/)[1]
-    assert.ok(TRACKS[track], track)
-  }
+  const { BEND, scene } = await import('../art/scene.js'), { TRACKS } = await import('../sim.js')
+  assert.equal(typeof scene, 'function')
+  assert.ok(TRACKS[BEND.map], BEND.map)
+  assert.equal(BEND.cars.length, 4)
+  for (const name of ['cover', 'hero']) assert.match(readFileSync(new URL(`../art/${name}.js`, import.meta.url), 'utf8'), /\.\.\.BEND/)
 })
