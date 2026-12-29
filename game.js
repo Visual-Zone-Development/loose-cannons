@@ -18,7 +18,7 @@ import { goodTrack } from './maker.js'
 import { CUPS as SET_CUPS, GOOD, MAPS } from './tracks.js'
 import { ARENAS, wallsOf } from './arenas.js'
 import { BATTLE } from './battle.js'
-import { RACES, SKIES, mended, mendedBattle, mendedCup, nextPictures, ownRace, pictureOf, skyName, surprise, surpriseBattle, surpriseCup, timeKey, weatherOf } from './single.js'
+import { RACES, SKIES, mended, mendedBattle, mendedCup, nextPictures, ownRace, pictureOf, skyName, surprise, surpriseBattle, surpriseCup, themeOf, timeKey, weatherOf } from './single.js'
 import { LEVELS, POINTS, TWISTS, placeOf, standings } from './race.js'
 import { HOURS, STORMS } from './storm.js'
 import { EVENTS } from './events.js'
@@ -28,6 +28,7 @@ import { PAINT } from './models.js'
 import { createCarSounds } from './sound.js'
 import { createMusic, tuneFor } from './music.js'
 import { createMeeting } from './meet.js'
+import { createLine } from './line.js'
 import { createNet } from './net.js'
 import { COLOURS, createRooms } from './rooms.js'
 import { packInput } from './wire.js'
@@ -98,15 +99,6 @@ function placeTrack() {
   else if (cup.maps) setTrack(cup.maps[cup.race])
   else newTrack()
 }
-/** What a whole cup has, race after race and stronger each time: one event for the Chaos cup, one storm for the others, of those its maps have; and day or night. */
-function themeOf(id) {
-  const one = (list) => list[Math.floor(Math.random() * list.length)]
-  const maps = CUPS[id].maps?.map((q) => MAPS.find((m) => m.id === q)), hour = Math.random() < 1 / 3 ? 'night' : 'day'
-  if (CUPS[id].events) return { event: one(Object.keys(EVENTS)), weather: null, hour }
-  // One of its maps lends the cup its weather and its hour.
-  if (maps) return (({ storm, hour = 'day' }) => ({ event: null, weather: storm, hour }))(one(maps))
-  return { event: null, weather: one(Object.keys(STORMS)), hour }
-}
 /** Whether what is chosen is one of the set maps on its own, under the sky chosen for it. */
 const alone = () => !cup && MAPS.some((q) => q.id === save.data.track)
 /** What the race to come has: { hour, weather, event }. A cup of the player's own has another for each race. */
@@ -114,7 +106,7 @@ const skyAt = (i = cup?.race) => (cup?.skies ? weatherOf(cup.skies[i]) : cup ? {
 /** A cup starts afresh; a single track has none. */
 function startCup() {
   const id = save.data.track
-  cup = CUPS[id] ? { ...CUPS[id], id, race: 0, points: [0, 0, 0, 0], came: [], table: null, ...(CUPS[id].skies ? {} : themeOf(id)) } : null
+  cup = CUPS[id] ? { ...CUPS[id], id, race: 0, points: [0, 0, 0, 0], came: [], table: null, ...(CUPS[id].skies ? {} : themeOf(CUPS[id])) } : null
 }
 /** Whether there are guns, and how many rivals: a battle always has both. */
 const withGuns = () => Boolean(cup?.battle) || save.data.guns
@@ -268,7 +260,7 @@ const trackCard = (id) => {
   const map = MAPS.find((q) => q.id === id)
   return { id, label: map.name, card: { name: map.name, get line() { const t = save.data.best[raceKey(id, ownRace(id))]; return t ? `Best: ${t.toFixed(2)}` : STORMS[map.storm].name }, picture: `${id}-mark` } }
 }
-const cupName = () => (cup.id === 'mine' ? 'your own cup' : `the ${cup.name}`)
+const cupName = () => (cup.id === 'mine' && !cup.shared ? 'your own cup' : `the ${cup.name}`)
 /** The races of a cup, made when it is opened: all three for points, or one on its own. */
 let racesMenu = null
 let opened = 'sunny'
@@ -468,7 +460,7 @@ function goOn() {
 /** What race i of the cup in hand brings: { kind, name }, kind being null in the dry. */
 const brings = (i = cup.race) => {
   if (cup.skies) return { kind: cup.skies[i].sky === 'dry' ? null : cup.skies[i].sky, name: skyName(cup.skies[i]) }
-  const [kind, name] = cup.event ? [cup.event, EVENTS[cup.event].name] : save.data.storms ? [cup.weather, STORMS[cup.weather].name] : [null, 'Dry all the way']
+  const [kind, name] = cup.event ? [cup.event, EVENTS[cup.event].name] : cup.shared || save.data.storms ? [cup.weather, STORMS[cup.weather].name] : [null, 'Dry all the way']
   return { kind, name: cup.hour === 'night' ? `${name} at night` : name }
 }
 /** How strong it is in race i. */
@@ -513,23 +505,29 @@ function toTitle(focus = 'play') {
  */
 let sweep = null
 // --- With other people ---
-const net = createNet({ minPlayers: 2, maxPlayers: 4 })
+const net = createLine((maxPlayers) => createNet({ minPlayers: 2, maxPlayers }), 4)
 /** The kit's check plays two copies against each other: it presses the title's first button, and nothing after that. */
 const CHECKED = Boolean(window.__kitNetTest)
 /** In a room: see meet.js. Its races take the place of `world` while they last. */
 const meeting = createMeeting(net, {
   begun(next, game) {
-    cup = null
+    cup = sharedCup()
     fresh(next)
     state.screen = 'playing'
     sweep = { t: SWEEP, act: () => meeting.built(), wait: 0, hold: 2 }
     layAhead()
-    if (game.map === null) say(trackName(), 4)
+    if (cup) say(`Race ${cup.race + 1} of ${CUP_RACES}: ${trackName()}`, 6)
+    else if (game.map === null) say(trackName(), 4)
   }
 })
+/** The cup the room is in the middle of, as this player has it, or null. */
+function sharedCup() {
+  const q = meeting.cup
+  return q && { ...(SET_CUPS[q.id] ?? { name: "Host's cup" }), ...q, came: q.came[meeting.world.me], shared: true }
+}
 /** Whether the race in hand is one with other people. */
 const together = () => Boolean(meeting.race) && meeting.world === world
-const rooms = createRooms({ net, meeting, look, ui, save, turn, here: () => state.screen === 'lobby', away: () => toTitle('online'), auto: CHECKED })
+const rooms = createRooms({ net, meeting, input, look, ui, save, turn, here: () => state.screen === 'lobby', away: () => toTitle('online'), auto: CHECKED })
 function openLobby() {
   state.screen = 'lobby'
   rooms.open()
@@ -616,12 +614,22 @@ function play(dt) {
   for (const e of world.ev.splice(0)) playerEvent(e)
   raceTurn(dt)
 }
+/** What the first button of a shared result says: the next race of a cup is the leader's to start, and who that is can change. */
+function showNext() {
+  const wait = cup && !result.last && !net.isLeader
+  Object.assign(overMenu.items.find((it) => it.id === 'again'), { label: !cup || result.last ? 'Back to the room' : wait ? `${COLOURS[meeting.seats[net.leaderId]] ?? 'Host'} starts the next` : 'Next race', disabled: false, quiet: Boolean(wait) })
+}
 /** In a race with others: once whoever decides says it is over, what the result shows. */
 function overTogether(dt) {
   if (meeting.phase !== 'over' || (overT += dt) < 1.8) return
   const me = mine(), table = meeting.table, place = table.findIndex(([id]) => id === world.me) + 1
   result = { place, time: me.time, lap: me.best, table: world.crown ? table : table.map(([id, time]) => [id, time ? time.toFixed(2) : '–']) }
-  Object.assign(overMenu.items.find((it) => it.id === 'again'), { label: 'Back to the room', disabled: false })
+  if (cup) {
+    // As it is with this race's points in it.
+    cup = sharedCup()
+    Object.assign(result, { table: cup.table, last: cup.race === CUP_RACES - 1, cupPlace: cup.table.findIndex(([id]) => id === world.me) + 1 })
+  }
+  showNext()
   const i = overMenu.items.indexOf(changeItem)
   if (i >= 0) overMenu.items.splice(i, 1)
   overMenu.items.find((it) => it.id === 'title').label = 'Leave'
@@ -672,7 +680,7 @@ function raceTurn(dt) {
     }
   }
   overMenu.items.find((it) => it.id === 'title').label = 'Quit to title'
-  overMenu.items.find((it) => it.id === 'again').disabled = false
+  Object.assign(overMenu.items.find((it) => it.id === 'again'), { disabled: false, quiet: false })
   overMenu.items.find((it) => it.id === 'again').label = !cup ? 'Race again' : cup.battle ? 'Battle again' : result.last ? 'Cup again' : 'Next race'
   changeItem.label = cup ? 'Change battle' : 'Change race'
   // After a single race or a battle, back to choosing is one press away.
@@ -917,9 +925,11 @@ function update(dt) {
       // The others drive on behind the result.
       if (!world.shared) advance(dt, noIn(), 'go')
       world.ev.length = 0
+      if (world.shared) showNext()
       const choice = turn(overMenu, dt)
       if (world.shared) {
-        if (choice === 'again') state.screen = 'lobby'
+        if (choice === 'again' && (!cup || result.last)) state.screen = 'lobby'
+        else if (choice === 'again' && net.isLeader) meeting.say('next')
         if (choice === 'title') leaveRoom()
         return
       }
@@ -1194,7 +1204,7 @@ function drawResult() {
   })
   if (result.table) {
     const w = 460, h = 84, top = fit.safe.top + 150, at = right - w - 130
-    look.write(ctx, battle ? 'Points' : world.shared ? 'Times' : result.last ? 'Final points' : 'Cup points', at + 4 * h * 0.2126 + 40, top - 34, { size: 30, max: w })
+    look.write(ctx, battle ? 'Points' : world.shared && !cup ? 'Times' : result.last ? 'Final points' : 'Cup points', at + 4 * h * 0.2126 + 40, top - 34, { size: 30, max: w })
     result.table.forEach(([id, points], i) => {
       const ty = top + i * (h + 12), tx = at + (3 - i) * (h + 12) * 0.2126, own = id === world.me, colour = own ? '#17132b' : '#fff'
       look.slab(ctx, tx, ty, w, h, own ? '#ffcf33' : '#17132be8')
@@ -1217,7 +1227,7 @@ function drawPause() {
   look.side(ctx, 'Paused', { back: 0.8 })
   pauseMenu.draw(ctx, { ui })
   const w = 470, x = fit.w - fit.safe.right - w - 110, y = fit.safe.top + 210
-  const facts = world.crown ? [['Points', String(Math.floor(mine().points))]] : [['Last lap', secs(sim.last)], cup ? ['Points', String(cup.points[0])] : ['Best', world.shared ? secs(mine().best) : secs(save.data.best[bestKey()])]]
+  const facts = world.crown ? [['Points', String(Math.floor(mine().points))]] : [['Last lap', secs(sim.last)], cup ? ['Points', String(cup.points[world.me])] : ['Best', world.shared ? secs(mine().best) : secs(save.data.best[bestKey()])]]
   look.slab(ctx, x + 62, y, w - 20, 74, '#f03d2e')
   look.write(ctx, trackName(), x + 104, y + 39, { size: 34, max: w - 90 })
   look.lines(ctx, world.crown ? `First to ${BATTLE.win} points` : cup ? `Race ${cup.race + 1} of ${CUP_RACES} in ${cupName()}` : `${world.race.laps} laps`, x + 70, y + 88, w - 60, { size: 25, tall: 76 })

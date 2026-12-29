@@ -33,6 +33,8 @@ export function createMeeting(net, { begun = () => {} } = {}) {
     get phase() { return state().phase ?? null },
     get table() { return state().table ?? null },
     get setup() { return state().setup ?? null },
+    /** The cup the room is in the middle of, or null: see server-rules.js. */
+    get cup() { return state().cup ?? null },
     get part() { return (deciding ?? ahead)?.part ?? 0 },
     /** Which car each person drives: { id: car }. */
     get seats() { return state().seats ?? {} },

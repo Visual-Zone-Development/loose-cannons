@@ -2,7 +2,7 @@
 
 > Slide a little racer through bend after bend, let go for a boost, and wreck whoever is in the way. Driving first, shooting second, nothing to pick or upgrade.
 
-*Status: a test build, being shaped by playing it · Version: 0.42.0*
+*Status: a test build, being shaped by playing it · Version: 0.43.0*
 
 There are cups of three races, single races and battles for the crown. The five practice tracks the game grew out of, with their four ways to
 fight, went in 0.41.0 (the owner, 2026-12-28); they are in the git history.
@@ -200,9 +200,14 @@ Chosen by the owner on 2026-12-25 from several modes, then two arenas from a pag
 
 ## Racing together
 Asked for by the owner on PushPlay's dedicated server (2026-12-23), on the title since 0.42.0. The owner picked the screens on 2026-12-29: a fourth picture on the title, two pictures to get into a room, and in the room "the rows you know".
-- **Screens** (`rooms.js`; all of them are `state.screen` `lobby`): *Quick race* takes any open room or opens one; *With friends* opens one or lists those that are open. Nobody types anything.
-  In the room are the rows of a single race, arenas among the maps, with who drives what beside them. Whoever opened it chooses and starts, once there are two; the others see the same rows without
+- **Screens** (`rooms.js`; all of them are `state.screen` `lobby`): *Quick race* takes any open room or opens one. *With friends* hosts a room or asks for its code
+  (the owner, 2026-12-29: joining friends takes the code, and the host's has to be easy to share): four letters turned with up and down, or typed on a keyboard. The code is on a gold card in the room until the first game starts.
+  In the room the first row is *Game*: a cup, a race or a battle, and the rows of that one follow, with who drives what beside them. Whoever opened it chooses and starts, once there are two; the others see the same rows without
   arrows. After the result everyone goes back to the room. If whoever chose leaves, the next takes over on a game server; on the relay the room closes, and the screen says so.
+- **Private** (`line.js`): the servers have no word for it, but the relay's quick match only takes rooms of the size it asks for. So a room among friends asks for five places, and the fifth to come is turned away
+  by their own copy. **PushPlay's game server does not look at the size**: before this game moves there, its quick match has to, or strangers land among friends.
+- **A cup together** is three races with the same people in the same cars; the server keeps the points (`state.cup`). The leader starts the next race from the result. Whoever leaves keeps their place in the table, driven by the
+  computer. Nobody can come in once a room has started its first game: neither server lets them.
 - **What was raced last** in a room of the player's own is kept in `save.data.room`. Difficulty there is the room's, not the player's own.
 - **Where it runs:** the relay, until the game server has this game: then the same version goes there, with nothing to change here.
 - **One decides:** `server-rules.js` runs the very rules of a race alone (`combat.js`) and takes only presses from the players, each with the step it belongs to. PushPlay's game server runs
@@ -329,6 +334,7 @@ shut and open). `combat.js` puts a race together out of all these and steps it.
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.43.0: Rooms among friends take a code to join, shown large to whoever hosts; and a room can play a cup, a race or a battle.
 - 0.42.0: Play online: quick races and rooms with friends, up to four, in races and battles. The kit's `lobby.js` is replaced by `rooms.js`.
 - 0.41.1: Groundwork for racing together: several races at once, more people than one in a race, and a copy that runs ahead of the line. Not on any screen yet.
 - 0.41.0: The practice tracks are gone, and with them the old weapons, crates, signs, shields, blocking, shoving, handling presets and their buttons. Races and battles drive exactly as before.

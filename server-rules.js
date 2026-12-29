@@ -5,7 +5,8 @@
 // It runs the very same rules as a race alone (combat.js), and takes from the players only what they press, each press with the
 // step it belongs to (online.js). Nobody's copy decides a hit, a place or a wreck.
 //
-// room.state:  setup  what is raced: { map, hour, sky, level, rivals } (choose())
+// room.state:  setup  what is raced: { game: 'race', 'battle' or 'cup', cup, races (of a cup of the host's own), map, hour, sky, level, rivals } (choose())
+//              cup    in the middle of one: { id, race, points and came by car, table, and what it has: maps, skies or hour, weather and event }; else null
 //              game   { no, track, seed, … }: enough for every copy to make the same world; no counts the games in this room
 //              seats  which car is whose: { id: car }
 //              phase  'wait' until every copy has the road built, 'race', then 'over'
@@ -15,10 +16,10 @@ import { newWorld, stepWorld, enter } from './combat.js'
 import { ARENAS } from './arenas.js'
 import { battler } from './battle.js'
 import { goodTrack } from './maker.js'
-import { LEVELS, racer, standings } from './race.js'
-import { SKIES, weatherOf } from './single.js'
+import { LEVELS, POINTS, racer, standings } from './race.js'
+import { RACES, SKIES, mendedCup, themeOf, weatherOf } from './single.js'
 import { HOURS } from './storm.js'
-import { MAPS, GOOD } from './tracks.js'
+import { CUPS, MAPS, GOOD } from './tracks.js'
 import { DT, setTrack } from './sim.js'
 import { INPUT, packEvent, packInput, unpackInput, writeWorld } from './wire.js'
 
@@ -30,30 +31,59 @@ export const ONLINE = {
   after: 20, // seconds the others have once the first is in
   held: 90 // presses kept that belong to steps still to come
 }
-const PLACES = [...MAPS, ...ARENAS].map((q) => q.id)
+const IDS = { race: MAPS.map((q) => q.id), battle: ARENAS.map((q) => q.id) }
 /** What to race, from what a player's copy sent: anything missing or senseless becomes the default. */
 export function choose(q) {
-  const one = (v, list) => (list.includes(v) ? v : list[0]), rivals = Number(q?.rivals)
-  return { map: q?.map === 'any' ? 'any' : one(q?.map, PLACES), hour: one(q?.hour, Object.keys(HOURS)), sky: one(q?.sky, SKIES.map((k) => k.id)), level: Object.hasOwn(LEVELS, String(q?.level)) ? q.level : 'hard', rivals: rivals >= 0 && rivals <= 3 ? Math.floor(rivals) : 3 }
+  const one = (v, list) => (list.includes(v) ? v : list[0]), rivals = Number(q?.rivals), battle = IDS.battle.includes(q?.map)
+  const game = ['race', 'battle', 'cup'].includes(q?.game) ? q.game : battle ? 'battle' : 'race', cup = one(q?.cup, [...Object.keys(CUPS), 'mine'])
+  return {
+    game, cup, races: game === 'cup' && cup === 'mine' ? mendedCup(q?.races) : null,
+    map: game !== 'battle' && q?.map === 'any' ? 'any' : one(q?.map, IDS[game] ?? IDS.race), hour: one(q?.hour, Object.keys(HOURS)), sky: one(q?.sky, SKIES.map((k) => k.id)),
+    level: Object.hasOwn(LEVELS, String(q?.level)) ? q.level : 'hard', rivals: rivals >= 0 && rivals <= 3 ? Math.floor(rivals) : 3
+  }
 }
 /** The world every copy makes for a game. The track has to be on the list: a made-up one is its place in the list of good ones. */
 export function worldOf(game) {
   setTrack(game.good >= 0 ? goodTrack(game.good) : game.map)
-  return Object.assign(newWorld({ guns: true, people: game.people, rivals: game.rivals, storm: game.storm ?? false, event: game.event ?? null, hour: game.hour, level: game.level, seed: game.seed }), { shared: true })
+  return Object.assign(newWorld({ guns: true, people: game.people, rivals: game.rivals, storm: game.storm ?? false, event: game.event ?? null, hour: game.hour, level: game.level, seed: game.seed, stage: game.stage ?? null, round: game.stage ?? 2 }), { shared: true })
 }
 
 const dice = () => 1 + Math.floor(Math.random() * 1e9)
-/** Set the next game up: everyone in the room gets a car, and the computer drives the rest. */
+/** A cup from its start: three races for points, with the same people in the same cars. used: the made-up tracks it has had. */
+function newCup({ cup, races }) {
+  const q = CUPS[cup]
+  return { id: cup, race: 0, points: [0, 0, 0, 0], came: [[], [], [], []], table: null, maps: races?.map((r) => r.map) ?? q.maps, skies: races, used: [], ...(q ? themeOf(q) : {}) }
+}
+/** Whether the cup in hand has races to come. */
+const more = ({ cup }) => Boolean(cup) && cup.race < RACES - 1
+/** Set the next game up: everyone in the room gets a car, and the computer drives the rest. In the middle of a cup everyone keeps theirs, and whoever left keeps their points. */
 function begin(room) {
-  const { map, hour, sky, level, rivals } = (room.state.setup = choose(room.state.setup)), { weather, event } = weatherOf({ hour, sky }), people = Math.min(ONLINE.seats, room.players.length)
-  const game = { no: (room.state.game?.no ?? 0) + 1, map: map === 'any' ? null : map, good: map === 'any' ? dice() % GOOD.length : -1, seed: dice(), hour, level, storm: weather, event, people, rivals: Math.min(rivals, ONLINE.seats - people) }
+  const { state } = room, setup = (state.setup = choose(state.setup)), on = more(state), was = state.game
+  const cup = (state.cup = on ? { ...state.cup, race: state.cup.race + 1 } : setup.game === 'cup' ? newCup(setup) : null)
+  const { hour, weather, event } = !cup ? weatherOf(setup) : cup.skies ? weatherOf(cup.skies[cup.race]) : cup
+  const map = cup ? cup.maps?.[cup.race] ?? null : setup.map === 'any' ? null : setup.map
+  let good = -1
+  if (!map) do good = dice() % GOOD.length
+  while (cup?.used.includes(good))
+  if (cup && !map) cup.used = [...cup.used, good]
+  const people = on ? was.people : Math.min(ONLINE.seats, room.players.length)
+  const game = { no: (was?.no ?? 0) + 1, map, good, seed: dice(), hour, level: setup.level, storm: weather, event, stage: cup ? cup.race : null, people, rivals: on ? was.rivals : Math.min(setup.rivals, ONLINE.seats - people) }
   // A battle, or a race, against nobody at all is none.
   if (people + game.rivals < 2) game.rivals = 1
-  const w = worldOf(game), seats = {}
-  room.players.slice(0, people).forEach((id, i) => (seats[id] = i))
+  const w = worldOf(game), seats = on ? state.seats : {}
+  if (!on) room.players.slice(0, people).forEach((id, i) => (seats[id] = i))
   room.data = { w, tick: 0, wait: 0, ready: new Set(), players: Object.fromEntries(room.players.map((id) => [id, fresh()])) }
-  Object.assign(room.state, { game, seats, phase: 'wait', race: {}, acts: '', early: {}, table: null })
-  writeWorld(w, 0, room.state.race)
+  Object.assign(state, { game, seats, phase: 'wait', race: {}, acts: '', early: {}, table: null })
+  writeWorld(w, 0, state.race)
+}
+/** A race of a cup is over: points for everyone by how they came, also for whoever was still on the road. Level on points, the better last race counts. */
+function score(cup, order) {
+  const points = [...cup.points], came = cup.came.map((q) => [...q])
+  order.forEach((c, i) => {
+    points[c.id] += POINTS[i]
+    came[c.id].push(i + 1)
+  })
+  return { ...cup, points, came, table: [...order].sort((a, b) => points[b.id] - points[a.id]).map((c) => [c.id, points[c.id]]) }
 }
 /** What is known of one player: presses for steps to come, the last one used, and when they were last heard. */
 const fresh = () => ({ kept: new Map(), last: packInput({}), newest: -1, heard: 0, low: 99, since: 0 })
@@ -76,7 +106,7 @@ export default {
   maxPlayers: ONLINE.seats,
   tickRate: ONLINE.tickRate,
 
-  create: (room) => (room.state.setup = choose(null)),
+  create: (room) => Object.assign(room.state, { setup: choose(null), cup: null }),
   start: begin,
 
   update(room, dt) {
@@ -123,16 +153,18 @@ export default {
     writeWorld(w, data.tick, state.race)
     if (state.phase === 'race' && finished(room)) {
       state.phase = 'over'
-      state.table = standings(w).map((c) => [c.id, w.crown ? Math.floor(c.points) : Math.round((c.time || 0) * 100) / 100])
+      const order = standings(w)
+      if (state.cup) state.cup = score(state.cup, order)
+      state.table = order.map((c) => [c.id, w.crown ? Math.floor(c.points) : Math.round((c.time || 0) * 100) / 100])
     }
   },
 
   event(room, { name, data, from, isLeader }) {
     const { state } = room
     if (name === 'ready' && state.game && data === state.game.no) room.data.ready?.add(from)
-    // The leader picks what is next, before the first game and after each.
+    // The leader picks what is next, before the first game and after each, but not in the middle of a cup.
     if (!isLeader || state.phase === 'wait' || state.phase === 'race') return
-    if (name === 'setup') state.setup = choose(data)
+    if (name === 'setup' && !more(state)) state.setup = choose(data)
     if (name === 'next' && state.phase === 'over') begin(room)
   },
 

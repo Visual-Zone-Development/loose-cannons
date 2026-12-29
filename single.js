@@ -37,6 +37,17 @@ const PLACES = ARENAS.map((q) => q.id)
 export const mendedBattle = (q) => ({ map: PLACES.includes(q?.map) ? q.map : PLACES[0], hour: HOURS[q?.hour] ? q.hour : 'day', sky: has(q?.sky) ? q.sky : 'dry' })
 export const surpriseBattle = (old, dice = Math.random) => ({ ...surprise([old], dice), map: pick(PLACES.filter((id) => id !== old?.map), dice) })
 
+/**
+ * What a whole cup has, race after race and stronger each time: one event for a cup of events, one storm for the others, of those its maps have; and day or night.
+ * q: a cup of tracks.js.
+ */
+export function themeOf(q, dice = Math.random) {
+  const maps = q.maps?.map((id) => MAPS.find((m) => m.id === id)), hour = dice() < 1 / 3 ? 'night' : 'day'
+  if (q.events) return { event: pick(Object.keys(EVENTS), dice), weather: null, hour }
+  // One of its maps lends the cup its weather and its hour.
+  if (maps) return (({ storm, hour = 'day' }) => ({ event: null, weather: storm, hour }))(pick(maps, dice))
+  return { event: null, weather: pick(Object.keys(STORMS), dice), hour }
+}
 /** What newWorld needs for it. */
 export const weatherOf = ({ hour, sky }) => ({ hour, weather: STORMS[sky] ? sky : null, event: EVENTS[sky] ? sky : null })
 /** The end of its best time's key. A map as it comes, and one in the dry, go by the names they had before there was a choice. */

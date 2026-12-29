@@ -190,6 +190,70 @@ test('a race ends with everyone in, or a while after the first; then the leader,
   say('setup', { map: 'picnic' }, true)
   assert.equal(state.setup.map, 'river', 'nothing changes while it runs')
 })
+/** A room of two whose races are over as soon as they are asked to be: order is who comes in, first to last. */
+function cupRoom(setup) {
+  const room = { state: {}, players: ['p1', 'p2'], inputs: { p1: {}, p2: {} }, away: [], data: {}, event() {} }, event = (name, data, from = 'p1') => rules.event(room, { name, data, from, isLeader: from === room.players[0] })
+  rules.create(room)
+  event('setup', { game: 'cup', level: 'hard', rivals: 3, ...setup })
+  rules.start(room)
+  return { room, event, state: room.state, over(order) {
+    for (const id of room.players) event('ready', room.state.game.no, id)
+    rules.update(room, 1 / ONLINE.tickRate)
+    order.forEach((id, i) => (room.data.w.cars[id].time = 40 + i))
+    for (let i = 0; i < 3 && room.state.phase !== 'over'; i++) rules.update(room, 1 / ONLINE.tickRate)
+    assert.equal(room.state.phase, 'over')
+  } }
+}
+test('a cup is three races for points, on its own maps, under one sky that grows, and then the next game is chosen again', () => {
+  const { state, event, over } = cupRoom({ cup: 'sunset' }), skies = []
+  for (const [i, map] of ['driftwood', 'pinewood', 'lantern'].entries()) {
+    assert.deepEqual([state.game.map, state.game.stage, state.cup.race], [map, i, i])
+    skies.push([state.game.storm, state.game.event, state.game.hour].join())
+    // Every copy makes the same storm, as strong as the race it is in.
+    assert.equal(worldOf(sent(state.game)).storm.stage, i)
+    over([1, 0, 2, 3])
+    // Nothing can be changed in the middle of it, and only the leader goes on.
+    if (i < 2) event('setup', { map: 'palm' })
+    event('next', null, 'p2')
+    assert.equal(state.phase, 'over')
+    if (i < 2) event('next')
+  }
+  assert.equal(new Set(skies).size, 1)
+  assert.deepEqual(state.cup.points, [21, 30, 12, 6])
+  assert.deepEqual(state.cup.table.map(([id]) => id), [1, 0, 2, 3])
+  assert.deepEqual(state.cup.came[0], [2, 2, 2])
+  event('setup', { map: 'palm' })
+  event('next')
+  assert.deepEqual([state.game.map, state.game.stage, state.cup], ['palm', null, null])
+})
+test('a cup of new tracks has another each time, a cup of your own its three races, and Chaos one disaster', () => {
+  const made = cupRoom({ cup: 'surprise' }), seen = [made.state.game.good]
+  for (let i = 0; i < 2; i++) made.over([0, 1, 2, 3]), made.event('next'), seen.push(made.state.game.good)
+  assert.equal(new Set(seen).size, 3)
+  assert.ok(seen.every((q) => q >= 0))
+  assert.ok(cupRoom({ cup: 'chaos' }).state.game.event)
+  const races = [{ map: 'palm', hour: 'night', sky: 'fog' }, { map: 'timber', hour: 'day', sky: 'quake' }, { map: 'picnic', hour: 'day', sky: 'dry' }], own = cupRoom({ cup: 'mine', races })
+  for (const q of races) {
+    const { map, hour, storm, event } = own.state.game
+    assert.deepEqual({ map, hour, sky: storm ?? event ?? 'dry' }, q)
+    own.over([0, 1, 2, 3])
+    own.event('next')
+  }
+})
+test('whoever leaves in the middle of a cup leaves their car and its points to the computer, and nobody changes cars', () => {
+  const { room, state, over, event } = cupRoom({ cup: 'sunny' })
+  over([0, 1, 2, 3])
+  room.players = ['p2']
+  rules.leave(room, 'p1')
+  event('next', null, 'p2')
+  assert.equal(state.seats.p2, 1)
+  over([1, 0, 2, 3])
+  assert.equal(room.data.w.cars[0].bot, true)
+  assert.equal(room.data.w.cars[1].bot, false)
+  assert.deepEqual(state.cup.points, [17, 17, 8, 4])
+  // Level: the better last race.
+  assert.equal(state.cup.table[0][0], 1)
+})
 test('whatever a copy sends, the race goes on', () => {
   const m = meet({ rivals: 0 })
   m.run(3)
@@ -201,7 +265,10 @@ test('whatever a copy sends, the race goes on', () => {
     m.run(0.2)
   }
   assert.ok(m.room.data.w.cars.every(({ s }) => Number.isFinite(s.x) && Number.isFinite(s.vx)))
-  assert.deepEqual(choose({ map: '__proto__', hour: 9, sky: [], level: 'constructor', rivals: 'lots' }), { map: 'picnic', hour: 'day', sky: 'dry', level: 'hard', rivals: 3 })
+  const usual = { game: 'race', cup: 'sunny', races: null, map: 'picnic', hour: 'day', sky: 'dry', level: 'hard', rivals: 3 }
+  assert.deepEqual(choose({ map: '__proto__', hour: 9, sky: [], level: 'constructor', rivals: 'lots' }), usual)
+  assert.deepEqual(choose({ game: 'toString', cup: '__proto__', races: 7 }), usual)
+  assert.deepEqual(choose({ game: 'cup', cup: 'mine', races: [{ map: 'x' }, null, { sky: 'nope' }, 4] }).races.map((q) => q.map).length, 3)
 })
 test('where there is no server, one copy decides and plays its own race as it is', () => {
   const said = [], net = { me: 'h', players: ['h', 'g'], away: [], inputs: { h: {}, g: {} }, state: {}, slot: (id) => net.players.indexOf(id), event: (name) => said.push(name) }, d = createDeciding(net)

@@ -121,7 +121,7 @@ export function createRaceDay({ ui, fit }) {
   const BACK = () => ({ x: right() - 236, y: top() + 32, w: 196, h: 66 })
 
   /**
-   * One row of a list: its name, and what it is set to between two arrows. split: how far along the values start. `note` is a word at its right end;
+   * One row of a list: its name, and what it is set to between two arrows. split: how far along the values start.
    * `plain` shows what it is set to without a way to change it; `quiet` is a row that only says something.
    */
   function rowItem(ctx, it, r, on, hover, display, split = 0.5) {
@@ -129,11 +129,10 @@ export function createRaceDay({ ui, fit }) {
     slab(ctx, r.x, r.y, r.w - d, r.h, on ? GOLD : hover ? '#40366cee' : `${INK}d8`)
     ctx.globalAlpha = it.disabled && !it.plain ? 0.4 : 1
     const value = it.type ? display(it) : ''
-    const glyph = on && !value && !it.note && !it.quiet ? ui.glyph(ctx, 'a', -9999, -9999) || 0 : 0
+    const glyph = on && !value && !it.quiet ? ui.glyph(ctx, 'a', -9999, -9999) || 0 : 0
     const room = r.w - d * 2 - 56
-    write(ctx, it.label, r.x + d + 24, mid, { size, colour, fixed: true, max: value ? room * (split - 0.04) : it.note ? room - 150 : room - (glyph ? glyph + 12 : 0) })
+    write(ctx, it.label, r.x + d + 24, mid, { size, colour, fixed: true, max: value ? room * (split - 0.04) : room - (glyph ? glyph + 12 : 0) })
     if (glyph) ui.glyph(ctx, 'a', r.x + r.w - d - glyph - 20, mid - 2, { bg: INK, fg: GOLD })
-    if (it.note) write(ctx, it.note, r.x + r.w - d - 26, mid, { size: size * 0.86, colour, fixed: true, align: 'right', max: 140 })
     if (value) {
       // The arrows stay put whatever the words between them.
       const a = r.x + d + 24 + room * split, b = r.x + r.w - d - 26
@@ -159,7 +158,8 @@ export function createRaceDay({ ui, fit }) {
 
   /**
    * A race of your own making, set up over a picture of it: a list down the left, `back` at the top right and `luck` at the bottom right.
-   * about(): { title, picture, say, best } and, for a cup, { races } as races() takes them; for a room, { drivers }: { name, picture, dim } each.
+   * about(): { title, picture, say, best } and, for a cup, { races } as races() takes them; for a room, { drivers }: { name, picture, dim } each,
+   * and { code } when friends can still come in.
    */
   function live(about) {
     const list = rows({ x: 146, from: () => top() + 146, foot: 22, wide: 560, tall: 84 })
@@ -187,7 +187,8 @@ export function createRaceDay({ ui, fit }) {
         if (m.races) races(ctx, m.races, left() + 470, top() + 28, right() - 262 - left() - 470, 80)
         menu.items.forEach((it, i) => (it.id === 'back' || it.id === 'luck' ? button(ctx, rect(i), it.label, it === menu.selected, hovered === i, { size: 28, key: it.id === 'luck' && 'y' }) : rowItem(ctx, it, rect(i), it === menu.selected, hovered === i, display, 0.36)))
         // Over that corner, on a dark edge so that it reads on snow too.
-        if (m.drivers) drivers(ctx, m.drivers)
+        if (m.code) codeCard(ctx, m.code)
+        if (m.drivers) drivers(ctx, m.drivers, m.code ? { from: 400, step: 74 } : {})
         const words = [m.say, m.best].filter(Boolean)
         if (!words.length) return
         // Lower where there is no button under it.
@@ -198,11 +199,61 @@ export function createRaceDay({ ui, fit }) {
     }
   }
 
+  /** The four letters friends come in with, on gold at the right, to be read out from the sofa. */
+  function codeCard(ctx, code) {
+    const w = 420, h = 226, d = h * LEAN, x = right() - 40 - w, y = top() + 146
+    slab(ctx, x, y, w - d, h, GOLD)
+    write(ctx, 'Friends join with', x + d + 24, y + 46, { size: 29, colour: INK, max: w - d - 60 })
+    write(ctx, code, x + w / 2 - 5, y + 136, { face: 'Race Black', size: 104, fixed: true, colour: INK, align: 'center', max: w - d - 44 })
+  }
+  /**
+   * A code put in a letter at a time: items `l0` to `l3`, each with a `letter`, then `join` and `back`. Up and down belong to the letter in hand, so whoever
+   * uses this moves between them itself. words(): { title, foot }.
+   */
+  function letters(words) {
+    const y0 = () => top() + 266 + Math.max(0, (fit.h - 800) / 2), wide = 158, gap = 18, tall = 190, mid = () => (left() + right()) / 2
+    return {
+      nav: 'row',
+      rect(i, { items }) {
+        const { id } = items[i]
+        if (id === 'back') return BACK()
+        if (id === 'join') return { x: mid() - 210, y: y0() + 344, w: 420, h: 92 }
+        return { x: mid() - (wide * 4 + gap * 3) / 2 + i * (wide + gap), y: y0(), w: wide, h: tall }
+      },
+      draw(ctx, { menu, hovered, rect }) {
+        const { title, foot } = words()
+        ctx.fillStyle = INK
+        ctx.fillRect(0, 0, fit.w, fit.h)
+        ctx.fillStyle = RED
+        ctx.fillRect(0, 0, fit.w, top() + 130)
+        write(ctx, title.toUpperCase(), left() + 60, top() + 68, { face: 'Race Black', size: 68, fixed: true, max: right() - left() - 340 })
+        menu.items.forEach((it, i) => {
+          const r = rect(i), on = it === menu.selected
+          if (!it.letter) return button(ctx, r, it.label, on, hovered === i, { size: it.id === 'back' ? 28 : 42, dark: '#2c2550' })
+          ctx.fillStyle = on ? GOLD : hovered === i ? '#40366c' : '#2c2550'
+          ctx.fillRect(r.x, r.y, r.w, r.h)
+          write(ctx, it.letter, r.x + r.w / 2 - 4, r.y + r.h / 2 + 6, { face: 'Race Black', size: 126, fixed: true, colour: on ? INK : '#fff', align: 'center', max: r.w - 16 })
+          if (!on) return
+          ctx.fillStyle = GOLD
+          for (const [y, s] of [[r.y - 22, -1], [r.y + r.h + 22, 1]]) {
+            ctx.beginPath()
+            ctx.moveTo(r.x + r.w / 2 - 20, y)
+            ctx.lineTo(r.x + r.w / 2 + 20, y)
+            ctx.lineTo(r.x + r.w / 2, y + s * 24)
+            ctx.closePath()
+            ctx.fill()
+          }
+        })
+        if (foot) write(ctx, foot, mid(), y0() + 474, { size: 28, align: 'center', max: right() - left() - 120 })
+      }
+    }
+  }
+
   /** Who is in a room, down the right: each one's car and name, in line with the rows on the left. */
-  function drivers(ctx, list) {
-    const h = 76, step = 84, y0 = top() + 146
+  function drivers(ctx, list, { from = 146, step = 84 } = {}) {
+    const h = step - 8, y0 = top() + from
     list.forEach(({ name, picture: car, dim }, i) => {
-      const w = 340, x = right() - 40 - w - i * step * LEAN, y = y0 + i * step, img = picture(car)
+      const w = 340, x = right() - 40 - w - (from - 146 + i * step) * LEAN, y = y0 + i * step, img = picture(car)
       ctx.globalAlpha = dim ? 0.6 : 1
       slab(ctx, x, y, w - h * LEAN, h - 6, `${INK}d8`)
       if (img) ctx.drawImage(img, x + 26, y - 4, h * 1.5, h)
@@ -379,7 +430,7 @@ export function createRaceDay({ ui, fit }) {
   }
 
   return {
-    slab, write, lines, fill, bands, rows, live, cards, map, races, home,
+    slab, write, lines, fill, bands, rows, live, letters, cards, map, races, home,
     /** Over a picture or the race itself: dark from the left, the bands, a heading. */
     side(ctx, heading, { back = 0.94, size = 92 } = {}) {
       const g = ctx.createLinearGradient(0, 0, fit.w, 0)
