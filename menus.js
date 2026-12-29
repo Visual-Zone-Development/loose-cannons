@@ -416,8 +416,8 @@ export function createRaceDay({ ui, fit }) {
         ctx.fillRect(0, 0, fit.w, fit.h)
         ctx.fillStyle = RED
         ctx.fillRect(0, 0, fit.w, top() + 124)
-        const w = write(ctx, 'TOP-DOWN', left() + 60, top() + 66, { face: 'Race Black', size: 64, fixed: true })
-        write(ctx, 'RACER', left() + 60 + w + 22, top() + 66, { face: 'Race Black', size: 64, fixed: true, colour: GOLD })
+        const w = write(ctx, 'LOOSE', left() + 60, top() + 66, { face: 'Race Black', size: 64, fixed: true })
+        write(ctx, 'CANNONS', left() + 60 + w + 22, top() + 66, { face: 'Race Black', size: 64, fixed: true, colour: GOLD })
         const words = note()
         if (words) write(ctx, words, right() - 60, top() + 66, { size: 26, align: 'right', max: right() - left() - 860 })
         menu.items.forEach((it, i) => {

@@ -2,19 +2,21 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Top-Down Racer cover</title>
+    <title>Loose Cannons cover</title>
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #6b9440; }
       canvas { position: absolute; inset: 0; }
-      h1 { position: absolute; left: 44px; top: 78px; margin: 0; transform: rotate(-4deg); transform-origin: 0 0; font: 400 112px/0.98 'Russo One'; letter-spacing: -1px; color: #fff; text-transform: uppercase; }
+      @font-face { font-family: 'Race Black'; src: url(../vendor/archivo/race-black-italic.woff2); }
+      h1 { position: absolute; left: 46px; top: 40px; margin: 0; transform: rotate(-5deg); transform-origin: 0 0; font: 400 118px 'Race Black'; white-space: nowrap; color: #fff; }
       h1 span { display: block; position: relative; }
-      h1 .back { position: absolute; inset: 0; color: #1e1730; -webkit-text-stroke: 26px #1e1730; paint-order: stroke; stroke-linejoin: round; }
-      h1 .front b { font-weight: 400; color: #ffcf33; }
+      h1 .back { position: absolute; inset: 0; color: #17132b; -webkit-text-stroke: 30px #17132b; paint-order: stroke; stroke-linejoin: round; }
+      h1 b { display: block; margin-left: -22px; font-weight: 400; }
+      h1 .front b { color: #ffcf33; }
     </style>
   </head>
   <body>
     <canvas id="c"></canvas>
-    <h1><span class="back" aria-hidden="true">Top-Down<br />Racer</span><span class="front">Top-Down<br /><b>Racer</b></span></h1>
+    <h1><span class="back" aria-hidden="true">LOOSE<b>CANNONS</b></span><span class="front">LOOSE<b>CANNONS</b></span></h1>
     <script type="module" src="./cover.js"></script>
   </body>
 </html>

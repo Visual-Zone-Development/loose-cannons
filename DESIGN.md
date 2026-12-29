@@ -1,8 +1,8 @@
-# Top-Down Racer
+# Loose Cannons
 
 > Slide a little racer through bend after bend, let go for a boost, and wreck whoever is in the way. Driving first, shooting second, nothing to pick or upgrade.
 
-*Status: a test build, being shaped by playing it · Version: 0.43.0*
+*Status: a test build, being shaped by playing it · Version: 0.44.0*
 
 There are cups of three races, single races and battles for the crown. The five practice tracks the game grew out of, with their four ways to
 fight, went in 0.41.0 (the owner, 2026-12-28); they are in the git history.
@@ -320,8 +320,9 @@ shut and open). `combat.js` puts a race together out of all these and steps it.
 - The Graphics setting changes sharpness, shadows and smoke. Shadows are off on Low. With no graphics chip
   (such as the build check's machine) the game draws a bare picture whatever the setting; `?graphics=high`
   overrides that for taking pictures.
-- Menus: "Race day", our own (see *Menus*), accent `#ffcf33`; Settings is the kit's console screen in the same colours and letters. Cover title: Russo One.
-- Cover and hero (`art/`) are the game's own scene, closer up.
+- Menus: "Race day", our own (see *Menus*), accent `#ffcf33`; Settings is the kit's console screen in the same colours and letters. Cover title: Archivo, as in the menus.
+- **Name:** Loose Cannons (the owner, 2026-12-29); until then Top-Down Racer, which its id and its repository still are, because saves and updates go by them.
+- Cover and hero (`art/`) are the game's own scene, closer up: the gunfight in the bend, which the owner picked from five.
   The page's pictures are the running game with `?graphics=high`, paused on a staged moment: `pushplay screenshots`
   can't be used, because it gets the bare picture.
 - **Sound: Race day** (the owner's pick of four sets, 2026-12-23): real recordings for guns, metal, wood, doors, water and thunder, with air and notes
@@ -334,6 +335,7 @@ shut and open). `combat.js` puts a race together out of all these and steps it.
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.44.0: A new name, Loose Cannons, with a new cover and hero.
 - 0.43.0: Rooms among friends take a code to join, shown large to whoever hosts; and a room can play a cup, a race or a battle.
 - 0.42.0: Play online: quick races and rooms with friends, up to four, in races and battles. The kit's `lobby.js` is replaced by `rooms.js`.
 - 0.41.1: Groundwork for racing together: several races at once, more people than one in a race, and a copy that runs ahead of the line. Not on any screen yet.

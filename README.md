@@ -1,4 +1,4 @@
-# Top-Down Racer
+# Loose Cannons
 
 A small top-down racer, played on a Steam Deck through PushPlay: drift for a boost, wreck rivals with twin blasters. Cups, single races, and battles for the crown,
 against up to three rivals, the computer's or other people online. What it is for and what is still undecided is in [DESIGN.md](DESIGN.md).

@@ -1,6 +1,6 @@
 import { crossingHint } from './crossings.js'
 import { MOMENTS } from './moments.js'
-// Top-Down Racer: the screens, from the title to the result, and what the player sees and hears of a race. The driving is
+// Loose Cannons: the screens, from the title to the result, and what the player sees and hears of a race. The driving is
 // sim.js, a race's rules race.js, the drawing view.js and the controls controls.js.
 import { input } from './input.js'
 import { QUIT_TO_LIBRARY, createMenu } from './menu.js'
@@ -34,7 +34,7 @@ import { COLOURS, createRooms } from './rooms.js'
 import { packInput } from './wire.js'
 import { STYLES, controlLine, raceLine, readPad, readKeys, rumble } from './controls.js'
 
-/** The id in pushplay.json: saves are kept under it, so it never changes. */
+/** The id in pushplay.json: saves are kept under it, so it never changes, whatever the game is called. */
 const ID = 'top-down-racer'
 const canvas = document.getElementById('game')
 const fit = fitCanvas(canvas, { w: 1280, h: 800, letterbox: '#0d0f14', fill: true })
@@ -60,7 +60,7 @@ if (typeof save.data.storms !== 'boolean') save.data.storms = true
 
 loadLettering()
 const theme = createTheme({ accent: '#ffcf33', onAccent: '#17132b', info: '#4db8ff', ground: '#17132b', surface: '#211b3d', raised: '#352c60', line: '#3a3160', lineStrong: '#5b4f92', muted: '#b3a9d4', display: 'Race Black', body: 'Race Text', texture: 'none' })
-const ui = createUI({ fit, input, settings, theme, template: 'console', name: 'Top-Down Racer', tagline: 'Drift, boost and race.' })
+const ui = createUI({ fit, input, settings, theme, template: 'console', name: 'Loose Cannons', tagline: 'Drift, boost and race.' })
 const look = createRaceDay({ ui, fit })
 
 const state = {
@@ -408,7 +408,7 @@ const driving = () => [
 const makeSettings = () => {
   for (const { id, value } of driving()) settings.data[id] = value
   return createSettingsScreen({
-    settings, audio, input, style: 'console', name: 'Top-Down Racer',
+    settings, audio, input, style: 'console', name: 'Loose Cannons',
     extra: [
       ...driving(),
       { id: 'rumble', label: 'Rumble', type: 'toggle', value: true, section: 'Controller', description: 'A light buzz for walls, boosts and hits.' },
