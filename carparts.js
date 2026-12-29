@@ -10,7 +10,6 @@ const mesh = (parts, material = painted) => {
   return m
 }
 const cone = (r, h, n = 10) => new THREE.ConeGeometry(r, h, n)
-const wheel = (r, w, x, z, c = '#262033') => [[cyl(r, r, w, 14).rotateX(Math.PI / 2).translate(x, r, z), c], [cyl(r * 0.55, r * 0.55, w + 1, 8).rotateX(Math.PI / 2).translate(x, r, z), '#e9e2dc']]
 /** Each part: [solids, glowing solids]. */
 const PARTS = {
   // The engine out in the open, and two purple bottles behind the roof.
@@ -25,52 +24,134 @@ const PARTS = {
 }
 /** The parts that turn with the gun. */
 const TURRET = ['twin', 'last']
-/** The roof gun: level 1 to 3. */
-const GUN = [
-  () => [[cyl(7, 8, 5, 10), DARK], [box(24, 4.6, 5.4, 13, 3, 0), DARK], [box(5, 6, 7, 25, 3, 0), '#fff4e6'], [cyl(4, 4.4, 4, 8, 0, 4, 0), GOLD]],
-  () => [[cyl(8, 9, 6, 10), DARK], ...[-4, 4].flatMap((z) => [[box(28, 4.6, 4.6, 15, 4, z), DARK], [box(5, 6, 6, 29, 4, z), GOLD]]), [cyl(5, 5.4, 5, 8, 0, 5, 0), GOLD]],
-  () => [[cyl(10, 11, 7, 12), DARK], ...[[0, 9], [-6, 2], [6, 2]].flatMap(([z, y]) => [[cyl(2.7, 2.7, 36, 8).rotateZ(Math.PI / 2).translate(19, y + 2, z), STEEL], [cyl(3.7, 3.7, 6, 8).rotateZ(Math.PI / 2).translate(37, y + 2, z), '#ff5a3c']]), [cyl(8, 8, 9, 12).rotateX(Math.PI / 2).translate(-7, 8, 0), GOLD]]
-]
+// X points down the barrel. Extra gold collars show power without replacing
+// the silhouette of the chosen weapon. Only build loadouts that are used.
+const ivory = '#fff3d8', carbon = '#17172b', red = '#ff3530'
+const muzzle = { blaster: 26, long: 38, scatter: 25, charge: 28, mines: -19, rocket: 17, boomerang: 15, burst: 27 }
+const tube = (r, length, x, z = 0, y = 6) => cyl(r,r,length,12).rotateZ(-Math.PI/2).translate(x,y,z)
+function weapon(kind, power) {
+  const parts = [[cyl(8,10,4,14),carbon],[cyl(8.2,8.2,1.5,14,0,2,0),GOLD]]
+  const add = (g,c) => parts.push([g,c])
+  if (kind === 'rocket') {
+    for (const s of [-1,1]) {
+      add(tube(7.5,20,3,s*7.5),ivory)
+      add(tube(7.8,6,-4,s*7.5),DARK)
+      add(tube(6.6,2,13,s*7.5),carbon)
+      for (const a of [-2.7,2.7]) for (const b of [-2.7,2.7])
+        add(new THREE.ConeGeometry(2.45,6,8).rotateZ(-Math.PI/2).translate(16,6+a,s*7.5+b),red)
+    }
+  } else if (kind === 'mines') {
+    add(box(22,8,23,-8,5,0),DARK)
+    add(cyl(8,8,4,16,-9,10,0),carbon)
+    add(cyl(4,4,2,12,-9,13,0),red)
+    for (const z of [-11,11]) for (let i = 0; i < 5; i++)
+      add(box(4,10,3,-16+4*i,6,z),i%2 ? carbon : GOLD)
+  } else if (kind === 'boomerang') {
+    add(cyl(10,11,6,16,0,5,0),DARK)
+    for (const s of [-1,1]) {
+      add(box(22,5,6).rotateY(-s*.55).translate(5,9,s*6),ivory)
+      add(box(16,2,3).rotateY(-s*.55).translate(5,12,s*6),'#08efce')
+    }
+  } else if (kind === 'charge') {
+    add(tube(7,15,1),DARK)
+    for (const z of [-8,8]) {
+      add(box(25,9,6,14,7,z),ivory)
+      add(box(19,2,4,15,12,z),'#ae35ff')
+      add(box(5,10,7,25,7,z),GOLD)
+    }
+    add(new THREE.IcosahedronGeometry(6,1).translate(11,7,0),'#dc68ff')
+  } else if (kind === 'long') {
+    add(box(40,8,9,13,6,0),carbon)
+    add(box(35,2,4,16,10,0),'#51edff')
+    for (const z of [-5,5]) add(box(36,6,2,16,7,z),STEEL)
+    add(box(7,11,13,35,6,0),DARK)
+    add(box(2,5,6,39,6,0),'#b7faff')
+  } else if (kind === 'burst') {
+    add(tube(8,14,1),DARK)
+    for (const [z,y] of [[-4,5],[4,5],[0,11]]) {
+      add(tube(3.4,22,16,z,y),STEEL)
+      add(tube(3.7,4,24,z,y),GOLD)
+      add(tube(2.5,1,27,z,y),carbon)
+    }
+    add(tube(8,3,16),DARK)
+  } else if (kind === 'scatter') {
+    add(tube(6,16,3),red)
+    add(cyl(11,5,17,14).rotateZ(-Math.PI/2).translate(15,7,0),STEEL)
+    add(tube(11.5,4,23,0,7),GOLD)
+    add(tube(9.5,1,25,0,7),carbon)
+  } else {
+    add(tube(7,14,0),red)
+    add(tube(7.5,4,6),ivory)
+    add(tube(4.8,18,16),DARK)
+    add(tube(5.6,6,23),STEEL)
+    add(tube(3.9,1,26),carbon)
+  }
+  for (let i = 1; i < power; i++) add(box(3,12,18,-4*i,7,0),GOLD)
+  const model = mesh(parts)
+  model.name = kind
+  model.frustumCulled = false
+  return model
+}
 
-/**
- * Everything one car can wear. Made when it is first needed. top: what leans with the body; gun:
- * the first weapon's model. Returns { gun, wear(car), at(id) }: gun turns with the aim whatever level it is, at() is the piece last put on for an id.
- */
-function createDress(top, gun) {
-  const made = {}, holder = new THREE.Group(), guns = [gun], put = (id) => {
+function createDress(top, holder) {
+  const made = {}, guns = new Map()
+  const put = id => {
     if (made[id]) return made[id]
     const g = new THREE.Group(), [solidParts, lit] = PARTS[id]()
     g.add(mesh(solidParts))
     if (lit) g.add(mesh(lit, glow))
-    g.traverse((m) => (m.frustumCulled = false))
+    g.traverse(m => (m.frustumCulled = false))
     ;(TURRET.includes(id) ? holder : top).add(g)
     return (made[id] = g)
   }
-  holder.position.copy(gun.position)
-  gun.position.set(0, 0, 0)
-  top.remove(gun)
-  holder.add(gun)
-  top.add(holder)
-  let worn = null
+  const effects = new THREE.Group()
+  const flash = mesh([[cone(8,26,7).rotateZ(-Math.PI/2).translate(11,0,0),'#ffad16'],
+    [cone(5,32,6).rotateZ(-Math.PI/2).translate(16,0,0),'#fffee0'],
+    ...[-1,1].map(s => [cone(3,18,5).rotateZ(-Math.PI/2).rotateY(s*.72).translate(6,0,-s*6),'#ffeb85'])],glow)
+  const orb = mesh([[new THREE.IcosahedronGeometry(7,1),'#ffbdff']],glow)
+  for (const m of [flash,orb]) {
+    m.visible = m.castShadow = m.receiveShadow = m.frustumCulled = false
+    effects.add(m)
+  }
+  holder.add(effects)
+  let worn, active, kind, power
   return {
     gun: holder,
-    /** Put on what this car has. Cheap when nothing has changed. */
     wear(car) {
-      if (worn === car.parts && worn) return
+      const extra = car.extra?.kind
+      const chosen = car.gun?.kind ?? (extra === 'mine' ? 'mines' : extra) ?? car.parts?.gun ?? 'blaster'
+      const next = Object.hasOwn(muzzle,chosen) ? chosen : 'blaster'
+      const level = powerOf(car)
+      if (worn === car.parts && kind === next && power === level) return
       worn = car.parts
+      kind = next
+      power = level
       for (const id of CAR_IDS) {
         if (car.parts?.[id]) put(id).visible = true
         else if (made[id]) made[id].visible = false
       }
-      const power = powerOf(car)
-      if (!guns[power - 1]) {
-        guns[power - 1] = mesh(GUN[power - 1]())
-        guns[power - 1].frustumCulled = false
-        holder.add(guns[power - 1])
+      if (active) active.visible = false
+      const key = kind + power
+      if (!guns.has(key)) {
+        guns.set(key,weapon(kind,power))
+        holder.add(guns.get(key))
       }
-      guns.forEach((m, i) => m && (m.visible = i === power - 1))
+      active = guns.get(key)
+      active.visible = true
+      active.scale.setScalar(.82 + (power-1)*.08)
     },
-    at: (id) => (id === 'gun' ? holder : made[id])
+    animate(kick, load, charge) {
+      const rack = kind === 'mines'
+      active.position.x = (rack ? 1 : -1) * (kick*5 + load*3)
+      active.rotation.z = load * .22
+      flash.visible = kick > .45 && !rack
+      flash.position.set(muzzle[kind]*active.scale.x + active.position.x,7,0)
+      flash.scale.setScalar(kick)
+      orb.visible = kind === 'charge' && charge > 0
+      orb.position.set(19*active.scale.x,6,0)
+      orb.scale.setScalar(.4+charge)
+    },
+    at: id => id === 'gun' ? holder : made[id]
   }
 }
 
@@ -90,11 +171,13 @@ export function createGarage() {
   const floor = new THREE.Mesh(new THREE.CircleGeometry(900, 40).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#2a2256' }))
   floor.receiveShadow = true
   floor.position.y = -6.3
-  const { group, top, gun, front, dress } = dressedCar(0)
-  scene.add(sun, new THREE.HemisphereLight('#cdc6ff', '#4a3a6a', 2), floor, mesh([[cyl(74, 80, 6, 40, 0, -3.2, 0), '#3b3272'], [cyl(68, 68, 0.8, 40, 0, 0, 0), '#50449a']]), group)
+  const { group, top, front, dress } = dressedCar(0)
+  scene.add(sun, new THREE.HemisphereLight('#cdc6ff', '#4a3a6a', 2), floor, mesh([[cyl(74,80,6,64,0,-3.2,0),'#161835'],[cyl(70,71,1,64,0,-.3,0),GOLD],
+    [cyl(68,68,.8,64,0,0,0),'#35426f'],[cyl(55,55,.6,64,0,.22,0),'#243153'],
+    ...Array.from({length:48},(_,i)=>[box(i%4 ? 3 : 8,.4,1,63,.5,0).rotateY(i*TAU/48),i%4 ? STEEL : GOLD])]), group)
   for (const w of front) w.rotation.y = 0
   const sparks = [], shape = new THREE.IcosahedronGeometry(1.7, 0), paints = [GOLD, '#ffffff', '#ff7a1f'].map((color) => new THREE.MeshBasicMaterial({ color, toneMapped: false }))
-  let turn = 0.6, fall = null, dip = 0
+  let turn = -0.33, fall = null, dip = 0
   const burst = () => {
     for (let i = 0; i < 28; i++) {
       const m = new THREE.Mesh(shape, paints[i % 3]), a = Math.random() * TAU, v = 60 + Math.random() * 130
@@ -140,7 +223,7 @@ export function createGarage() {
       // As much of the car on a tall screen as on a wide one.
       const far = Math.max(1, 1.5 / aspect)
       camera.aspect = aspect
-      camera.position.set(134 * far, 128 * far, 222 * far)
+      camera.position.set(118 * far, 108 * far, 190 * far)
       camera.lookAt(0, 5, 0)
       camera.updateProjectionMatrix()
       return landed

@@ -2,6 +2,7 @@
 // menu.js menu, which does all the input; what is here says where its items sit and draws them.
 
 import { drawPart } from './icons.js'
+import { GUNS } from './guns.js'
 import { WARES } from './parts.js'
 
 export const INK = '#17132b', RED = '#f03d2e', GOLD = '#ffcf33', BLUE = '#5fd0ff', AMBER = '#e8a23a'
@@ -359,15 +360,23 @@ export function createRaceDay({ ui, fit }) {
       draw(ctx, { menu, hovered, rect }) {
         // On Back it goes on showing the weapon that was in hand.
         if (menu.selected.gun) shownGun = menu.selected.gun
-        const id = shownGun ?? menu.items[0].gun, x = fit.w / 2, y = top() + (bottom() - top()) * 0.36, g = ctx.createRadialGradient(x, y, 0, x, y, fit.h * 0.62)
-        g.addColorStop(0, '#4a3f86')
-        g.addColorStop(1, INK)
+        const id = shownGun ?? menu.items[0].gun, gun = GUNS[id]
+        const x = left()+66, y = top()+(bottom()-top())*.39, width = (right()-left())*.4
+        const g = ctx.createLinearGradient(0,0,fit.w,0)
+        g.addColorStop(0, INK)
+        g.addColorStop(.35, INK+'ef')
+        g.addColorStop(.58, INK+'00')
         ctx.fillStyle = g
-        ctx.fillRect(0, 0, fit.w, fit.h)
-        write(ctx, 'PICK YOUR WEAPON', left() + 60, top() + 64, { face: 'Race Black', size: 50, fixed: true, max: right() - left() - 340 })
-        drawPart(ctx, id, x, y - 30, 220, GOLD)
-        write(ctx, WARES[id].name.toUpperCase(), x, y + 176, { face: 'Race Black', size: 78, fixed: true, align: 'center', max: right() - left() - 120 })
-        write(ctx, WARES[id].good, x, y + 220 + ui.px(32) / 2, { face: 'Race Text', size: 32, align: 'center', max: right() - left() - 120 })
+        ctx.fillRect(0,0,fit.w,fit.h)
+        slab(ctx,left()-100,0,565,top()+106,RED)
+        write(ctx,'PICK YOUR WEAPON',x-22,top()+55,{face:'Race Black',size:40,fixed:true,max:406})
+        write(ctx,WARES[id].name.toUpperCase(),x,y-85,{face:'Race Black',size:76,fixed:true,colour:GOLD,max:width})
+        lines(ctx,WARES[id].good,x,y-19,width,{size:29,tall:115})
+        for (const [i,label,value] of [[0,'CLIP',String(gun.shots)],[1,'RELOAD',gun.reload+' s']]) {
+          const at = x+i*width*.42
+          write(ctx,label,at,y+121,{size:21,colour:'#bbb8de',max:width*.36})
+          write(ctx,value,at,y+172,{face:'Race Black',size:44,fixed:true,max:width*.36})
+        }
         menu.items.forEach((it, i) => {
           const r = rect(i), on = it === menu.selected
           if (!it.gun) return button(ctx, r, it.label, on, hovered === i, { size: 28 })

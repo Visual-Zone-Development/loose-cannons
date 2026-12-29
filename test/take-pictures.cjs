@@ -4,7 +4,7 @@
 const { chromium } = require('playwright'), { mkdirSync, writeFileSync } = require('fs'), { join } = require('path')
 const where = process.argv[2] ?? 'http://localhost:5173', only = process.argv.slice(3)
 ;(async () => {
-  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
   const page = await browser.newPage({ viewport: { width: 1920, height: 1200 } })
   await page.goto(`${where}/?graphics=high`)
   await page.waitForFunction(() => window.__game)
@@ -85,8 +85,13 @@ async function skyShot(name) {
     w.ev.length = 0
   }
   Object.assign(w, { shots: [], blasts: [] })
+  const { giveGun } = await import('/guns.js')
+  const weapons = ['blaster','rocket','long','charge']
   ;[[0, -34], [-10, 64], [11, 44], [-15, -84]].forEach(([d, off], i) => {
     const q = spot(d, off), c = w.cars[i]
+    giveGun(c, weapons[i])
+    c.parts = {gun:weapons[i]}
+    c.charge = 0
     Object.assign(c.s, { x: q.x, y: q.y, px: q.x, py: q.y, h: q.h, ph: q.h, aim: q.h, vx: Math.cos(q.h) * 400, vy: Math.sin(q.h) * 400, k: k + d, on: null, drift: false, boost: 0, slip: 0, yaw: 0, charge: 0 })
     Object.assign(c, { spin: 0, safe: 0, air: 0, height: 0, held: 0, stun: 0, deep: false, burn: 0, turn: 0, wake: 0, health: 120 })
   })
@@ -102,6 +107,7 @@ async function skyShot(name) {
   const [x, y] = A ? A.crown : sm.at(k), to = id === 'ring' ? .42 : 0
   V.reset(w.cars[0].s)
   // A few moments, for the rain and the fog to be where they should.
-  for (let i = 0; i < 14; i++) V.draw(1120, 700, { x: 0, y: 0, w: 1120, h: 700 }, w.cars[0].s, i < 13 ? 0.05 : 0, 1, { world: w, quality: 'high', hold: { x: to ? x + (A.landmark.x - x) * to : x, y: to ? y + (A.landmark.z - y) * to : y, z: A ? 0.86 : id === 'palm' ? 1.07 : .94 } })
+  const frames = sky === 'dry' ? 1 : 2
+  for (let i = 0; i < frames; i++) V.draw(1120, 700, { x: 0, y: 0, w: 1120, h: 700 }, w.cars[0].s, i ? 0 : .05, 1, { world: w, quality: 'high', hold: { x: to ? x + (A.landmark.x - x) * to : x, y: to ? y + (A.landmark.z - y) * to : y, z: A ? 0.86 : id === 'palm' ? 1.07 : .94 } })
   return document.getElementById('stage').toDataURL('image/webp', 0.7)
 }

@@ -605,13 +605,14 @@ let shop = null
 let shopMenu = null
 let fresh = null
 let tried = null
-let change = null
+let change = null, previewGun = null
 /** How many picks a car has: one for each race so far, less what it has used. Race now goes past the first garage, so the next has two. */
 const picksOf = (id) => cup.race + 1 - cup.used[id]
 function goShopping() {
   // There is nothing to choose for races without guns.
   if (!withGuns()) return openMap()
   if (!cup.armed) {
+    previewGun = null
     gunsMenu.select(save.data.gun)
     state.screen = 'guns'
     return
@@ -1642,9 +1643,14 @@ function draw(dt) {
     case 'map':
       mapMenu.draw(ctx, { ui })
       break
-    case 'guns':
+    case 'guns': {
+      const gun = gunsMenu.selected.gun ?? previewGun ?? save.data.gun
+      view.garage(fit.w, fit.h, dt, { quality: quality(), calm: settings.data.reducedShake,
+        preview: true, show: previewGun === gun ? null : { parts: { gun } } })
+      previewGun = gun
       gunsMenu.draw(ctx, { ui })
       break
+    }
     case 'shop': {
       const landed = view.garage(fit.w, fit.h, dt, { quality: quality(), calm: settings.data.reducedShake, show: change })
       change = null

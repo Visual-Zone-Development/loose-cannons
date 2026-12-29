@@ -490,3 +490,13 @@ The main landmarks follow the driving sections in `moments.js`. Course props are
 - Lantern Loop uses stone paving, glowing shop windows and paired shrine posts. The lights turn mint as the player links the gates.
 
 The renderer uses the same course positions for menu shots. Run `node test/take-pictures.cjs http://localhost:5401 timber skies:timber` to refresh one course and its weather variants.
+
+### Die-Cast Dash
+
+Each colour has its own casting. Red is a coupe, blue a rally hatch, yellow a pickup and purple a winged tuner. The body sections in `models.js` are swept along the car's X axis, with painted stripes in the same surface. `land.js` adds two studio reflections in view space. Collision dimensions, handling, weapon timing and damage remain in the simulation.
+
+The cup weapon picker and the shop share the garage. The picker previews the selected gun at its starting level and reads the clip size and reload time from `GUNS`. The shop shows the player's loadout. `carparts.js` caches each model as it is equipped. Gold bands and larger housings mark upgrades. The mine rack stays facing backwards.
+
+Shot events start a short recoil animation. The view batches tapered tracers, colours them by ammo, and projects muzzle light onto the road. Reduced motion disables recoil, reload movement, muzzle light, the hit flash and turntable rotation. The changing ammunition, charge and health cues remain available. The lower quality modes skip the extra surface grain and road lighting.
+
+For the menu gallery, run a local server and use `node test/take-pictures.cjs http://localhost:5401`. Set `CHROMIUM_PATH` to use a system Chromium install. The capture tool uses a fixed set of four weapons so weather previews can be compared side by side.
