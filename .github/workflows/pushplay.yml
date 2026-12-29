@@ -1,7 +1,6 @@
 # Builds this repo's games on every push and checks them; on the default branch it publishes
-# them to the "pushplay-latest" release, where the PushPlay launcher picks them up (a branch named
-# "beta" publishes to "pushplay-beta", and a branch a channel in the manifest names to its
-# own release, for players to choose). The build itself is PushPlay's, shared by every
+# them to the "pushplay-latest" release, where the PushPlay launcher picks them up ("beta", and any
+# branch a channel in the manifest names, publish to their own). The build itself is PushPlay's, shared by every
 # game repo, so there is nothing else to keep up to date here.
 #
 # Your own release workflow is not affected: this one has its own file and its own releases.
@@ -15,6 +14,11 @@ on:
   release:
     types: [published] # a game with "release" in its manifest is packaged from your release's own files
   workflow_dispatch:
+
+# A newer push to a work branch cancels that branch's older build; the default branch and beta finish.
+concurrency:
+  group: pushplay-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_name != github.event.repository.default_branch && github.ref_name != 'beta' }}
 
 jobs:
   pushplay:
