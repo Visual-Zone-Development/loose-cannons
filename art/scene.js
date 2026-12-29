@@ -42,7 +42,9 @@ export async function scene(canvas, { map, k, cars, camera }) {
     // Two pairs of shots on their way to the car ahead.
     const { x, y, aim } = me.s, c = Math.cos(aim), n = Math.sin(aim)
     if (!left) for (const side of [-10, 10]) for (const far of [64, 96]) world.shots.push({ by: me, x: x + c * far - n * side, y: y + n * far + c * side, vx: c * 900, vy: n * 900, t: 1 })
-    view.draw(w, h, { x: 0, y: 0, w, h }, me.s, left ? 0.017 : 0, 1, { calm: true, world, quality: 'high', hold })
+    // What leads up to the moment only leaves smoke and marks, so it is drawn as small as can be: at full size it took GitHub's machine over half a minute.
+    const [W, H] = left ? [8, 5] : [w, h]
+    view.draw(W, H, { x: 0, y: 0, w: W, h: H }, me.s, left ? 0.017 : 0, 1, { calm: true, world, quality: 'high', hold })
   }
 }
 /** The gunfight in the bend on Picnic Park that the owner picked for the cover. */
