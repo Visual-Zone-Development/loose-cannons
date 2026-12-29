@@ -10,7 +10,7 @@ import { setTrack } from '../sim.js'
 import { goodTrack } from '../maker.js'
 import rules, { ONLINE, choose, worldOf } from '../server-rules.js'
 import { createAhead, createDeciding } from '../online.js'
-import { CLOCKS, INPUT, IS, LEFT, MOVING, RARE, packInput, readWorld, unpackInput, writeWorld } from '../wire.js'
+import { CLOCKS, INPUT, IS, LEFT, MOVING, RARE, packInput, readWorld, unpackEvent, unpackInput, writeWorld } from '../wire.js'
 
 /** As the server sends it: JSON, with numbers to two places. */
 const sent = (v) => JSON.parse(JSON.stringify(v, (_, x) => (typeof x === 'number' ? Math.round(x * 100) / 100 : x)))
@@ -29,10 +29,14 @@ function meet({ map = 'picnic', sky = 'dry', rivals = 2, people = 2, ms = 60, ji
   const dice = () => (n = (n * 16807) % 2147483647) / 2147483647, post = [], ids = Array.from({ length: people }, (_, i) => `p${i + 1}`)
   const line = () => { let last = 0; return (f) => post.push([(last = Math.max(last, now + ms + dice() * jitter)), f]) }
   const copies = ids.map((id) => ({ id, up: line(), down: line(), own: [], others: [], ev: [], shown: [] }))
-  const room = { state: {}, players: [...ids], inputs: Object.fromEntries(ids.map((id) => [id, {}])), away: [], data: {}, event: (name, d) => { const e = sent(d); for (const c of copies) c.down(() => c.ev.push(...e.ev)) } }
+  const room = { state: {}, players: [...ids], inputs: Object.fromEntries(ids.map((id) => [id, {}])), away: [], data: {}, said: [], event: (name, d) => { const e = sent(d); room.said.push(...e.ev.map((q) => unpackEvent(room.data.w, q))); for (const c of copies) c.down(() => c.ev.push(...e.ev)) } }
   rules.create(room)
   room.state.setup = { map, sky, hour: 'day', level: 'hard', rivals }
+  // The game is drawn by lot: always the same one here.
+  const chance = Math.random
+  Math.random = dice
   rules.start(room)
+  Math.random = chance
   return {
     room, copies,
     run(seconds, { each } = {}) {
@@ -122,11 +126,15 @@ test('on a bad line your own car goes where you steered it, and everyone sees th
 test('a shot is seen and heard once by whoever fires it, and by everyone else', () => {
   const m = meet({ map: 'ring', rivals: 0 })
   m.run(25)
-  const fired = (c, id) => c.shown.filter((e) => e[0] === 'shot' && e[1].id === id).length, [a, b] = m.copies
-  assert.ok(fired(a, 0) > 10)
-  for (const id of [0, 1]) assert.ok(Math.abs(fired(a, id) - fired(b, id)) <= Math.max(3, fired(a, id) * 0.12), `${fired(a, id)} and ${fired(b, id)}`)
-  const outs = (c) => c.shown.filter((e) => e[0] === 'out').length
-  assert.ok(Math.abs(outs(a) - outs(b)) <= 1)
+  const count = (list, kind, id) => list.filter((e) => e[0] === kind && (id === undefined || e[1].id === id)).length
+  for (const [me, c] of m.copies.entries()) {
+    const theirs = count(m.room.said, 'shot', 1 - me), own = count(m.room.said, 'shot', me), heard = count(c.shown, 'shot', me)
+    assert.ok(own > 10)
+    assert.ok(Math.abs(count(c.shown, 'shot', 1 - me) - theirs) <= 1, 'the other car, as it was decided')
+    // Your own sound at once, so now and then one that in the end was never fired: you were wrecked a moment before.
+    assert.ok(heard >= own - 1 && heard <= own + Math.max(4, own * 0.15), `${own} fired, ${heard} heard`)
+    assert.ok(Math.abs(count(c.shown, 'out') - count(m.room.said, 'out')) <= 1)
+  }
 })
 test('several rooms on different maps run at once, each as it would alone', () => {
   const games = ['picnic', 'ring', 'timber'].map((map, i) => ({ map, good: -1, seed: 11 + i, hour: 'day', level: 'hard', storm: i === 2 ? 'fog' : null, event: null, people: 1, rivals: 3 }))
