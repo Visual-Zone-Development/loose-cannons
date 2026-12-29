@@ -1,10 +1,11 @@
 {
   "$schema": "https://raw.githubusercontent.com/Visual-Zone-Development/pushplay-kit/v1/schema/manifest.schema.json",
-  "id": "top-down-racer",
+  "id": "loose-cannons",
   "name": "Loose Cannons",
   "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Pick your road at every fork, wreck rivals with the twin blasters every car carries, and shoot open the shortcut. Nothing to pick or upgrade: just drive, aim and dodge. Six hilly maps in two cups, with cliffs and waterfalls, each with its own landmark and its own rain, fog or blizzard, a Surprise cup with a different track every race, and a Chaos cup with earthquakes, meteors or flying saucers. Every cup starts gentle and ends wild. Or make your own: any map, by day or night, in any weather. Or battle for the crown in two arenas: keep it to score, wreck the carrier to take it. Race or battle online with up to four players. This is a test build: play it and tell us how it feels.",
-  "version": "0.44.0",
+  "version": "0.45.0",
   "whatsNew": {
+    "0.45.0": "Loose Cannons is now a game of its own in your library. Best times and cups start afresh; the ones from Top-Down Racer stay with the old game",
     "0.44.0": "A new name: Top-Down Racer is now Loose Cannons, with new cover art. Your saves and best times are all still here",
     "0.43.0": "Private rooms: host one, read your code out, and only friends who enter it get in. Rooms can now play a whole cup together, as well as races and battles",
     "0.42.0": "Play online: up to four of you in races and battles. Quick race finds whoever is around, or open a room with friends and pick the map, time and sky. The computer drives any empty cars",
@@ -23,8 +24,7 @@
     "0.30.0": "Every cup now has one storm or disaster from start to finish: gentle in the first race, stronger in the second and at its worst in the last. Hay and the repairs on the road are gone, so there is less to think about while you race. Crashing hard into a barrier can be heard again and no longer makes the picture skip",
     "0.29.0": "A new garage: your own car on a turntable and just three parts to choose from. Point at one to see it on the car, pick it and it bolts on. Your weapon now grows during the race as you hit people, and you can see what parts your rivals have",
     "0.28.0": "Pick a difficulty in the garage: Easy, Hard or Brutal. Rivals no longer wait for you on Hard, walls and wrecks hurt more, and earthquakes, meteors and saucers hit much harder. The giant wave is gone",
-    "0.27.0": "The Chaos cup: earthquakes that crack the road, meteor showers, giant waves to ride and a flying saucer. Four new car upgrades to soften the blows: suspension, ballast, big lights and insulation",
-    "0.26.0": "Pick one weapon for the whole cup, then one upgrade before each race. No more coins, and the mortar is gone. See the races to come and the standings between races, your health right above your car, and fire you can't miss"
+    "0.27.0": "The Chaos cup: earthquakes that crack the road, meteor showers, giant waves to ride and a flying saucer. Four new car upgrades to soften the blows: suspension, ballast, big lights and insulation"
   },
   "entry": {
     "web": "index.html"

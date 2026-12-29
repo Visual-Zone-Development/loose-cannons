@@ -34,8 +34,8 @@ import { COLOURS, createRooms } from './rooms.js'
 import { packInput } from './wire.js'
 import { STYLES, controlLine, raceLine, readPad, readKeys, rumble } from './controls.js'
 
-/** The id in pushplay.json: saves are kept under it, so it never changes, whatever the game is called. */
-const ID = 'top-down-racer'
+/** The id in pushplay.json: saves are kept under it, so changing it starts everyone afresh. It was top-down-racer until 0.45.0. */
+const ID = 'loose-cannons'
 const canvas = document.getElementById('game')
 const fit = fitCanvas(canvas, { w: 1280, h: 800, letterbox: '#0d0f14', fill: true })
 const ctx = fit.ctx
