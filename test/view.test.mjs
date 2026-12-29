@@ -11,6 +11,8 @@ globalThis.document = { createElement: () => ({ width: 1, height: 1, style: {}, 
 const { DT, KART, noIn, setTrack } = await import('../sim.js')
 const { newWorld, stepWorld } = await import('../combat.js')
 const { createView, onTrack } = await import('../view.js')
+const { U } = await import('../land.js')
+const { GUNS } = await import('../guns.js')
 const { PITCH } = await import('../scene.js')
 
 /** Draws a world and gives back what the camera was shown. */
@@ -74,6 +76,38 @@ test('both shots of a pull are in the picture', () => {
   stepWorld(w, { ...noIn(), fire: true, ax: 1, ay: 0 }, 'go', KART)
   assert.equal(w.shots.filter((b) => b.by.id === 0).length, 2)
   assert.ok(shown(w).length >= before + 2)
+})
+
+test('recoil and light follow firing, with a steady alternative and visible reload progress', () => {
+  setTrack('picnic')
+  const world = newWorld({ guns: true, seed: 5 }), car = world.cars[0]
+  const renderer = new Proxy({ shadowMap: {} }, { get: (o, k) => o[k] ?? (() => {}) })
+  const view = createView({}, { renderer })
+  const draw = (calm = false) => view.draw(1280, 800, { x: 0, y: 0, w: 1280, h: 800 }, car.s, DT, 1, { world, calm })
+  view.reset(car.s)
+  world.race.count = 0
+  stepWorld(world, { ...noIn(), fire: true, ax: 1, ay: 0 }, 'go', KART)
+  world.ev.forEach(view.event)
+  draw()
+  const scene = view.place.scene, gun = scene.getObjectByName('gun')
+  const flash = gun.getObjectByName('muzzle'), barrels = gun.getObjectByName('barrels')
+  const lights = gun.getObjectByName('clip').geometry
+  assert.ok(flash.visible && barrels.position.x < 0)
+  assert.ok(U.uMuzzle.value[0].z > 0)
+  assert.equal(scene.getObjectByName('tracers').count, 2)
+  draw(true)
+  assert.ok(!flash.visible && barrels.position.x === 0)
+  assert.equal(U.uMuzzle.value[0].z, 0)
+  car.load = GUNS.twin.reload
+  draw()
+  assert.equal(lights.drawRange.count, 0)
+  car.load *= 0.5
+  draw()
+  assert.ok(lights.drawRange.count > 0 && lights.drawRange.count < lights.attributes.position.count)
+  view.reset(car.s)
+  draw()
+  assert.equal(flash.visible, false)
+  assert.equal(U.uMuzzle.value[0].z, 0)
 })
 
 test('a stick points where it points on the tilted screen, as hard as it is pushed', () => {

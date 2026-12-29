@@ -11,6 +11,15 @@ fight, went in 0.41.0 (the owner, 2026-12-28); they are in the git history.
 A top-down racer with kart elements, played on a controller: one stick moves the car, the other aims
 attacks. Driving skill comes first, items second. References: GeneRally and Circuit Superstars.
 
+## Die-Cast Dash
+
+The cars look like painted metal toys. Each colour has its own roofline and bodywork, with the same handling and collision size.
+The twin barrels turn together. Their seven lights show the clip in pairs of trigger pulls and fill back up during a reload.
+Short trails show the direction of fire. With Reduce screen shake enabled, the barrels stay steady and the muzzle flashes switch off.
+
+Keep the road easy to follow at racing speed. Put the biggest details beside it, like the turning waterwheel and autumn trees
+at the Timber Valley crossing. Use smaller details like grain on the bridge planks and foam around the rocks to show scale.
+
 ## Open decisions
 | Decision | Options | Where it stands |
 |---|---|---|

@@ -18,6 +18,7 @@ export const U = {
   uCliffs: { value: 0 }, uRiver: { value: new THREE.Vector4() },
   uCrossing: { value: new THREE.Vector4() },
   uSection: { value: new THREE.Vector2() }, uLantern: { value: 0 }, uMotion: { value: 1 }, uPolish: { value: 1 },
+  uMuzzle: { value: Array.from({length:4}, () => new THREE.Vector3()) },
   uBrake: { value: new THREE.Vector4() },
   uAmount: { value: 0 }, uSnow: { value: 0 }, uWet: { value: 0 }, uFog: { value: 0 }, uFogC: { value: rgb('#c8d2dc') },
   uSee: { value: new THREE.Vector2(420, 900) }, uMid: { value: new THREE.Vector2() }, uSky: { value: rgb('#9fb6dc') }, uTime: { value: 0 },
@@ -45,7 +46,7 @@ float landAt(vec2 p) { if (uTall < .5) return 0.; vec2 q = texture2D(uLand, (p -
 vec2 landTilt(vec2 p) { return uTall < .5 ? vec2(0.) : vec2(landAt(p + vec2(20., 0.)) - landAt(p - vec2(20., 0.)), landAt(p + vec2(0., 20.)) - landAt(p - vec2(0., 20.))) / 40.; }
 `
 const COMMON = `
-uniform float uBeach, uCliffs; uniform vec4 uRiver; uniform vec4 uCrossing, uBrake; uniform vec2 uSection; uniform float uLantern, uPolish, uAmount, uSnow, uWet, uFog, uBeams, uTime; uniform vec3 uFogC, uSky, uRock; uniform vec2 uSee, uMid, uPlan; uniform vec4 uCars[4], uGrid; uniform sampler2D uMask, uHaze; uniform vec4 uHazeBox; uniform float uBanks, uIn, uLampOn, uEye; uniform vec3 uLamp;
+uniform float uBeach, uCliffs; uniform vec4 uRiver; uniform vec4 uCrossing, uBrake; uniform vec3 uMuzzle[4]; uniform vec2 uSection; uniform float uLantern, uPolish, uAmount, uSnow, uWet, uFog, uBeams, uTime; uniform vec3 uFogC, uSky, uRock; uniform vec2 uSee, uMid, uPlan; uniform vec4 uCars[4], uGrid; uniform sampler2D uMask, uHaze; uniform vec4 uHazeBox; uniform float uBanks, uIn, uLampOn, uEye; uniform vec3 uLamp;
 varying vec3 vAt; varying float vUp; varying vec2 vLand;
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float soft21(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y); }
@@ -56,7 +57,14 @@ const surface = (kind) => {
   const lane = kind === 'road' || kind === 'runoff'
   return `
 float pool = 0.;
-${lane ? `if (uBeach > .5) {
+${lane ? `if (uPolish > .5 && (uAmount == 0. || uPlan.x <= 0.)) {
+  // Fine aggregate, longer brushed streaks and darker road shoulders.
+  float d = abs(mod(vMapUv.y+50.,100.)-50.) * 160.;
+  float grain = soft21(vMapUv.xy*vec2(3.,69.) + soft21(vAt.xz*.018));
+  float grit = soft21(vAt.xz*.29);
+  diffuseColor.rgb *= (.87+.15*grain+.12*grit)*(1.-.18*smoothstep(97.,174.,d));
+}
+if (uBeach > .5) {
   float row = floor((vMapUv.y + 50.) / 100.);
   float d = abs(vMapUv.y - 100. * row) * 160.;
   float ripple = soft21(vAt.xz * vec2(.032, .085));
@@ -65,10 +73,14 @@ ${lane ? `if (uBeach > .5) {
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.91, .62, .27), verge * .95);
   diffuseColor.rgb *= .88 + .16 * wind + .11 * ripple;
 }` : ''}
+${kind === 'wood' ? `
+vec2 timber = vec2(dot(vAt.xz-uRiver.xy,uRiver.zw), vAt.z);
+diffuseColor.rgb *= .78+.33*soft21(timber*vec2(.44,.029)+.26*sin(vAt.z*.15));
+` : ''}
 ${kind === 'surf' ? `
 float wave = sin(vAt.z * .108 + sin(vAt.x * .023 + uTime) + uTime * 2.);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .99, 1.), .68 * smoothstep(.75, 1., wave));` : ''}
-${kind === 'land' ? 'diffuseColor.rgb *= .91 + .18 * soft21(vAt.xz * .007);' : ''}
+${kind === 'land' ? 'diffuseColor.rgb *= .74 + .32 * soft21(vAt.xz * .007) + .19 * blots(vAt.xz*.075);' : ''}
 ${kind === 'land' ? `// Rock where it is steep, in layers that follow the height.
 float up = vLand.x, rock = 0.; vec3 bare = uRock;
 if (vLand.y > ${(HILLS.steep - 0.15).toFixed(2)}) {
@@ -143,7 +155,11 @@ const air = (kind) => `
     // Same rounded spring and downstream pool as riverDistance in places.js.
     float width = 1. + .65 * clamp((p.y-370.)/220.,0.,1.);
     float edge = length(vec2(bank/width, max(0.,max(-p.y-510.,p.y-800.)))) + 9.*r;
-    vec3 water = mix(vec3(.012,.14,.23), vec3(.01,.72,.74), r);
+    vec2 current = vec2(p.x*.14,p.y*.055-uTime*3.);
+    float froth = blots(current + vec2(5.*r, r));
+    vec3 water = mix(vec3(.005,.075,.17), vec3(.008,.68,.63), r*.6+froth*.62);
+    water += vec3(.66,.84,.91)*smoothstep(.61,.85,froth+.08*r);
+    water *= .75+.25*smoothstep(176.,232.,abs(p.y));
     water = mix(water,vec3(.89,1.,1.),min(1.,smoothstep(100.,118.,edge)+.5*smoothstep(.8,.99,r)));
     outgoingLight = mix(outgoingLight,water*(1.-.72*uBeams),1.-smoothstep(117.,124.,edge));
   }
@@ -169,6 +185,13 @@ const air = (kind) => `
   ${kind === 'inlay' ? `
   vec2 lane = vec2(vMapUv.x * (160. / 10.6) - uSection.x, vMapUv.y * 160.);
   vec3 ink = diffuseColor.rgb;
+  if (uSection.y == 5. && ink.g < .87 && ink.g < ink.r*.65) {
+    float seam = abs(fract(lane.x)-.5);
+    float grain = soft21(lane*vec2(6.,.023) + .26*sin(lane.y*.085));
+    ink *= (.71+.46*grain) * (1.-.38*smoothstep(.395,.49,seam));
+    float nail = length(vec2((fract(lane.x*.5)-.5)*21.,abs(lane.y)-165.));
+    ink = mix(ink,vec3(.075,.035,.021),1.-smoothstep(1.4,2.5,nail));
+  }
   if (abs(lane.y) < 140. && ink.g < .87) {
     if (uSection.y == 2. || uSection.y == 3.) {
       float fleck = soft21(vAt.xz * .047);
@@ -196,7 +219,12 @@ const air = (kind) => `
   for (int i = 0; i < 4; i++) {
     vec2 q = vAt.xz - uCars[i].xy;
     float f = dot(q, uCars[i].zw), side = abs(dot(q, vec2(-uCars[i].w, uCars[i].z)));
-    outgoingLight *= .56 + .44 * smoothstep(.45, 1.25, length(vec2(f / 38., side / 23.)));
+    if (uMuzzle[i].z > 0. && uPolish > .5) {
+      vec2 delta = vAt.xz-uMuzzle[i].xy;
+      float hot = max(0.,1.-dot(delta,delta)/5600.);
+      outgoingLight += vec3(1.,.38,.055)*hot*hot*uMuzzle[i].z;
+    }
+    outgoingLight *= .42 + .58 * smoothstep(.45, 1.25, length(vec2(f / 38., side / 23.)));
     if (uPolish > .5 && f < -22. && f > -150. && side < 28.) {
       float streak = (1. - smoothstep(0., 11., abs(side - 11.))) * smoothstep(-150., -26., f);
       outgoingLight += vec3(1., .038, .009) * streak * (.14 + uWet * .85) * (.22 + uBrake[i]);
@@ -231,7 +259,7 @@ const kindOf = (m) => m.userData.kind ?? 'car'
 /** Every lit or plain material three.js builds goes through here. userData.kind says what it is; 'plain' is left alone. */
 THREE.Material.prototype.onBeforeCompile = function (shader) {
   // 'rigid' is a model with a middle of its own, which stays in one piece; otherwise the same as a car.
-  const rigid = kindOf(this) === 'rigid', kind = rigid ? 'car' : kindOf(this)
+  const enamel = kindOf(this) === 'enamel', rigid = enamel || kindOf(this) === 'rigid', kind = rigid ? 'car' : kindOf(this)
   if (kind === 'sky') return
   if (shader.vertexShader.includes(SPRITE)) {
     Object.assign(shader.uniforms, U)
@@ -268,6 +296,15 @@ THREE.Material.prototype.onBeforeCompile = function (shader) {
   vUp = 1.;
   #endif`)
   if (kind === 'plain' || !shader.fragmentShader.includes('#include <opaque_fragment>')) return
+  if (enamel) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+    // Two studio softboxes reflected in the clear coat. View space keeps
+    // the glint moving over the fenders in races and on the car selection screen.
+    vec3 reflected = reflect(-normalize(vViewPosition), normal);
+    float rim = pow(1.-clamp(dot(normal, normalize(vViewPosition)),0.,1.), 3.);
+    float band = abs(reflected.y + .32*reflected.x - .45);
+    outgoingLight += vec3(.73,.87,1.) * (.34*rim + .23*(1.-smoothstep(.035,.13,band))
+      + .12*(1.-smoothstep(.01,.045,abs(band-.2))));
+    #include <opaque_fragment>`)
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>${COMMON}`).replace('#include <color_fragment>', `#include <color_fragment>${surface(kind)}`).replace('#include <opaque_fragment>', air(kind))
 }
 THREE.Material.prototype.customProgramCacheKey = function () {

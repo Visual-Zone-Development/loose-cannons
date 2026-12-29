@@ -120,6 +120,16 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
   moving.add(aimLine)
   const bolt = boltGeometry(), plain = (color) => new THREE.MeshBasicMaterial({ color, toneMapped: false })
   const boltPaint = [plain('#ffe36b'), ...PAINT.slice(1).map(([c]) => plain(new THREE.Color(c).lerp(new THREE.Color('#ffffff'), 0.45)))]
+  // All tracer tails share a draw call, even when all four cars fire together.
+  // The cap is cosmetic. Every projectile is still drawn below.
+  const tail = new THREE.ConeGeometry(1, 1, 6).rotateZ(Math.PI / 2).translate(-.5, 0, 0)
+  const streaks = new THREE.InstancedMesh(tail, new THREE.MeshBasicMaterial({
+    transparent: true, opacity: .78, depthWrite: false, toneMapped: false
+  }), 128)
+  streaks.name = 'tracers'
+  streaks.count = 0
+  streaks.setColorAt(0, new THREE.Color())
+  moving.add(streaks)
   const bolts = pool(moving, () => new THREE.Mesh(bolt, boltPaint[0]), away)
   // Wind streaming past a car that is boosting or sits in another's slipstream.
   const strips = pool(moving, () => createStrip(RACE.strip.long, RACE.strip.half), away)
@@ -206,6 +216,11 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
 
   /** What one simulation event looks like. Sound, rumble, laps and words are the game's. */
   function event([e, a, b, c, d]) {
+    if (e === 'shot' && cars[a?.id]) cars[a.id].kick = 1
+    if (e === 'hurt' && cars[a?.id]) {
+      cars[a.id].hit = 1
+      burst(9, a.s.x, a.s.y, 330, 0.23, 4, ['#ff8c28', '#ffdf5e', '#fffde3'], 23)
+    }
     if (e === 'wall') {
       trauma = Math.min(1, trauma + a / 900)
       burst(8, b, c, 170, 0.35, 5, ['#ffffff', '#e8d8c8'])
@@ -298,6 +313,7 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
     markCount = 0
     markGeometry.setDrawRange(0, 0)
     lastMark = []
+    for (const car of cars) car.kick = car.hit = 0
     parts = []
     gusts = []
     trauma = flash = 0
@@ -344,7 +360,22 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
     if (s.boost > 0) puff(rx - c * 14, ry - n * 14, -s.vx * 0.25, -s.vy * 0.25, 0.34, 11, SPARK[s.boostN], 9, 5)
   }
 
-  function drawCar(k, car, x, y, h, world) {
+  function drawCar(k, car, x, y, h, world, dt, calm) {
+    const m = cars[k], kick = calm ? 0 : m.kick || 0
+    const load = clamp((car.load || 0) / GUNS.twin.reload, 0, 1)
+    const damage = world?.guns ? clamp(1 - car.health / BODY.health, 0, 1) : 0
+    m.chips.visible = damage > 0.16
+    if (m.chips.visible) m.chips.geometry.setDrawRange(0, m.chips.geometry.attributes.position.count * Math.ceil(damage * 12) / 12)
+    m.lacquer.emissive.setRGB(1, 0.32, 0.06).multiplyScalar(calm ? 0 : (m.hit || 0) * 0.85)
+    m.hit = Math.max(0, (m.hit || 0) - dt * 7)
+    m.kick = Math.max(0, (m.kick || 0) - dt * 7)
+    m.cannons.position.x = -kick * 5 - (calm ? 0 : 3 * Math.sin(Math.PI * load))
+    m.flash.visible = kick > 0.45
+    m.flash.position.x = m.cannons.position.x
+    m.flash.scale.set(1, kick, 1)
+    const full = load ? 1 - load : (car.gun?.n ?? 0) / GUNS.twin.shots
+    m.rounds.geometry.setDrawRange(0, m.rounds.geometry.attributes.position.count * Math.ceil(7 * full) / 7)
+    if (kick && car.gun) U.uMuzzle.value[k].set(x + Math.cos(car.s.aim) * 32, y + Math.sin(car.s.aim) * 32, kick * kick)
     const { group, top, gun, front, ring } = cars[k], s = car.s, turn = car.turn ?? 0
     group.position.set(x, 1.9 + (car.height ?? 0), y)
     group.visible = !away(group.position)
@@ -361,6 +392,20 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
   }
 
   function drawWorld(world, dt) {
+    let count = 0
+    for (const b of world.shots) {
+      if (count === streaks.instanceMatrix.count) break
+      if (away(at3.set(b.x, SHOT_Y, b.y))) continue
+      const age = Math.max(0, (b.life ?? GUNS.twin.life) - b.t)
+      const length = Math.min(58, age * Math.hypot(b.vx, b.vy))
+      if (!(length > 1)) continue
+      matrix.makeRotationY(-Math.atan2(b.vy, b.vx)).scale(size3.set(length, 3, 3)).setPosition(at3)
+      streaks.setMatrixAt(count, matrix)
+      streaks.setColorAt(count++, b.by.id ? boltPaint[b.by.id].color : tint.set('#ff8216'))
+    }
+    streaks.count = count
+    streaks.visible = count > 0
+    if (count) streaks.instanceMatrix.needsUpdate = streaks.instanceColor.needsUpdate = true
     bolts(world.shots.length, (m, i) => {
       const b = world.shots[i]
       m.material = boltPaint[b.by.id]
@@ -514,13 +559,14 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
     spray = sprayOf(world?.storm)
     const m = calm || !(dt > 0) ? 0 : trauma * trauma * 14, ox = (Math.random() - 0.5) * m, oy = (Math.random() - 0.5) * m
 
+    for (const light of U.uMuzzle.value) light.z = 0
     for (const c of cars) c.group.visible = c.ring.visible = false
     list.forEach((car, i) => {
       const [cx, cy, ch] = pose(car.s)
       const model = cars[car.id]
       model.wetSand = car.inCrossing
       model.brakeLights.visible = Boolean(car.braking)
-      drawCar(car.id, car, cx, cy, ch, world)
+      drawCar(car.id, car, cx, cy, ch, world, dt, calm)
       if (dt > 0) trail(car.s, cx, cy, ch, i, dt, car.height)
     })
     const me = world?.cars[mine]
@@ -534,6 +580,7 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
       U.uCrossing.value.set(crossing.k, crossing.reach, crossing.kind === 'tide' ? tideEdge(crossing) : -300, crossing.age)
     } else U.uCrossing.value.set(0, 0, 0, 0)
     if (world) drawWorld(world, dt)
+    else streaks.visible = false
     events(world, dt, { puff })
     // The ground shaking, without the shake for anyone who asked for calm.
     if (world?.event?.shake > 0) trauma = Math.max(trauma, 0.45)

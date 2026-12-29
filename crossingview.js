@@ -22,13 +22,28 @@ export function buildCrossing(scene, keep) {
   }
 
   if (spec.kind === 'bridge') {
-    const boards = []
+    const boards = [], wood = keep(lit.clone())
+    wood.userData.kind = 'wood'
+    const rail = []
+    for (const s of [-1,1]) {
+      for (const k of [-14,-7,0,7,14]) {
+        const [a,b] = side(spec.k+k,s*190)
+        rail.push([cyl(7,9,32,10,a,16,b),'#643333'],[cyl(8,8,4,10,a,29,b),'#ffc351'],
+          [cyl(6,6,3,10,a,33,b),'#ffc875'])
+      }
+      for (let i = -14; i < 14; i+=2) {
+        const [a,b] = side(spec.k+i,s*190), [u,v] = side(spec.k+i+2,s*190)
+        const beam = (y,w,h) => box(Math.hypot(u-a,v-b)+1,h,w).rotateY(-Math.atan2(v-b,u-a)).translate((a+u)/2,y,(b+v)/2)
+        rail.push([beam(6,22,10),'#693324'],[beam(20,5,5),'#b66033'])
+      }
+    }
+    model(rail).castShadow = true
     for (let i = 0; i < spec.reach; i++) {
       const [a, b, turn] = side(spec.k - spec.reach + 2 * i + 1, 0)
       const plank = model([
         [box(20, 3, 104), ['#bc6633', '#e09b57', '#d28245'][i % 3]],
         ...[-42, 42].map(o => [cyl(2.5, 2.5, 2, 6, 0, 1.5, o), '#483141'])
-      ])
+      ],wood)
       plank.position.set(a, 5, b)
       plank.rotation.order = 'YXZ'
       plank.rotation.y = -turn

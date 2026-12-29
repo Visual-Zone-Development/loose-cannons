@@ -53,6 +53,23 @@ export function beachProps(coast, ways, put, take, room) {
   }
 
   // Clusters on the landward side make the scale and turn direction readable.
+  // Alternating fabric panels on a little stitched parasol and matching towel.
+  const shelters = ['#fb4041','#14acbd','#ffb81e'].map(paint => {
+    const parts = [[cyl(1.6,2,40,7,0,20,0),'#905037'],[box(30,1,58,26,1,0),paint],
+      [box(31,1,6,26,1.7,-21),'#fff4cc'],[box(31,1,6,26,1.7,21),'#fff4cc']]
+    for (let j = 0; j < 12; j++) {
+      parts.push([new THREE.ConeGeometry(31,14,2,1,true,j*Math.PI/6,Math.PI/6).translate(0,41,0),
+        j%2 ? paint : '#fffbde'])
+    }
+    parts.push([cyl(3,3,4,8,0,49,0),'#ffdc7a'])
+    return solid(parts,true)
+  })
+  for (let k = 9; k < N; k += 32) {
+    const [x,z,h] = side(k,277)
+    if (!room(x,z,44,54)) continue
+    put(shelters[k%3],x,0,z,-h+.25)
+    take(x,z,48)
+  }
   const palm = SCENERY.palm()
   for (let k = 3; k < N; k += 19) {
     for (const [step, distance, scale] of [[0, 284, 1.1], [6, 364, 1.37], [11, 276, .78]]) {
