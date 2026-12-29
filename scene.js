@@ -411,7 +411,7 @@ export function* layScene() {
       for (const d of [-150, -60, 40, 110, 165]) take(x, z + d, Math.abs(d) > 100 ? 95 : 55)
     }
   }
-  const animate = !arena && dressCourse({ scene, keep, put, take, room, ways, cliffs })
+  const animate = arena ? null : dressCourse({ scene, keep, put, take, room, ways, cliffs })
   let stands = [], shown = 0
   if (beach) beachProps(beach, ways, put, take, room)
   if (moment && !arena && !beach) {
