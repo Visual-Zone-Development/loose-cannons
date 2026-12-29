@@ -243,8 +243,9 @@ export function moveStorm(w) {
       }
     }
   }
-  st.fade++
-  if (st.clears) {
+  // A copy going through a moment again has cleared and snowed it over already.
+  if (!w.again) st.fade++
+  if (st.clears && !w.again) {
     // The snow comes back: a step every so often, for the whole track.
     if (st.fade % Math.round((Q.cleared.fades * 120) / 64) === 0) for (let i = 0, D = st.mask.data; i < D.length; i += 2) if (D[i]) D[i] = Math.max(0, D[i] - 4)
     if (st.fade % 12 === 0) st.mask.version++
@@ -254,7 +255,7 @@ export function moveStorm(w) {
 }
 function bolts(w, st) {
   const B = WEATHER.bolt
-  if (st.amt > B.from && (st.next -= DT) <= 0) {
+  if (!w.guest && st.amt > B.from && (st.next -= DT) <= 0) {
     st.next = st.from(B.every) / st.amt
     // Ahead of one of the cars, about where it will be: time enough to go round.
     const racing = w.cars.filter((c) => !c.time), car = racing[Math.floor(st.dice() * racing.length)]

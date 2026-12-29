@@ -104,7 +104,7 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
   const cam = { x: 0, y: 0, z: 1 }
   /** Well off the screen, wherever the land puts it. */
   const away = (p) => Math.abs(p.x - cam.x) * cam.z > 1150 || Math.abs(p.z - cam.y) * cam.z > 1050
-  let place = null, placeOf = null, space = [0, 0], tier = null, trauma = 0, flash = 0, struck = null, spray = null, clock = 0, lift = 0, parts = [], rect = { x: 0, y: 0, w: 1, h: 1 }
+  let place = null, placeOf = null, space = [0, 0], tier = null, trauma = 0, flash = 0, struck = null, spray = null, clock = 0, lift = 0, parts = [], rect = { x: 0, y: 0, w: 1, h: 1 }, mine = 0 // the car the camera follows
 
   // --- What moves ---
   const safe = safeRing()
@@ -213,7 +213,7 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
     if (e === 'boost') trauma = Math.min(1, trauma + 0.12 * a)
     if (e === 'chain') burst(6 + b * 3, a.s.x, a.s.y, 170, 0.35, 6, ['#ffcf33', '#ffffff', '#e05cff'], 20)
     if (e === 'tyre') {
-      if (a.id === 0) trauma = Math.min(1, trauma + 0.4)
+      if (a.id === mine) trauma = Math.min(1, trauma + 0.4)
       burst(12, b, c, 230, 0.4, 7, ['#f4efe6', '#e23a28'], 14)
     }
     if (e === 'splash') burst(9, a.s.x, a.s.y, 210, 0.4, 7, [spray ?? '#cfdcf5', '#ffffff'], 5)
@@ -228,28 +228,28 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
       trauma = Math.max(trauma, clamp(0.6 - Math.hypot(a - cam.x, b - cam.y) / 900, 0, 0.6))
     }
     if (e === 'fell') {
-      if (a.id === 0) trauma = Math.min(1, trauma + 0.7)
+      if (a.id === mine) trauma = Math.min(1, trauma + 0.7)
       burst(14, a.s.x, a.s.y, 210, 0.5, 9, ['#cbb6a6', '#8a7488', '#ffb45c'], 8)
     }
     if (e === 'rough') burst(6, a.s.x, a.s.y, 150, 0.35, 7, ['#a48fa2', '#6d6072'], 6)
     if (e === 'crunch') {
-      if (a.id === 0) trauma = Math.min(1, trauma + 0.35)
+      if (a.id === mine) trauma = Math.min(1, trauma + 0.35)
       burst(9, a.s.x, a.s.y, 230, 0.45, 6, ['#ffcf33', '#ffffff', '#8a8098'], 16)
     }
     if (e === 'lifted' || e === 'dropped') burst(12, a.s.x, a.s.y, 170, 0.5, 7, ['#c9ff9a', '#ffffff'], 12)
-    if (e === 'struck' && a.id === 0) trauma = Math.min(1, trauma + 0.6)
+    if (e === 'struck' && a.id === mine) trauma = Math.min(1, trauma + 0.6)
     if (e === 'dent') burst(14, a, b, 230, 0.4, 7, ['#fff4ee', '#e23a28', PINK], 26)
     if (e === 'strip' && trackId === 'picnic') burst(32, a.s.x, a.s.y, 320, .8, 8, ['#ff247a', '#ffdf17', '#54ffdf'], 24)
     else if (e === 'strip') burst(8, a.s.x, a.s.y, 200, 0.35, 6, ['#ff7a1f', '#ffffff'], 10)
     if (e === 'land') {
-      if (a.id === 0) trauma = Math.min(1, trauma + 0.25)
+      if (a.id === mine) trauma = Math.min(1, trauma + 0.25)
       burst(12, a.s.x, a.s.y, 190, 0.4, 9, ['#f1e6ea', '#ffffff'], 6)
     }
     if (e === 'ping') burst(4, a, b, 140, 0.25, 4, ['#9dff5a', '#ffffff'])
     if (e === 'crown') burst(22, a.s.x, a.s.y, 260, 0.6, 9, ['#ffcf33', '#ffffff', '#ff7a1f'], 40)
     if (e === 'home') burst(16, a, b, 200, 0.6, 8, ['#ffcf33', '#ffffff'], 30)
     if (e === 'sunk') {
-      if (a.id === 0) trauma = Math.min(1, trauma + 0.5)
+      if (a.id === mine) trauma = Math.min(1, trauma + 0.5)
       burst(26, a.s.x, a.s.y, 230, 0.7, 13, ['#9fdcf2', '#ffffff', '#4fa8cc'], 6)
     }
     if (e === 'trap') burst(16, a, b, 220, 0.5, 8, [PINK, '#ffffff', '#e23a28'], 26)
@@ -420,7 +420,7 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
     health.forEach(({ g, left, low }, i) => {
       const car = world.cars[i]
       const hurt = Boolean(world.guns && car && car.health < BODY.health && !(car.spin > 0))
-      g.visible = hurt && i > 0
+      g.visible = hurt && i !== mine
       if (!hurt) return
       const { x, y, z } = cars[i].group.position, weak = car.health <= GUNS.smoking
       g.position.set(x, y + 40, z - 22)
@@ -501,6 +501,7 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
     if (placeOf !== trackId) reset(s)
     rect = r
     fitTo(w, h, name)
+    mine = world?.me ?? 0
     const list = world ? world.cars : [{ s, id: 0 }], C = TUNING.camera, K = 1 - Math.exp(-C.smooth * dt), sp = Math.hypot(s.vx, s.vy)
     const pose = (q) => [lerp(q.px, q.x, al), lerp(q.py, q.y, al), q.ph + wrap(q.h - q.ph) * al]
     const [x, y] = pose(s)
@@ -522,12 +523,12 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
       drawCar(car.id, car, cx, cy, ch, world)
       if (dt > 0) trail(car.s, cx, cy, ch, i, dt, car.height)
     })
-    const me = world?.cars[0]
+    const me = world?.cars[mine]
     aimLine.visible = Boolean(s.aiming) && Boolean(me?.gun) && !(me.spin > 0)
     aimLine.position.set(x, 0, y)
     aimLine.rotation.y = -s.aim
     const crossing = world?.race?.crossing
-    place.animate?.(cam, world?.cars[0], clock, calm)
+    place.animate?.(cam, world?.cars[mine], clock, calm)
     place.crossing?.(crossing, cam, puff, dt)
     if (crossing && crossing.kind !== 'train') {
       U.uCrossing.value.set(crossing.k, crossing.reach, crossing.kind === 'tide' ? tideEdge(crossing) : -300, crossing.age)
@@ -605,7 +606,7 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
     },
     /** Where a spot of the track is on the screen, and the way there from car 0: { x, y, way: [x, y], far }. far: too far off for x and y to mean anything. */
     towards(px, py) {
-      const p = cars[0].group.position, dx = px - p.x, dy = (py - p.z) * Math.sin(PITCH), d = Math.hypot(dx, dy) || 1
+      const p = cars[mine].group.position, dx = px - p.x, dy = (py - p.z) * Math.sin(PITCH), d = Math.hypot(dx, dy) || 1
       ray.set(px, (hillsHere()?.height(px, py) ?? 0) + 30, py).project(camera)
       return { x: rect.x + ((ray.x + 1) / 2) * rect.w, y: rect.y + ((1 - ray.y) / 2) * rect.h, way: [dx / d, dy / d], far: ray.z > 1 || d > 1600 }
     },

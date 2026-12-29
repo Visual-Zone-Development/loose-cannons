@@ -24,14 +24,14 @@ const spline=(P,n)=>{const S=[];for(let i=0;i<P.length;i++){const[a,b,c,d]=[-1,0
 /* Points one step (10.6) apart, so drivers look equally far ahead on all. */
 function even(raw){const n=raw.length,cum=[0];for(let i=0;i<n;i++){const q=raw[(i+1)%n];cum.push(cum[i]+Math.hypot(q[0]-raw[i][0],q[1]-raw[i][1]))}
  const L=cum[n],N=Math.round(L/10.6),S=[];let j=0;for(let i=0;i<N;i++){const s=i*L/N;while(cum[j+1]<s)j++;const f=(s-cum[j])/(cum[j+1]-cum[j]),a=raw[j],b=raw[(j+1)%n];S.push([a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f])}return S}
-let W,H,N,trackId,ponds;const START=20,S=[];
+let W,H,N,trackId,ponds;const START=20;let S=[];
 const at=i=>S[((i%N)+N)%N],dirAt=i=>{const a=at(i-1),b=at(i+1);return Math.atan2(b[1]-a[1],b[0]-a[0])};
 const near=(x,y)=>{let m=1e12,k=0;for(let i=0;i<N;i++){const dx=S[i][0]-x,dy=S[i][1]-y,d=dx*dx+dy*dy;if(d<m){m=d;k=i}}return[k,Math.sqrt(m)]};
 /* Half the road's width, and how far out the barrier stands: a track may have its own width. */
 let HALF=TUNING.half,LIMIT=HALF+TUNING.verge;
 let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
-/* Lay a track: everything that reads S, N, W and H follows it. */
-function setTrack(id){if(id===trackId)return;const T=TRACKS[id];trackId=id;HALF=T.half??TUNING.half;LIMIT=HALF+(T.verge??TUNING.verge);W=T.W;H=T.H;ponds=T.ponds;seed=7;S.length=0;for(const p of T.S)S.push(p);N=S.length}
+/* Lay a track: everything that reads S, N, W and H follows it. Going back to one laid before costs nothing, so a server can step races on several in turn. */
+function setTrack(id){if(id===trackId)return;const T=TRACKS[id];trackId=id;HALF=T.half??TUNING.half;LIMIT=HALF+(T.verge??TUNING.verge);W=T.W;H=T.H;ponds=T.ponds;seed=7;S=T.S;N=S.length}
 /* Simulation: a pure fixed step of 1/120 s */
 const DT=1/120,noIn=()=>({mx:0,my:0,thr:0,brake:0,drift:false,ax:0,ay:0,fire:false});
 const newSim=()=>{const p=at(START),h=dirAt(START);return{t:0,x:p[0],y:p[1],h,px:p[0],py:p[1],ph:h,vx:0,vy:0,yaw:0,charge:0,drift:false,boost:0,boostN:0,aim:h,lap:0,lapOn:false,cp:0,laps:0,last:0,grass:false,slip:0,ev:[]}};

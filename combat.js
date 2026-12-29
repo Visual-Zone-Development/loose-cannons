@@ -10,7 +10,7 @@ import { moveEvent } from './events.js'
 import { arenaHere } from './arenas.js'
 import { battler, hold, moveCrown, setBattle } from './battle.js'
 import { afterStep, beforeStep, lineUp, moveRace, racer } from './race.js'
-import { DT, KART, LIMIT, START, TUNING, dirAt, newSim, setDetour, setLocate, step } from './sim.js'
+import { DT, KART, LIMIT, START, TUNING, dirAt, newSim, setDetour, setLocate, setTrack, step, trackId } from './sim.js'
 
 /** Two cars meeting: how wide each is to the other, and how much of the speed comes back. */
 const BUMP = { radius: 25, bounce: 0.35 }
@@ -18,23 +18,29 @@ const BUMP = { radius: 25, bounce: 0.35 }
 /** What a computer driver starts with: no plans yet, the lane each keeps to, and how far down the road it first aims. */
 const DRIVER = { cut: false, miss: 0 }, LANES = [0, -46, 46, 0], AIMS = [0, 9, 9, 18]
 
-/** rivals: how many computer cars, 0 to 3. For the rest see lineUp() in race.js; hour is the map's own unless someone asks for another. */
-export function newWorld({ rivals = 0, round = 2, guns = false, storm = false, event = null, level = 'easy', stage = null, hour = null, seed = 7 } = {}) {
+/** Its `me` is the car this copy of the game follows. people: how many cars, from the first, are driven by somebody, 1 to 4. rivals: how many computer cars fill up behind them, 0 to 3. For the rest see lineUp() in race.js; hour is the map's own unless someone asks for another. */
+export function newWorld({ rivals = 0, people = 1, round = 2, guns = false, storm = false, event = null, level = 'easy', stage = null, hour = null, seed = 7 } = {}) {
   const { traps, cut, ways } = course()
-  const w = { t: 0, seed, ways, cut, gate: 0, hazards: [], shots: [], ev: [], hour: hour ?? hourHere(), traps: guns ? traps.map((q) => ({ ...q, down: 0, left: GUNS.open })) : [] }
-  w.cars = Array.from({ length: rivals + 1 }, (_, id) => ({ id, s: newSim(), hits: 0, ai: { ...DRIVER, lane: LANES[id], aim: dirAt(START + AIMS[id]) } }))
+  const w = { t: 0, me: 0, track: trackId, seed, ways, cut, gate: 0, hazards: [], shots: [], ev: [], hour: hour ?? hourHere(), traps: guns ? traps.map((q) => ({ ...q, down: 0, left: GUNS.open })) : [] }
+  w.cars = Array.from({ length: rivals + people }, (_, id) => ({ id, bot: id >= people, s: newSim(), hits: 0, ai: { ...DRIVER, lane: LANES[id], aim: dirAt(START + AIMS[id]) } }))
   lineUp(w, round, guns, storm, event, level, stage)
   if (arenaHere()) setBattle(w)
-  setLocate(locateOn)
   // Where a car may leave the road: on a way of its own, and through the gate, open to all for a while and to whoever is already inside when it shuts.
-  setDetour((s, d) => {
+  w.detour = (s, d) => {
     // In an arena the walls are battle.js's own.
     if (w.crown || s.on || wayAt(w.ways, s, 14)) return true
     if (!guns || !cut) return false
     const [t, off] = along(cut, s.x, s.y)
     return t > 0 && t < cut.long && Math.abs(off) < CUT_HALF + 12 && (w.gate > 0 || d > LIMIT + 4)
-  })
+  }
+  enter(w)
   return w
+}
+/** Put a world's own track and ways in hand, as every rule expects. Only a server, with more worlds than one, needs to ask. */
+export function enter(w) {
+  setTrack(w.track)
+  setLocate(locateOn)
+  setDetour(w.detour)
 }
 
 /** Cars push each other apart, and share the speed they meet with. */
@@ -64,15 +70,16 @@ function bump(w) {
 
 /**
  * One fixed step of 1/120 s for everything. I: the player's controls as sim.js takes them; null lets the computer drive the
- * player's car too, as it does once that has finished.
+ * player's car too, as it does once that has finished. With more people than one, a function that says for each car what whoever
+ * drives it does, { I, style }, or null for the computer (online.js).
  */
 export function stepWorld(w, I, style, tuning = KART) {
   w.t += DT
   moveRace(w)
   for (const car of w.cars) {
-    const mine = car.id === 0 && I && !car.time
-    const [J, C] = beforeStep(w, car, mine ? I : w.crown ? battler(w, car) : racer(w, car), mine ? tuning : KART)
-    if (!(w.race.count > 0)) step(car.s, { ...J, fire: false }, mine ? style : 'go', C)
+    const by = typeof I === 'function' ? I(car) : !car.bot && I && !car.time ? { I, style } : null
+    const [J, C] = beforeStep(w, car, by ? by.I : w.crown ? battler(w, car) : racer(w, car), by ? tuning : KART)
+    if (!(w.race.count > 0)) step(car.s, { ...J, fire: false }, by?.style ?? 'go', C)
     if (w.crown) {
       car.s.ev = car.s.ev.filter((e) => e[0] !== 'lap')
       if (!(w.race.count > 0)) hold(w, car)

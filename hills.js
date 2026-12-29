@@ -3,6 +3,7 @@
 // the cliff faces show and no road is hidden behind one. The rules read slopes here; land.js bends the picture.
 import { coastalOutline, palmIsland } from './island.js'
 import { course } from './course.js'
+import { ofEach } from './ofeach.js'
 import { WAY } from './ways.js'
 import { MAPS } from './tracks.js'
 import { H, LIMIT, N, TRACKS, W, at, clamp, trackId } from './sim.js'
@@ -89,15 +90,8 @@ function build() {
     slope: (x, z, h) => (height(x + Math.cos(h) * 40, z + Math.sin(h) * 40) - height(x - Math.cos(h) * 40, z - Math.sin(h) * 40)) / 80
   }
 }
-let made = null, madeFor = null
 /** The current track's land, or null where it is flat. */
-export function hillsHere() {
-  if (madeFor !== trackId) {
-    madeFor = trackId
-    made = TRACKS[trackId].hills ? build() : null
-  }
-  return made
-}
+export const hillsHere = ofEach(() => (TRACKS[trackId].hills ? build() : null))
 /** The handling C on the slope car s is on: a little slower up, a little quicker down. */
 export function climbing(s, C) {
   const q = hillsHere()

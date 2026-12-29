@@ -2,7 +2,7 @@
 
 > Slide a little racer through bend after bend, let go for a boost, and wreck whoever is in the way. Driving first, shooting second, nothing to pick or upgrade.
 
-*Status: a test build, being shaped by playing it · Version: 0.41.0*
+*Status: a test build, being shaped by playing it · Version: 0.41.1*
 
 There are cups of three races, single races and battles for the crown. The five practice tracks the game grew out of, with their four ways to
 fight, went in 0.41.0 (the owner, 2026-12-28); they are in the git history.
@@ -18,7 +18,7 @@ attacks. Driving skill comes first, items second. References: GeneRally and Circ
 | What makes driving fun | Drift and boost / brake and line / beat the clock | **Drift and boost** chosen 2026-12-23 and being tried in the drift race. Full stick all the way must never be the fastest way round |
 | What brings a player back | New tracks, surprises, a cup | Being tried in the Surprise cup, after the driving "felt good" (2026-12-23). The Kart handling is settled for now: don't change it in passing |
 | What makes it unlike other racers | A gun for the track as much as for the cars / paint the road by drifting / others | Twin blasters for everyone, a lot of health, and a gate to shoot open (since 0.39.0). A **hook** for posts and rivals was tried in 0.10.0 and turned down by the owner (2026-12-23); it is in the git history |
-| Players | Solo, shared screen, split screen, online | Open; camera and track size follow from it |
+| Players | Solo, shared screen, split screen, online | Solo and **online**, up to four, the computer filling up (see *Racing together*) |
 | Race length | About 1, 3 or over 5 minutes | About a minute: three laps of 17 to 24 s |
 
 ## Controls
@@ -198,6 +198,21 @@ Chosen by the owner on 2026-12-25 from several modes, then two arenas from a pag
 - **A new arena** is one entry in `DRAWN`: its size, blocks, water, jumps, strips and where the crown starts. To the rest of the game it is a track. Then run
   `test/take-pictures.cjs skies:<arena>`; the tests ask for the pictures and play it out under every sky.
 
+## Racing together
+Asked for by the owner on PushPlay's dedicated server (2026-12-23), started 2026-12-29. **The race itself works** (0.41.1); nothing on the screen leads to it yet, because its screens are the owner's to pick.
+- **One decides:** `server-rules.js` runs the very rules of a race alone (`combat.js`) and takes only presses from the players, each with the step it belongs to. PushPlay's game server runs
+  that file, so nobody has a head start; where there is none (the relay), the copy of whoever hosts runs it.
+- **Your car answers at once:** every other copy keeps a world of its own, made from the same setup, and runs it ahead of the news by about as long as a press takes to get there
+  (`online.js`). When news comes it goes back to what was decided and through the moments since again. **The driving is never softened to hide the line.**
+- **Measured** at 120 to 180 ms there and back: the own car is put right by less than a unit 95% of the time (a car is 54 long), the others by 3 to 12, and they glide.
+- **What is sent** (`wire.js`): the cars and clocks 30 times a second; anything that comes and goes (shots, meteors, cracks) once when it is new and once when it is gone. About 20 KB a second to
+  each player with every car firing, 10 back. A clock that runs is sent as the moment it ends.
+- **A new field on a car or in the world** has to be sent or listed as `LEFT`; `test/online.test.mjs` fails until it is. Whatever falls by chance in the rules needs `!w.guest`: a copy never decides.
+- **Whoever falls silent** for 0.6 s is driven by the computer until they are back, for a minute; whoever leaves, to the end. The race waits up to 12 s for the slowest copy to build the road, and
+  ends 20 s after the first is in.
+- **Several races at once** in one process: every rule reads the track in hand, so `enter(w)` puts a world's own in place before a step; what is worked out from a track is kept (`ofeach.js`).
+- **To try it here:** run PushPlay's game server with `server-rules.js` (`apps/game-server/README.md`), open two windows, and in the console `__game.openLobby()`.
+
 ## Difficulty
 The owner beat the rivals every time (2026-12-24). Measured, a scripted driver won 16 races of 17: rivals gave away up to 12% of their speed whenever they were ahead.
 - **Three levels** (`LEVELS` in `race.js`; Settings → Driving → Difficulty): Easy is the game as it was, Hard is what it starts on, Brutal is for when Hard is won too often. The same scripted driver
@@ -309,6 +324,7 @@ shut and open). `combat.js` puts a race together out of all these and steps it.
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.41.1: Groundwork for racing together: several races at once, more people than one in a race, and a copy that runs ahead of the line. Not on any screen yet.
 - 0.41.0: The practice tracks are gone, and with them the old weapons, crates, signs, shields, blocking, shoving, handling presets and their buttons. Races and battles drive exactly as before.
 - 0.40.0: The gun in a battle is the same as in a race, clip and reload too. The start line is whole on every map: where the road bends with the land it had been partly buried, worst on Picnic Park and Lantern Loop.
 - 0.39.0: Simpler, as the owner asked: twin blasters for everyone and nothing to pick, find or grow. They fire faster, hit harder and hold 14 pulls instead of 6. The Sandstorm and the Autumn gale are gone (Palm Bay has rain, Timber Valley fog; best times in their old storms were cleared) and the blizzard hides more. Practice tracks keep the old ways to fight.

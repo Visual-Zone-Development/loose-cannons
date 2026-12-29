@@ -86,7 +86,7 @@ export const slabAt = (q) => q.s * EVENT.quake.slab[0] * half(q.way)
 const plain = (w, k, more) => [START, w.race.ramp?.k, ...w.ways.flatMap((q) => [q.ka, q.kb])].every((j) => j === undefined || Math.abs(((k - j + N * 1.5) % N) - N / 2) > more)
 function quake(w, st, next) {
   const Q = EVENT.quake
-  if (st.wait <= 0) {
+  if (st.wait <= 0 && !w.guest) {
     next()
     st.shake = Q.shake
     w.ev.push(['quake'])
@@ -155,7 +155,7 @@ export function roomPast(list, way, j) {
 }
 function meteor(w, st, next) {
   const M = EVENT.meteor
-  if (st.wait <= 0) {
+  if (st.wait <= 0 && !w.guest) {
     next()
     const all = racing(w), car = all[Math.floor(st.dice() * all.length)], t = M.show + 0.05
     // About where that car will be, in time to go round.
@@ -200,7 +200,7 @@ function meteor(w, st, next) {
 
 function ufo(w, st, next) {
   const U = EVENT.ufo
-  if (st.wait <= 0 && st.saucers.length < (CHAOS.ufo[st.stage]?.most ?? U.most[st.on - 1])) {
+  if (st.wait <= 0 && !w.guest && st.saucers.length < (CHAOS.ufo[st.stage]?.most ?? U.most[st.on - 1])) {
     // Mostly in front of whoever leads, so that everyone comes past it.
     const all = racing(w).sort((a, b) => b.prog - a.prog), car = st.dice() < 0.6 ? w.crown?.by ?? all[0] : all[Math.floor(st.dice() * all.length)]
     next()

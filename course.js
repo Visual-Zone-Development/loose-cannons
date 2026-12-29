@@ -2,6 +2,7 @@
 // the road itself. The rules and the scenery both read it.
 import { findWays } from './ways.js'
 import { arenaHere } from './arenas.js'
+import { ofEach } from './ofeach.js'
 import { LIMIT, N, at, dirAt, near, TRACKS, trackId, wrap } from './sim.js'
 
 /** Half the width of a shortcut, rail to rail. */
@@ -42,16 +43,12 @@ function findCut(ramp) {
   return null
 }
 
-let current = null
-let currentOf = null
 /** { traps, ways, cut } for the current track: the other roads, and a shortcut where there is room for one, behind the gate among the traps. */
-export function course() {
-  if (currentOf === trackId) return current
-  currentOf = trackId
+export const course = ofEach(() => {
   // An arena has no road to leave, and nothing beside one.
-  if (arenaHere()) return (current = { traps: [], ways: [], cut: null })
+  if (arenaHere()) return { traps: [], ways: [], cut: null }
   const { ramp = -999 } = TRACKS[trackId], ends = findCut(ramp)
-  if (!ends) return (current = { traps: [], ways: findWays(ramp, () => false), cut: null })
+  if (!ends) return { traps: [], ways: findWays(ramp, () => false), cut: null }
   const [ka, kb] = ends, a = at(ka), b = at(kb), long = Math.hypot(b[0] - a[0], b[1] - a[1])
   const cut = { ka, kb, x: a[0], y: a[1], ux: (b[0] - a[0]) / long, uy: (b[1] - a[1]) / long, long, turn: Math.atan2(b[1] - a[1], b[0] - a[0]) }
   /** Where the shortcut crosses the rail, from either end. */
@@ -63,8 +60,8 @@ export function course() {
   cut.gates = [mouth(0, 4), mouth(long, -4)]
   // Hitting the bar at the way in opens both gates.
   const gate = { kind: 'gate', k: ka, s: 0, x: cut.gates[0].x, y: cut.gates[0].y }
-  return (current = { traps: [gate], ways: findWays(ramp, (x, y) => inCut(cut, x, y, 185)), cut })
-}
+  return { traps: [gate], ways: findWays(ramp, (x, y) => inCut(cut, x, y, 185)), cut }
+})
 
 /** How far along the shortcut a point is, and how far to its right. */
 export const along = (cut, x, y) => [(x - cut.x) * cut.ux + (y - cut.y) * cut.uy, -(x - cut.x) * cut.uy + (y - cut.y) * cut.ux]

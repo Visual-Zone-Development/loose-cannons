@@ -3,8 +3,9 @@
   "id": "top-down-racer",
   "name": "Top-Down Racer",
   "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Pick your road at every fork, wreck rivals with the twin blasters every car carries, and shoot open the shortcut. Nothing to pick or upgrade: just drive, aim and dodge. Six hilly maps in two cups, with cliffs and waterfalls, each with its own landmark and its own rain, fog or blizzard, a Surprise cup with a different track every race, and a Chaos cup with earthquakes, meteors or flying saucers. Every cup starts gentle and ends wild. Or make your own: any map, by day or night, in any weather. Or battle for the crown in two arenas: keep it to score, wreck the carrier to take it. This is a test build: play it and tell us how it feels.",
-  "version": "0.41.0",
+  "version": "0.41.1",
   "whatsNew": {
+    "0.41.1": "Groundwork for racing against friends online. Nothing changes on screen yet",
     "0.41.0": "The practice tracks and their old weapons are gone. What is left is what counts: cups, single races and battles, driving just as before",
     "0.40.0": "The gun in a battle now works just as it does in a race: 14 shots, then a quick reload. Fixed: the start line was partly missing on some maps",
     "0.39.0": "Simpler: no weapons or parts to pick. Every car has twin blasters that fire faster, hit harder and hold 14 shots. The windy storms are gone, and the blizzard now hides the road",
@@ -23,8 +24,7 @@
     "0.26.0": "Pick one weapon for the whole cup, then one upgrade before each race. No more coins, and the mortar is gone. See the races to come and the standings between races, your health right above your car, and fire you can't miss",
     "0.25.0": "Storms with tricks of their own: an arrow shows the next gust so you can ride it, tracks in the snow are worth following, and fog lies in banks where nobody can lock on to you. Rivals can't see through it either",
     "0.24.0": "A simpler shop, all your own, on one screen: pick a weapon, upgrade it, and level up speed, boost, grip and armour. The mortar now locks on to the car you point near",
-    "0.23.0": "Sixteen new parts in the shop, among them a mortar, mines, a boomerang, a nitro tank, a ghost drive and flame jets",
-    "0.22.1": "Ice ammo now slows whoever it hits right down"
+    "0.23.0": "Sixteen new parts in the shop, among them a mortar, mines, a boomerang, a nitro tank, a ghost drive and flame jets"
   },
   "entry": {
     "web": "index.html"

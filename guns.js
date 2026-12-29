@@ -30,7 +30,7 @@ export const giveGun = (car) => {
 /** Take health off car. by: who did it, for the hit count and the messages. */
 export function harm(w, car, n, by) {
   if (car.spin > 0 || car.safe > 0 || car.time) return false
-  if (car.id === 0) n *= w.level?.hurt ?? 1
+  if (!car.bot) n *= w.level?.hurt ?? 1
   car.health -= n
   car.calm = 0
   if (by && by !== car) {

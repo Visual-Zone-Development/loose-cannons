@@ -27,6 +27,10 @@ import { createView, noGraphicsChip } from './view.js'
 import { PAINT } from './models.js'
 import { createCarSounds } from './sound.js'
 import { createMusic, tuneFor } from './music.js'
+import { createMeeting } from './meet.js'
+import { createNet } from './net.js'
+import { createLobby } from './lobby.js'
+import { packInput } from './wire.js'
 import { STYLES, controlLine, raceLine, readPad, readKeys, rumble } from './controls.js'
 
 /** The id in pushplay.json: saves are kept under it, so it never changes. */
@@ -124,7 +128,9 @@ placeTrack()
 let laying = null
 /** What is driven, or was last. The menus don't show it. */
 let world = newWorld({ rivals: 3 })
-let sim = world.cars[0].s
+/** The car that is yours. */
+const mine = () => world.cars[world.me]
+let sim = mine().s
 let acc = 0
 let flash = ''
 let flashT = 0
@@ -427,7 +433,12 @@ const inside = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= 
 function restart() {
   const { hour, weather, event } = skyAt()
   world = newWorld({ rivals: rivals(), round: cup?.race ?? 2, guns: withGuns(), storm: weather ?? false, event, stage: cup && !cup.battle ? cup.race : null, hour, level: save.data.level, seed: 1 + Math.floor(Math.random() * 1e9) })
-  sim = world.cars[0].s
+  fresh(world)
+}
+/** Another world in hand, from its start. */
+function fresh(next) {
+  world = next
+  sim = mine().s
   view.reset(sim)
   acc = 0
   stageNow = 0
@@ -479,6 +490,9 @@ function openMap() {
   state.screen = 'map'
 }
 function pause() {
+  // Nobody starts a race again for everyone.
+  for (const id of ['restart', 'setup']) pauseMenu.items.find((it) => it.id === id).disabled = Boolean(world.shared)
+  pauseMenu.items.find((it) => it.id === 'title').label = world.shared ? 'Leave' : 'Quit to title'
   pauseMenu.items.find((it) => it.id === 'restart').label = world.crown ? 'Start again' : 'Back to start line'
   pauseMenu.select('resume')
   state.setup = false
@@ -497,6 +511,52 @@ function toTitle(focus = 'play') {
  * the first pictures of it, which take the longest: starting must never stop the game. wait: how long it has been held; hold: pictures still to go.
  */
 let sweep = null
+// --- With other people ---
+const net = createNet({ minPlayers: 2, maxPlayers: 4 })
+const lobby = createLobby(net, input, { title: 'Play online', ui })
+/** In a room: see meet.js. Its races take the place of `world` while they last. */
+const meeting = createMeeting(net, {
+  begun(next, game) {
+    cup = null
+    fresh(next)
+    state.screen = 'playing'
+    sweep = { t: SWEEP, act: () => meeting.built(), wait: 0, hold: 2 }
+    layAhead()
+    if (game.map === null) say(trackName(), 4)
+  }
+})
+/** Whether the race in hand is one with other people. */
+const together = () => Boolean(meeting.race) && meeting.world === world
+function openLobby() {
+  lobby.open()
+  state.screen = 'lobby'
+}
+/** The room closed, or this player left it. */
+function apart() {
+  if (!['playing', 'paused', 'gameover'].includes(state.screen) || !world.shared) return
+  toTitle()
+  openLobby()
+}
+net.on('end', apart)
+net.on('disconnect', apart)
+const press = () => {
+  const style = save.data.style, onButton = inside(input.pointer, pauseButton())
+  return packInput(state.screen !== 'playing' ? noIn() : input.mode === 'gamepad' ? readPad(style) : readKeys(style, mouseAim(), onButton), style)
+}
+function leaveRoom() {
+  meeting.leave()
+  toTitle()
+  openLobby()
+}
+/** Every frame in a room, whatever is on the screen: nobody's pause stops the others. */
+function goTogether(dt) {
+  net.update()
+  if (!net.room) return
+  meeting.update(dt, press)
+  if (!together()) return
+  acc = 0
+  for (const e of meeting.happened()) if (state.screen === 'playing' || e[0] === 'finish') playerEvent(e)
+}
 function sweepTo(act) {
   sweep ??= { t: 0, act, wait: 0, hold: 2 }
 }
@@ -513,6 +573,7 @@ input.onPause(() => {
 
 // Keys the runtime has no button for. Changing the steering with Y is for controllers, in play().
 addEventListener('keydown', (e) => {
+  if (e.code === 'KeyR' && world.shared) return
   if (e.code === 'KeyR' && state.screen === 'gameover' && !sweep) return goOn()
   if (state.screen !== 'playing' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
   const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code)
@@ -545,17 +606,29 @@ function play(dt) {
   const pads = input.pads.filter((p) => p.connected)
   if (pads.some((p) => p.pressed('y'))) cycleStyle()
   // On letting go, so holding View with Start for the launcher's menu doesn't end the lap.
-  if (pads.some((p) => p.released('select'))) restart()
+  if (pads.some((p) => p.released('select')) && !together()) restart()
   flashT -= dt
   const style = save.data.style
-  advance(dt, input.mode === 'gamepad' ? readPad(style) : readKeys(style, mouseAim(), onButton), style)
+  if (!together()) advance(dt, input.mode === 'gamepad' ? readPad(style) : readKeys(style, mouseAim(), onButton), style)
   // Taken off the list first: one that went wrong would otherwise come back every frame, and stop the game for good.
   for (const e of world.ev.splice(0)) playerEvent(e)
   raceTurn(dt)
 }
+/** In a race with others: once whoever decides says it is over, what the result shows. */
+function overTogether(dt) {
+  if (meeting.phase !== 'over' || (overT += dt) < 1.8) return
+  const me = mine(), table = meeting.table, place = table.findIndex(([id]) => id === world.me) + 1
+  result = { place, time: me.time, lap: me.best, table: world.crown ? table : table.map(([id, time]) => [id, time ? time.toFixed(2) : '–']) }
+  Object.assign(overMenu.items.find((it) => it.id === 'again'), { label: net.isLeader ? 'Next race' : 'Waiting for the next race', disabled: !net.isLeader })
+  const i = overMenu.items.indexOf(changeItem)
+  if (i >= 0) overMenu.items.splice(i, 1)
+  overMenu.items.find((it) => it.id === 'title').label = 'Leave'
+  overMenu.select(net.isLeader ? 'again' : 'title')
+  state.screen = 'gameover'
+}
 /** Once a frame in a race: feel each stage of the drift, and show the result a moment after the line. */
 function raceTurn(dt) {
-  const me = world.cars[0], stage = sim.drift ? KART.feel.stages.filter((q) => sim.charge >= q).length : 0
+  const me = mine(), stage = sim.drift ? KART.feel.stages.filter((q) => sim.charge >= q).length : 0
   if (stage > stageNow) {
     sounds.event(['stage', stage])
     buzz(0.05, 0.12 + stage * 0.1, 50)
@@ -565,8 +638,9 @@ function raceTurn(dt) {
   if (first) {
     nearly = true
     sounds.event(['twist'])
-    say(`${first === me ? 'You need' : `${CAR_NAMES[first.id]} needs`} ${BATTLE.win - BATTLE.last} more`, 3)
+    say(`${first === me ? 'You need' : `${nameOf(first.id)} needs`} ${BATTLE.win - BATTLE.last} more`, 3)
   }
+  if (world.shared) return overTogether(dt)
   if (!me.time || (overT += dt) < 1.8) return
   if (cup?.battle) {
     // One game, and its points are the seconds with the crown.
@@ -586,7 +660,7 @@ function raceTurn(dt) {
     cup.came.push(result.place)
     cup.table = result.table
     result.last = cup.race === CUP_RACES - 1
-    result.cupPlace = result.table.findIndex(([id]) => id === 0) + 1
+    result.cupPlace = result.table.findIndex(([id]) => id === world.me) + 1
     if (result.last && world.cars.length > 1) save.data.placed[cup.id] = Math.min(save.data.placed[cup.id] ?? 9, result.cupPlace)
     if (result.last) save.save()
     if (result.last && result.cupPlace === 1 && world.cars.length > 1) {
@@ -595,6 +669,8 @@ function raceTurn(dt) {
       sounds.event(['finish'])
     }
   }
+  overMenu.items.find((it) => it.id === 'title').label = 'Quit to title'
+  overMenu.items.find((it) => it.id === 'again').disabled = false
   overMenu.items.find((it) => it.id === 'again').label = !cup ? 'Race again' : cup.battle ? 'Battle again' : result.last ? 'Cup again' : 'Next race'
   changeItem.label = cup ? 'Change battle' : 'Change race'
   // After a single race or a battle, back to choosing is one press away.
@@ -604,10 +680,15 @@ function raceTurn(dt) {
   overMenu.select('again')
   state.screen = 'gameover'
 }
-const CAR_NAMES = ['You', 'Blue', 'Yellow', 'Purple']
+/** A car by its colour, or You. */
+const nameOf = (id) => (id === world.me ? 'You' : ['Red', 'Blue', 'Yellow', 'Purple'][id])
 const ordinal = (n) => `${n}${['', 'st', 'nd', 'rd'][n] ?? 'th'}`
 function finishRace(place) {
-  const me = world.cars[0], key = bestKey(), old = save.data.best[key], best = !cup && (!old || me.time < old)
+  if (world.shared) {
+    say(`Finished ${ordinal(place)}`, 3)
+    return buzz(0.5, 0.5, 260)
+  }
+  const me = mine(), key = bestKey(), old = save.data.best[key], best = !cup && (!old || me.time < old)
   if (best) {
     save.data.best[key] = me.time
     save.save()
@@ -623,7 +704,7 @@ const away = (x, y) => Math.hypot(x - sim.x, y - sim.y) / 1100
 
 /** Show, sound and buzz one thing that happened, by whether it happened to the player. */
 function playerEvent(e) {
-  const me = world.cars[0], [kind, a, b, c] = e
+  const me = mine(), [kind, a, b, c] = e
   if (kind === 'twist') {
     twistAt = world.t
     sounds.event(e)
@@ -699,7 +780,7 @@ function playerEvent(e) {
     return sounds.event(e)
   }
   if (kind === 'crown') {
-    say(a === me ? (b ? `You took the crown from ${CAR_NAMES[b.id]}` : 'You have the crown. Run!') : b === me ? `${CAR_NAMES[a.id]} took your crown` : `${CAR_NAMES[a.id]} has the crown`, 2.2)
+    say(a === me ? (b ? `You took the crown from ${nameOf(b.id)}` : 'You have the crown. Run!') : b === me ? `${nameOf(a.id)} took your crown` : `${nameOf(a.id)} has the crown`, 2.2)
     if (a === me) buzz(0.3, 0.6, 260)
   }
   if (kind === 'home') say('The crown is back where it began', 2.2)
@@ -726,7 +807,7 @@ function playerEvent(e) {
     buzz(0.15, 0.5, 260)
   }
   if (kind === 'shot' && who === me) buzz(0.12, 0.25, 45)
-  if (kind === 'out' && b === me && who !== me) say(`${CAR_NAMES[who.id]} wrecked`, 1.6)
+  if (kind === 'out' && b === me && who !== me) say(`${nameOf(who.id)} wrecked`, 1.6)
   if (who !== me) return
   if (kind === 'hurt') {
     // Hits are many and small: a tap, not a jolt.
@@ -758,6 +839,7 @@ function turn(menu, dt, by = input) {
   return choice
 }
 function update(dt) {
+  if (net.status !== 'idle') goTogether(dt)
   if (sweep) {
     sweep.t += dt
     if (sweep.act && sweep.t >= SWEEP) {
@@ -785,6 +867,9 @@ function update(dt) {
       if (choice === 'settings') openSettings('title')
       return
     }
+    case 'lobby':
+      if (lobby.update() === 'back') state.screen = 'title'
+      return
     case 'cups': {
       const choice = turn(cupsMenu, dt)
       if (choice === 'back') state.screen = 'title'
@@ -827,9 +912,14 @@ function update(dt) {
     }
     case 'gameover': {
       // The others drive on behind the result.
-      advance(dt, noIn(), 'go')
+      if (!world.shared) advance(dt, noIn(), 'go')
       world.ev.length = 0
       const choice = turn(overMenu, dt)
+      if (world.shared) {
+        if (choice === 'again') meeting.say('next')
+        if (choice === 'title') leaveRoom()
+        return
+      }
       if (choice === 'again') cup && !cup.battle ? goOn() : sweepTo(goOn)
       if (choice === 'change') openSingle(cup ? 'battle' : 'race')
       if (choice === 'title' || choice === 'back') toTitle()
@@ -851,7 +941,7 @@ function update(dt) {
         state.setup = true
       }
       if (choice === 'settings') openSettings('paused')
-      if (choice === 'title') toTitle()
+      if (choice === 'title') world.shared ? leaveRoom() : toTitle()
       return
     }
   }
@@ -881,10 +971,10 @@ function plate(text, x, y, { align = 'left', widest = text, size = 24 } = {}) {
 
 /** A race's corners: place, lap and time; the lights in the middle. The gun and your health show at the car. */
 function drawHud() {
-  const s = fit.safe, R = world.race, me = world.cars[0], all = world.cars.length, y = s.top + 32
+  const s = fit.safe, R = world.race, me = mine(), all = world.cars.length, y = s.top + 32
   if (world.guns) {
     // First, so that the corners stay on top.
-    const at = view.carAt(0)
+    const at = view.carAt(world.me)
     drawRing(ctx, me, at)
     if (!me.time) drawHealth(ctx, me, at)
     if (got && !me.time) drawBadge(ctx, got.badge, world.t - got.t, at, { font: (px) => `700 ${px}px ${ui.family('display')}`, scale: ui.px(24) / 24, calm: settings.data.reducedShake, box: { x: s.left + 16, y: s.top + 16, w: fit.w - s.left - s.right - 32, h: fit.h } })
@@ -954,7 +1044,7 @@ function drawPoints(y) {
     }
     ctx.fillStyle = PLATE
     ctx.fillRect(x, y, w, h)
-    look.write(ctx, CAR_NAMES[i], x + 12, y + (h - 14) / 2 + 2, { size: 24, max: w - 24 - ui.px(26) * 1.5 })
+    look.write(ctx, nameOf(i), x + 12, y + (h - 14) / 2 + 2, { size: 24, max: w - 24 - ui.px(26) * 1.5 })
     look.write(ctx, String(Math.floor(c.points)), x + w - 12, y + (h - 14) / 2 + 2, { face: 'Race Black', size: 26, align: 'right' })
     ctx.fillStyle = '#4a3f86'
     ctx.fillRect(x + 8, y + h - 16, w - 16, 9)
@@ -972,8 +1062,8 @@ function crownMark(x, y, k) {
 /** At the edge of the screen, which way the crown is, when it isn't to be seen: in the colour of whoever has it. */
 function drawPointer(low) {
   const q = world.crown, at = q.by?.s ?? q, box = { x0: fit.safe.left + 62, x1: fit.w - fit.safe.right - 62, y0: low + 78, y1: fit.h - fit.safe.bottom - 62 }
-  if (q.by === world.cars[0]) return
-  const c = view.carAt(0), to = view.towards(at.x, at.y)
+  if (q.by === mine()) return
+  const c = view.carAt(world.me), to = view.towards(at.x, at.y)
   if (!to.far && to.x > box.x0 - 40 && to.x < box.x1 + 40 && to.y > fit.safe.top + 60 && to.y < box.y1 + 40 && (to.y > low + 20 || Math.abs(to.x - fit.w / 2) > fit.w * 0.3)) return
   const [dx, dy] = to.way, f = Math.min(dx > 0 ? (box.x1 - c.x) / dx : dx < 0 ? (box.x0 - c.x) / dx : 1e9, dy > 0 ? (box.y1 - c.y) / dy : dy < 0 ? (box.y0 - c.y) / dy : 1e9), x = c.x + dx * f, y = c.y + dy * f
   ctx.save()
@@ -1044,7 +1134,7 @@ function drawMap(safe) {
   ctx.lineWidth = A ? 3 : 6
   ctx.stroke(mapPath)
   for (const { s, id } of [...world.cars].reverse())
-    for (const [r, c] of [[id ? 6.5 : 8.5, '#ffffff'], [id ? 4.8 : 6.5, PAINT[id][0]]]) {
+    for (const [r, c] of [[id !== world.me ? 6.5 : 8.5, '#ffffff'], [id !== world.me ? 4.8 : 6.5, PAINT[id][0]]]) {
       ctx.fillStyle = c
       ctx.beginPath()
       ctx.arc(s.x * mapScale, s.y * mapScale, r, 0, Math.PI * 2)
@@ -1078,12 +1168,12 @@ function drawRaceSetup() {
 
 /** The result: how you came, big; the times; the cup's points down the right. */
 function drawResult() {
-  const { place, time, lap, old, best } = result, me = world.cars[0], battle = Boolean(world.crown), points = (c) => Math.floor(c.points), first = standings(world)[0], many = world.cars.length > 1, x = fit.safe.left + 134, right = fit.w - fit.safe.right
+  const { place, time, lap, old, best } = result, me = mine(), battle = Boolean(world.crown), points = (c) => Math.floor(c.points), first = standings(world)[0], many = world.cars.length > 1, x = fit.safe.left + 134, right = fit.w - fit.safe.right
   look.side(ctx, cup && !battle ? (result.last ? cup.name : `Race ${cup.race + 1} of ${CUP_RACES}`) : trackName(), { size: 60, back: 0.86 })
   const main = result.last ? ordinal(result.cupPlace) : many ? ordinal(place) : time.toFixed(2), won = (result.last ? result.cupPlace : place) === 1 && many
   look.write(ctx, main.toUpperCase(), x - 22, fit.safe.top + 254, { face: 'Race Black', size: 190, fixed: true, colour: won ? '#ffcf33' : '#fff', max: 560 })
   const badge = battle && place === 1 ? 'You won' : result.last && result.cupPlace === 1 && many ? 'Cup won' : best ? 'Best time' : ''
-  const words = result.last ? `You came ${ordinal(place)} in the last race.` : battle ? (place > 1 ? `${points(first) - points(me)} points behind ${CAR_NAMES[first.id]}.` : `First to ${BATTLE.win} points.`) : place > 1 ? `${(time - first.time).toFixed(2)} s behind the winner.` : best && old ? `${(old - time).toFixed(2)} s quicker than before.` : ''
+  const words = result.last ? `You came ${ordinal(place)} in the last race.` : battle ? (place > 1 ? `${points(first) - points(me)} points behind ${nameOf(first.id)}.` : `First to ${BATTLE.win} points.`) : place > 1 ? `${(time - first.time).toFixed(2)} s behind the winner.` : best && old ? `${(old - time).toFixed(2)} s quicker than before.` : ''
   let y = fit.safe.top + 356
   if (badge) {
     look.slab(ctx, x - 42, y, 230, 54, '#f03d2e')
@@ -1091,7 +1181,7 @@ function drawResult() {
     y += 60
   }
   if (words) y = look.lines(ctx, words, x - 56, y, 560, { size: 27, colour: '#e9e4f7', tall: 40 }) + 6
-  const facts = battle ? [['Longest hold', `${me.kept.toFixed(0)} s`], ['Wrecks', String(me.wrecked)]] : [['Time', time.toFixed(2)], ['Best lap', lap.toFixed(2)], ...(!cup ? [['Best time', secs(save.data.best[bestKey()])]] : [])]
+  const facts = battle ? [['Longest hold', `${me.kept.toFixed(0)} s`], ['Wrecks', String(me.wrecked)]] : [['Time', time.toFixed(2)], ['Best lap', lap.toFixed(2)], ...(!cup && !world.shared ? [['Best time', secs(save.data.best[bestKey()])]] : [])]
   facts.forEach(([label, value], i) => {
     const at = x - 64 + i * 190
     // Larger text only grows these as far as there is room above the buttons.
@@ -1103,11 +1193,11 @@ function drawResult() {
     const w = 460, h = 84, top = fit.safe.top + 150, at = right - w - 130
     look.write(ctx, battle ? 'Points' : result.last ? 'Final points' : 'Cup points', at + 4 * h * 0.2126 + 40, top - 34, { size: 30, max: w })
     result.table.forEach(([id, points], i) => {
-      const ty = top + i * (h + 12), tx = at + (3 - i) * (h + 12) * 0.2126, mine = id === 0, colour = mine ? '#17132b' : '#fff'
-      look.slab(ctx, tx, ty, w, h, mine ? '#ffcf33' : '#17132be8')
+      const ty = top + i * (h + 12), tx = at + (3 - i) * (h + 12) * 0.2126, own = id === world.me, colour = own ? '#17132b' : '#fff'
+      look.slab(ctx, tx, ty, w, h, own ? '#ffcf33' : '#17132be8')
       look.write(ctx, String(i + 1), tx + 40, ty + h / 2 + 2, { face: 'Race Black', size: 40, colour, max: 40 })
       look.slab(ctx, tx + 92, ty + 24, 26, 36, PAINT[id][0])
-      look.write(ctx, CAR_NAMES[id], tx + 146, ty + h / 2 + 2, { size: 32, colour, max: 190 })
+      look.write(ctx, nameOf(id), tx + 146, ty + h / 2 + 2, { size: 32, colour, max: 190 })
       look.write(ctx, String(points), tx + w - 14, ty + h / 2 + 2, { face: 'Race Black', size: 38, colour, align: 'right', max: 90 })
     })
   }
@@ -1119,7 +1209,7 @@ function drawPause() {
   look.side(ctx, 'Paused', { back: 0.8 })
   pauseMenu.draw(ctx, { ui })
   const w = 470, x = fit.w - fit.safe.right - w - 110, y = fit.safe.top + 210
-  const facts = world.crown ? [['Points', String(Math.floor(world.cars[0].points))]] : [['Last lap', secs(sim.last)], cup ? ['Points', String(cup.points[0])] : ['Best', secs(save.data.best[bestKey()])]]
+  const facts = world.crown ? [['Points', String(Math.floor(mine().points))]] : [['Last lap', secs(sim.last)], cup ? ['Points', String(cup.points[0])] : ['Best', world.shared ? secs(mine().best) : secs(save.data.best[bestKey()])]]
   look.slab(ctx, x + 62, y, w - 20, 74, '#f03d2e')
   look.write(ctx, trackName(), x + 104, y + 39, { size: 34, max: w - 90 })
   look.lines(ctx, world.crown ? `First to ${BATTLE.win} points` : cup ? `Race ${cup.race + 1} of ${CUP_RACES} in ${cupName()}` : `${world.race.laps} laps`, x + 70, y + 88, w - 60, { size: 25, tall: 76 })
@@ -1133,13 +1223,16 @@ function draw(dt) {
   const al = clamp(acc / DT, 0, 1), all = { x: 0, y: 0, w: fit.w, h: fit.h }
   ctx.clearRect(0, 0, fit.w, fit.h)
   /** The race itself, under whatever goes over it. */
-  const race = (t) => view.draw(fit.w, fit.h, all, sim, t, al, drawOpts())
+  const race = (t) => (together() ? meeting.shown(() => view.draw(fit.w, fit.h, all, sim, dt, meeting.part, drawOpts())) : view.draw(fit.w, fit.h, all, sim, t, al, drawOpts()))
   switch (state.screen) {
     case 'title':
       titleMenu.draw(ctx, { ui })
       break
     case 'cups':
       cupsMenu.draw(ctx, { ui })
+      break
+    case 'lobby':
+      lobby.draw(ctx, fit.w, fit.h)
       break
     case 'single':
       singleMenu().draw(ctx, { ui })
@@ -1185,7 +1278,7 @@ function drawDebug() {
 }
 
 // The check presses Start and expects state.screen 'paused', and finds the menus here.
-window.__game = { state, view, save, settings, titleMenu, pauseMenu, raceSetupMenu, overMenu, cupsMenu, mapMenu, get singleMenu() { return singleMenu() }, get settingsScreen() { return settingsScreen }, get racesMenu() { return racesMenu }, get laying() { return laying }, get sweep() { return sweep }, get cup() { return cup }, get pauseButton() { return pauseButton() }, get sim() { return sim }, get world() { return world } }
+window.__game = { state, net, meeting, openLobby, view, save, settings, titleMenu, pauseMenu, raceSetupMenu, overMenu, cupsMenu, mapMenu, get singleMenu() { return singleMenu() }, get settingsScreen() { return settingsScreen }, get racesMenu() { return racesMenu }, get laying() { return laying }, get sweep() { return sweep }, get cup() { return cup }, get pauseButton() { return pauseButton() }, get sim() { return sim }, get world() { return world } }
 
 /**
  * Something went wrong: the game goes on if it can, and back to the title if it can't, never a picture that stands still. What it was shows for a
@@ -1220,7 +1313,7 @@ function frame(now) {
   try {
     input.update(dt)
     update(dt)
-    sounds.update(state.screen === 'playing' ? sim : null, settings.data.motor, world.cars[0].air > 0)
+    sounds.update(state.screen === 'playing' ? sim : null, settings.data.motor, mine().air > 0)
     sounds.weather(state.screen === 'playing' ? world.storm : null)
     music.play(tuneFor(state.screen, world.crown ? nearly : sim.laps >= world.race.laps - 1), world)
     draw(dt)
