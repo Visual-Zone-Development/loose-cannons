@@ -252,8 +252,9 @@ export function createCar(n) {
   const shoulders = new THREE.Mesh(panels,lacquer)
   shoulders.castShadow = shoulders.receiveShadow = true
   shell.add(shoulders)
-  const gun = new THREE.Group()
-  gun.position.set(truck ? -3 : -6, roof+3, 0)
+  const gun = new THREE.Group(), gunScale = 0.85
+  gun.scale.setScalar(gunScale)
+  gun.position.set(truck ? -1 : -3, roof + 2.6, 0)
   const top = new THREE.Group()
   const brakeLights = mesh([-11, 11].map(z => [box(3.2, 4, 7, -32, 13, z), '#ff3821']), { shadow: false, material: glow })
   brakeLights.visible = false
@@ -268,7 +269,8 @@ export function createCar(n) {
   const barrel = (r,w,x,z) => cyl(r,r,w,14).rotateZ(-Math.PI/2).translate(x,5,z)
   const mount = mesh([[cyl(9,10,5,16),rubber],[cyl(8,9,2,16,0,3,0),'#fcb43a'],
     [box(11,6,23,0,4,0),rubber],[box(8,3,12,0,8,0),c]])
-  const sides = [-11,11]
+  // Keep each barrel on its firing line as the turret shrinks.
+  const sides = [-11 / gunScale, 11 / gunScale]
   const cannons = mesh(sides.flatMap(z => [
     [barrel(6,14,3,z),c],[barrel(6.3,3,9,z),'#fff4d9'],
     [barrel(4.1,23,21,z),rubber],[barrel(5.3,7,31,z),chrome],

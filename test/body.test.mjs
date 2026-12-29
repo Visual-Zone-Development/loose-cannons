@@ -41,9 +41,12 @@ test('each casting has valid geometry and two muzzles aligned with the shots', (
     })
     const { position } = car.flash.geometry.attributes
     const tips = new Set()
+    car.group.updateMatrixWorld()
+    const tip = car.flash.position.clone()
     for (let i = 0; i < position.count; i++) {
-      if (position.getX(i) > 60) tips.add(position.getZ(i))
+      if (position.getX(i) > 60) tips.add(tip.fromBufferAttribute(position, i).applyMatrix4(car.flash.matrixWorld).z)
     }
-    assert.deepEqual(tips, new Set([-GUNS.twin.apart, GUNS.twin.apart]))
+    assert.equal(tips.size, 2)
+    for (const side of [-1, 1]) assert.ok([...tips].some(z => Math.abs(z - side * GUNS.twin.apart) < 1e-5))
   }
 })
