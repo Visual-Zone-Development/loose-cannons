@@ -1,5 +1,6 @@
 // Takes the menus' pictures from the game itself: run it again when a map or the look changes.
 // `skies` takes one of every map by day and night under every sky, for the single race screen; `skies:palm` only those of one map. The arenas of the battles are taken in the same way.
+// `cars` takes the four cars on their own, for the online screens, and the title's picture of them.
 //   python3 -m http.server 5401 &   then   NODE_PATH=$(npm root -g) node test/take-pictures.cjs http://localhost:5401
 const { chromium } = require('playwright'), { mkdirSync, writeFileSync } = require('fs'), { join } = require('path')
 const where = process.argv[2] ?? 'http://localhost:5173', only = process.argv.slice(3)
@@ -55,6 +56,10 @@ const where = process.argv[2] ?? 'http://localhost:5173', only = process.argv.sl
     for (const [kind, data] of Object.entries(shots)) writeFileSync(join(__dirname, '..', 'pictures', kind === 'back' ? `${id}.webp` : `${id}-${kind}.webp`), Buffer.from(data.split(',')[1], 'base64'))
     console.log(id)
   }
+  if (!only.length || only.includes('cars')) {
+    for (const [name, data] of Object.entries(await page.evaluate(carShots))) writeFileSync(join(__dirname, '..', 'pictures', `${name}.webp`), Buffer.from(data.split(',')[1], 'base64'))
+    console.log('cars')
+  }
   const skies = !only.length || only.includes('skies') ? [...maps, ...arenas] : [...maps, ...arenas].filter((id) => only.includes(`skies:${id}`))
   mkdirSync(join(__dirname, '..', 'pictures', 'sky'), { recursive: true })
   for (const id of skies) for (const name of await page.evaluate(async (id) => [...(await import('/single.js')).allPictures(), ...(await import('/single.js')).battlePictures()].filter((q) => q.startsWith(`sky/${id}-`)), id)) {
@@ -98,4 +103,38 @@ async function skyShot(name) {
   // A few moments, for the rain and the fog to be where they should.
   for (let i = 0; i < 14; i++) V.draw(1120, 700, { x: 0, y: 0, w: 1120, h: 700 }, w.cars[0].s, i < 13 ? 0.05 : 0, 1, { world: w, quality: 'high', hold: { x: to ? x + (A.landmark.x - x) * to : x, y: to ? y + (A.landmark.z - y) * to : y, z: A ? 0.86 : id === 'palm' ? 1.07 : .94 } })
   return document.getElementById('stage').toDataURL('image/webp', 0.7)
+}
+
+/** In the page: each car alone on nothing, and three of them on purple. */
+async function carShots() {
+  window.requestAnimationFrame = () => 0
+  const T = await import('/vendor/three/three.module.min.js'), { createCar } = await import('/models.js'), out = {}, W = 720, H = 480
+  const r = new T.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true })
+  r.setSize(W, H)
+  r.setClearColor(0, 0)
+  const shots = [0, 1, 2, 3].map((n) => {
+    const scene = new T.Scene(), sun = new T.DirectionalLight('#fff', 2.2), { group, gun } = createCar(n), camera = new T.PerspectiveCamera(20, W / H, 1, 900), c = document.createElement('canvas')
+    sun.position.set(-40, 120, 60)
+    group.rotation.y = 0.5
+    gun.rotation.y = -0.15
+    scene.add(new T.HemisphereLight('#fff7ea', '#8d86b8', 2.1), sun, group)
+    camera.position.set(0, 120, 150)
+    camera.lookAt(4, 17, 0)
+    r.render(scene, camera)
+    Object.assign(c, { width: W, height: H }).getContext('2d').drawImage(r.domElement, 0, 0)
+    return c
+  })
+  const save = (w, h, draw) => {
+    const c = Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d')
+    g.imageSmoothingQuality = 'high'
+    draw(g)
+    return c.toDataURL('image/webp', 0.88)
+  }
+  shots.forEach((c, i) => (out[`car-${i}`] = save(360, 240, (g) => g.drawImage(c, 0, 0, 360, 240))))
+  out.online = save(700, 700, (g) => {
+    g.fillStyle = '#4a3f86'
+    g.fillRect(0, 0, 700, 700)
+    ;[1, 2, 0].forEach((n, i) => g.drawImage(shots[n], 205 - i * 42, 6 + i * 222, 372, 248))
+  })
+  return out
 }

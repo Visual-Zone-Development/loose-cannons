@@ -40,7 +40,7 @@ test('lists, cards and the map screen fit every shape and text size', () => each
     menu.place({ look: look.rows({ from: () => 196, foot: 92 }) })
     sound(menu, fit, `${n} rows, ${name}`)
   }
-  for (const [n, main] of [[4, false], [3, true], [5, false]]) sound(cards(look, n, main), fit, `${n} cards, ${name}`)
+  for (const [n, main] of [[2, false], [4, false], [3, true], [5, false]]) sound(cards(look, n, main), fit, `${n} cards, ${name}`)
   const map = createMenu([{ id: 'start', label: 'Start race' }, { id: 'back', label: 'Back' }], { style: 'console' })
   map.place({ look: look.map(() => ({})) })
   sound(map, fit, `map, ${name}`)
@@ -78,13 +78,13 @@ test('setting up a race, a cup or a battle fits every shape and text size, start
   }
 }))
 test('the title fits every shape and text size: a race in one press, and everything else a few directions away', () => each((look, fit, name) => {
-  const card = (id) => ({ id, label: id, card: { name: id } }), base = [{ id: 'play', label: 'Race now' }, ...['cups', 'single', 'battle'].map(card), { id: 'settings', label: 'Settings' }]
+  const card = (id) => ({ id, label: id, card: { name: id } }), base = [{ id: 'play', label: 'Race now' }, ...['cups', 'single', 'battle', 'online'].map(card), { id: 'settings', label: 'Settings' }]
   for (const items of [base, [...base, { id: 'quit', label: 'Quit' }]]) {
     const menu = createMenu([...items], { style: 'console', quitToLibrary: false }), seen = new Set(['play'])
     menu.place({ look: look.home(() => '') })
     sound(menu, fit, `title, ${name}`)
     assert.equal(menu.selected.id, 'play')
-    for (const way of ['up', 'right', 'right', 'left', 'left', 'right', 'right', 'down', 'right', 'right', 'left', 'left', 'left']) press(menu, way), seen.add(menu.selected.id)
+    for (const way of ['up', 'right', 'right', 'right', 'left', 'left', 'left', 'right', 'right', 'right', 'down', 'right', 'right', 'left', 'left', 'left']) press(menu, way), seen.add(menu.selected.id)
     assert.deepEqual([...seen].sort(), items.map((it) => it.id).sort(), name)
   }
 }))
@@ -96,5 +96,5 @@ test('left and right run through the cups in order', () => each((look) => {
   }
 }))
 test('every set map has its two pictures, and the Chaos cup its own', () => {
-  for (const file of [...MAPS.flatMap((q) => [`${q.id}-mark`, `${q.id}-air`]), 'chaos']) assert.ok(existsSync(new URL(`../pictures/${file}.webp`, import.meta.url)), file)
+  for (const file of [...MAPS.flatMap((q) => [`${q.id}-mark`, `${q.id}-air`]), 'chaos', 'online', 'car-0', 'car-1', 'car-2', 'car-3']) assert.ok(existsSync(new URL(`../pictures/${file}.webp`, import.meta.url)), file)
 })

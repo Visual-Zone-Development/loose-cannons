@@ -2,7 +2,7 @@
 
 > Slide a little racer through bend after bend, let go for a boost, and wreck whoever is in the way. Driving first, shooting second, nothing to pick or upgrade.
 
-*Status: a test build, being shaped by playing it · Version: 0.41.1*
+*Status: a test build, being shaped by playing it · Version: 0.42.0*
 
 There are cups of three races, single races and battles for the crown. The five practice tracks the game grew out of, with their four ways to
 fight, went in 0.41.0 (the owner, 2026-12-28); they are in the git history.
@@ -199,7 +199,12 @@ Chosen by the owner on 2026-12-25 from several modes, then two arenas from a pag
   `test/take-pictures.cjs skies:<arena>`; the tests ask for the pictures and play it out under every sky.
 
 ## Racing together
-Asked for by the owner on PushPlay's dedicated server (2026-12-23), started 2026-12-29. **The race itself works** (0.41.1); nothing on the screen leads to it yet, because its screens are the owner's to pick.
+Asked for by the owner on PushPlay's dedicated server (2026-12-23), on the title since 0.42.0. The owner picked the screens on 2026-12-29: a fourth picture on the title, two pictures to get into a room, and in the room "the rows you know".
+- **Screens** (`rooms.js`; all of them are `state.screen` `lobby`): *Quick race* takes any open room or opens one; *With friends* opens one or lists those that are open. Nobody types anything.
+  In the room are the rows of a single race, arenas among the maps, with who drives what beside them. Whoever opened it chooses and starts, once there are two; the others see the same rows without
+  arrows. After the result everyone goes back to the room. If whoever chose leaves, the next takes over on a game server; on the relay the room closes, and the screen says so.
+- **What was raced last** in a room of the player's own is kept in `save.data.room`. Difficulty there is the room's, not the player's own.
+- **Where it runs:** the relay, until the game server has this game: then the same version goes there, with nothing to change here.
 - **One decides:** `server-rules.js` runs the very rules of a race alone (`combat.js`) and takes only presses from the players, each with the step it belongs to. PushPlay's game server runs
   that file, so nobody has a head start; where there is none (the relay), the copy of whoever hosts runs it.
 - **Your car answers at once:** every other copy keeps a world of its own, made from the same setup, and runs it ahead of the news by about as long as a press takes to get there
@@ -211,7 +216,7 @@ Asked for by the owner on PushPlay's dedicated server (2026-12-23), started 2026
 - **Whoever falls silent** for 0.6 s is driven by the computer until they are back, for a minute; whoever leaves, to the end. The race waits up to 12 s for the slowest copy to build the road, and
   ends 20 s after the first is in.
 - **Several races at once** in one process: every rule reads the track in hand, so `enter(w)` puts a world's own in place before a step; what is worked out from a track is kept (`ofeach.js`).
-- **To try it here:** run PushPlay's game server with `server-rules.js` (`apps/game-server/README.md`), open two windows, and in the console `__game.openLobby()`.
+- **To try it here:** run PushPlay's game server with `server-rules.js` (`apps/game-server/README.md`), or `pushplay dev` alone for the relay, and open two windows.
 
 ## Difficulty
 The owner beat the rivals every time (2026-12-24). Measured, a scripted driver won 16 races of 17: rivals gave away up to 12% of their speed whenever they were ahead.
@@ -227,8 +232,8 @@ violet, and pictures from the game. `menus.js` draws them; every one is still a 
 
 - **Calm** (the owner, 2026-12-26: the menus had become crowded and overwhelming). A screen asks one thing; what isn't needed to answer it isn't there. Before adding a row or a
   line to a screen, look for where it could go instead.
-- **Title:** Race now (straight into the last cup, track or battle), three pictures for Cups, Race and Battle, and Settings and Quit small in the corner. The first item has to
-  start play in one press, which is why Race now is there; in its first moment the title takes no stick, so one leaning as the game opens moves nothing. *Play online* joins them when there is something behind it.
+- **Title:** Race now (straight into the last cup, track or battle), four pictures for Cups, Race, Battle and Online, and Settings and Quit small in the corner. The first item has to
+  start play in one press, which is why Race now is there; in its first moment the title takes no stick, so one leaning as the game opens moves nothing.
 - **Settings → Driving** holds difficulty, steering, guns, storms and rivals. They are the game's own saves, so the
   screen is made afresh whenever it opens.
 - **Cups → a cup's races → the map → the race.** A cup opens on *Race the cup*; its three maps beside it can be raced alone. The Surprise cup goes
@@ -324,6 +329,7 @@ shut and open). `combat.js` puts a race together out of all these and steps it.
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- 0.42.0: Play online: quick races and rooms with friends, up to four, in races and battles. The kit's `lobby.js` is replaced by `rooms.js`.
 - 0.41.1: Groundwork for racing together: several races at once, more people than one in a race, and a copy that runs ahead of the line. Not on any screen yet.
 - 0.41.0: The practice tracks are gone, and with them the old weapons, crates, signs, shields, blocking, shoving, handling presets and their buttons. Races and battles drive exactly as before.
 - 0.40.0: The gun in a battle is the same as in a race, clip and reload too. The start line is whole on every map: where the road bends with the land it had been partly buried, worst on Picnic Park and Lantern Loop.
