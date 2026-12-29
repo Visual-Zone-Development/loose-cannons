@@ -3,6 +3,10 @@
 A small top-down racer, played on a Steam Deck through PushPlay: drift for a boost, wreck rivals with twin blasters. Cups, single races, and battles for the crown,
 against up to three rivals, the computer's or other people online. What it is for and what is still undecided is in [DESIGN.md](DESIGN.md).
 
+In a race with guns, pull three seconds ahead to trigger **Most Wanted**. Watch for red lane warnings.
+Shoot the attacker or its incoming rounds, or dodge out of the marked lane. Wreck a hunter for a short boost.
+The pursuit rules live in `pursuit.js` and the models and effects in `pursuitview.js`.
+
 - `sim.js`: the handling numbers, the track underfoot and the physics step. `combat.js`: puts a race or a battle together and steps it.
   `race.js`: a race's rules and the rivals. `ways.js`: forks in the road. `tracks.js`: the set maps, the cups and the list of good tracks. `guns.js`: the twin blasters, health and the shortcut's gate. `maker.js`: new tracks for the cup. `storm.js`: the storms' rules, and day and night. `single.js`: races of the player's own. `battle.js`, `arenas.js` and `arenascene.js`: Keep the crown, the arenas and what stands in them. `hills.js`: the height of the land. `course.js`: the shortcut and its gates. `server-rules.js`: races with other people, for whoever decides; `online.js`: such a race on a player's copy; `wire.js`: what goes over the line; `meet.js`: being in a room; `line.js`: open rooms and private ones; `rooms.js`: the screens up to the race (`net.js` is PushPlay's). `scene.js`, `models.js`, `landmarks.js` (the set maps' landmarks and roadside things), `land.js` (draws hills and weather), `view.js`: the 3D
   drawing.

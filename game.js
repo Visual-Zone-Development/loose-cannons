@@ -1,3 +1,4 @@
+import { FLEET } from './pursuit.js'
 import { crossingHint } from './crossings.js'
 import { MOMENTS } from './moments.js'
 // Loose Cannons: the screens, from the title to the result, and what the player sees and hears of a race. The driving is
@@ -715,6 +716,17 @@ const away = (x, y) => Math.hypot(x - sim.x, y - sim.y) / 1100
 /** Show, sound and buzz one thing that happened, by whether it happened to the player. */
 function playerEvent(e) {
   const me = mine(), [kind, a, b, c] = e
+  if (kind === 'wanted') {
+    if (a === me) {
+      sounds.event(e)
+      say((c === 3 ? 'Ambush' : FLEET[b].name) + ' · Shoot or dodge', 1.5)
+    }
+    return
+  }
+  if (kind === 'takedown' && c === me) {
+    say(FLEET[e[4]].name + ' down! Boost', 1.1)
+    buzz(.25, .4, 110)
+  }
   if (kind === 'twist') {
     twistAt = world.t
     sounds.event(e)
@@ -1019,6 +1031,28 @@ function drawHud() {
     plate((me.time || R.t).toFixed(1), x, row, { widest: '000.0' })
     low = Math.max(low, row + ui.px(24) + 18)
   } else if (!me.time) drawPointer(low)
+  if (world.hunt?.target === me.id && !me.time) {
+    const rank = world.hunt.rank, left = s.left + 32
+    const end = plate('MOST WANTED', left, low + 10, { size: 18 })
+    // Four cut-out stars, legible even if the font has no star glyph.
+    ctx.save()
+    ctx.translate(end + 14, low + 19 + ui.px(18) / 2)
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath()
+      for (let j = 0; j < 10; j++) {
+        const a = Math.PI * (.2 * j - .5), r = j % 2 ? 5 : 11
+        ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r)
+      }
+      ctx.closePath()
+      ctx.lineWidth = 4
+      ctx.strokeStyle = PLATE
+      ctx.stroke()
+      ctx.fillStyle = i < rank ? '#ffb31a' : '#837a9a'
+      ctx.fill()
+      ctx.translate(25, 0)
+    }
+    ctx.restore()
+  }
   const going = R.count <= 0 && R.t < 0.8
   // Under the lights at the start, so neither covers the cars.
   if (flashT > 0) plate(flash, fit.w / 2, R.count > 0 || going ? fit.h * (world.crown ? 0.82 : 0.55) : low + 14, { align: 'center' })
@@ -1171,7 +1205,7 @@ function drawMap(safe) {
 
 const SETUP_NOTES = {
   style: () => controlLine(save.data.style, save.data.guns),
-  guns: () => (gunsItem.disabled ? 'A battle always has guns.' : save.data.guns ? 'Twin blasters. They reload by themselves.' : 'No guns or shortcuts: just drive.'),
+  guns: () => (gunsItem.disabled ? 'A battle always has guns.' : save.data.guns ? 'Twin blasters reload automatically. Out front? Shoot the hunters and their shots.' : 'No guns or shortcuts: just drive.'),
   storms: () => (stormsItem.disabled ? 'You chose the sky for this race yourself.' : save.data.storms ? 'One storm for a whole cup, worse every race.' : 'Dry all the way.'),
   level: () => `${LEVELS[save.data.level].line}${state.screen === 'paused' ? ' From the next race.' : ''}`,
   rivals: () => (save.data.rivals ? 'Computer drivers to race against.' : cup?.battle ? 'A battle needs rivals, so it has three.' : 'Just you and the clock.')

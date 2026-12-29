@@ -2,6 +2,7 @@
 // The rest of the fun stands beside the road: a gate that opens a shortcut after a few hits.
 // Like race.js it never changes how the car drives.
 import { CUT_HALF, along } from './course.js'
+import { counterHit, movePursuit } from './pursuit.js'
 import { blind, hidden } from './storm.js'
 import { BODY } from './body.js'
 import { clear, room } from './arenas.js'
@@ -60,6 +61,11 @@ function aimed(w, car) {
   }
   for (const c of w.cars) if (c !== car && !(c.spin > 0) && !hidden(w, c) && (!w.arena || clear(w.arena, s.x, s.y, c.s.x, c.s.y))) look(c.s.x, c.s.y, c.s.vx, c.s.vy, GUNS.assist)
   for (const q of w.traps) if (!(q.down > 0)) look(q.x, q.y, 0, 0, GUNS.thing)
+  if (w.hunt) {
+    for (const q of w.hunt.foes) look(q.x, q.y, q.vx, q.vy, .21)
+    for (const q of w.hunt.fire) look(q.x, q.y, s.vx, s.vy, .18)
+  }
+  if (w.event) for (const q of [...w.event.saucers, ...w.event.rocks]) look(q.x, q.y, 0, 0, GUNS.thing)
   return a
 }
 
@@ -124,6 +130,10 @@ function moveShots(w) {
       b.t = -1
       continue
     }
+    if (counterHit(w, b, GUNS.twin.harm)) {
+      b.t = -1
+      continue
+    }
     // What stands beside the road comes first.
     const trap = w.traps.find((q) => !(q.down > 0) && Math.hypot(q.x - b.x, q.y - b.y) < GUNS.trap.size + (q.kind === 'gate' ? 24 : 0))
     if (trap) {
@@ -163,6 +173,7 @@ export function moveArms(w) {
   w.gate = Math.max(0, w.gate - DT)
   for (const q of w.traps) if (q.down > 0) q.down -= DT
   moveShots(w)
+  movePursuit(w, harm)
 }
 
 /** The shortcut's rails: the road's own barrier knows nothing of them. */
@@ -192,6 +203,15 @@ export function gunplay(w, car, I) {
   const heat = heatOf(w, car)
   ai.rest = (ai.rest ?? 2 + roll(w) * 2) - (DT / w.level.rest) * (1 + heat * 1.6)
   if (!car.gun || car.air > 0 || car.load > 0) return I
+  // The bot in first can defend itself without changing its steering.
+  if (w.hunt?.target === car.id && w.hunt.foes.length) {
+    const q = w.hunt.fire[0] ?? w.hunt.foes[0]
+    const lag = Math.hypot(q.x - s.x, q.y - s.y) / X.speed
+    const aim = Math.atan2(q.y - s.y + ((q.vy ?? s.vy) - s.vy) * lag, q.x - s.x + ((q.vx ?? s.vx) - s.vx) * lag)
+    ai.aim += wrap(aim - ai.aim) * DT * 9
+    Object.assign(I, { ax: Math.cos(ai.aim), ay: Math.sin(ai.aim), fire: Math.abs(wrap(aim - ai.aim)) < .14 })
+    return I
+  }
   const range = X.speed * X.life * 0.85, far = (q) => Math.hypot(q.x - s.x, q.y - s.y), ahead = (k) => (k - s.k + N) % N
   if (ai.rest <= 0 && !ai.mark) {
     const things = w.traps.filter((q) => {

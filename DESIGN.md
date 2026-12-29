@@ -2,7 +2,7 @@
 
 > Slide a little racer through bend after bend, let go for a boost, and wreck whoever is in the way. Driving first, shooting second, nothing to pick or upgrade.
 
-*Status: a test build, being shaped by playing it · Version: 0.45.0*
+*Status: a test build, being shaped by playing it · Version: 0.46.0*
 
 There are cups of three races, single races and battles for the crown. The five practice tracks the game grew out of, with their four ways to
 fight, went in 0.41.0 (the owner, 2026-12-28); they are in the git history.
@@ -68,13 +68,34 @@ On unless Settings → Driving → Right stick says Nothing. Rules, numbers (`GU
 - **Health is 120** (`BODY` in `body.js`). A hit does nothing to the driving. At nothing the car spins for 1.1 s and comes back whole,
   2.5 s untouchable. Yours always shows as a bar above the ring (under it, it could not be seen); a small bar shows over a rival that has lost some; under 35 it smokes.
   Scripted races on Hard have the player wrecked about 2.4 times and each rival 1.1 to 1.6 times.
-- **Things to shoot**: only the **gate** of the shortcut, under its pink symbol. It takes three pulls that hit, counted for everyone, and then stays open for 9 s.
+- The **shortcut gate** carries a pink symbol. It takes three pulls that hit, counted for everyone, and then stays open for 9 s.
   Nothing shuts one road and opens another in one shot (asked for that way, 2026-12-23).
-- **Nothing to pick up, nothing else to shoot** (the owner, 2026-12-25): hay and the repairs on the road were "too much mental load". Crates, tyres, oil and perk
+- **Nothing to pick up** (the owner, 2026-12-25): hay and the repairs on the road were "too much mental load". Crates, tyres, oil and perk
   signs went before them. A race asks you to drive, pick a road and hit people. Health comes back only with a wreck.
 - **Shortcuts** are found by `findCut()` in `course.js`: a straight lane across a loop of the road, clear of other road, with no sharp turn at either end.
   About two made tracks in three have one.
 - **Rivals** shoot at whoever they pick at random, not at someone just hit, and now and then at the gate. They take an open shortcut about two times in three, and sometimes miss the turning.
+
+### Most Wanted
+
+In a race with guns and at least two entrants, open a three-second lead to draw a pursuit. The server compares
+second place with the leader’s progress three seconds earlier. Small gaps on very slow sections are exempt.
+The hunters leave when the gap falls below about a second and a half, the leader spins or changes, or someone finishes.
+A solo time trial and a battle never start a pursuit.
+
+- The stars beside your place count up from a single Interceptor to a local attacker, then two staggered attackers.
+  A long lead on the final lap can bring out the Warden, a six-wheeled armoured truck with twin cannons.
+  The threat builds faster on Hard and Brutal. There is a break between waves.
+- A red warning marks the lane for 0.85 seconds before firing. Change lanes, hit the incoming shot once,
+  or destroy its source to clear that attacker's shots and earn a short boost. Aim at the ground ring under a flying target.
+  The usual blasters and reload apply. There are no extra controls or pickups.
+- Picnic Park has a balloon dropping bombs, Palm Bay a speedboat firing from the water, Timber Valley a logging truck,
+  Driftwood Coast a helicopter firing across three lanes, Pinewood Pass a snowplough and Lantern Loop a firework truck.
+  The Interceptor fills in on inland sections of Palm Bay and on generated courses.
+- In a Chaos event, shoot a saucer's light or the shadow of a falling meteor to take it out before it hits.
+
+`pursuit.js` runs the encounters. `pursuitview.js` draws the vehicles, warnings and projectiles. `wire.js` shares the
+active attackers and their shots so a client can predict movement while the server decides who is in the lead.
 
 ### What was taken out
 Four shops came and went (46 parts with coins and prices; one pick of eight cards; a garage with three parts; weapons lying in the arena). The owner found each of them overwhelming, and the
@@ -345,6 +366,7 @@ shut and open). `combat.js` puts a race together out of all these and steps it.
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
+- **0.46.0** adds Most Wanted pursuits and shootable saucers and meteors.
 - 0.45.0: The game's id is `loose-cannons`, and so is its repository. Fixed: on a slow machine the sweep into a race stood still in plain red; it now says Get ready until the race shows.
 - 0.44.0: A new name, Loose Cannons, with a new cover and hero.
 - 0.43.0: Rooms among friends take a code to join, shown large to whoever hosts; and a room can play a cup, a race or a battle.

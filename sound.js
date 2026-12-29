@@ -124,6 +124,10 @@ export function createCarSounds(audio) {
       land: () => (s('hood', 0.5, { rate: 0.8 }), t(95, 0.2, 0.5, { to: 42, type: 'sine' }), s('spring3', 0.12, { rate: 0.8 }))
     },
     guns: {
+      wanted: () => (t(390, .24, .16, { to: 740 }), t(740, .29, .14, { to: 340, at: .22 })),
+      volley: () => (s('snap', .48, { rate: .64 }), s('swish', .36)),
+      burst: () => s('blast2', .33, { rate: 1.55 }),
+      takedown: () => (s('blast', .62, { rate: .88 }), s('parts', .42, { at: .1 }), s('air', .38, { at: .22 })),
       shot: () => (s('snap', 0.42, { rate: 1.12 }), t(190, 0.09, 0.3, { to: 70, type: 'sine' })),
       ping: () => s('metal1', 0.16, { rate: 1.6, by: 0.15 }),
       empty: () => s('dry', 0.6),

@@ -1,6 +1,7 @@
 // A race or a battle as it goes over the network: everything about a world that changes, small enough to send thirty times
 // a second. The one who decides (server-rules.js) packs it; every player's copy (online.js) unpacks it into a world of its own,
 // made from the same setup, so whatever never changes (the road, the puddles, the fog) is never sent.
+import { FLEET } from './pursuit.js'
 import { EVENT } from './events.js'
 import { GUNS } from './guns.js'
 import { DT, N, START, clamp } from './sim.js'
@@ -136,9 +137,33 @@ const THINGS = {
   }
 }
 
+// The pursuit follows the leader around bends. Send the moving parts only.
+// The gap history and wave selection stay on the server.
+const kinds = Object.keys(FLEET)
+const enemy = ['slot', 'sign', 'x', 'y', 'h', 'vx', 'vy', 'hp', 'age', 'wait', 'lane', 'hit']
+const round = ['slot', 'x', 'y', 'h', 'age', 'lane', 'off', 'ahead', 'dx', 'dy']
+function packHunt(hunt) {
+  if (!hunt) return ''
+  const row = (q, keys) => [kinds.indexOf(q.kind), ...keys.map(k => q[k])]
+  return [hunt.target, hunt.rank, hunt.foes.length, hunt.fire.length].join('') +
+    pack([...hunt.foes.flatMap(q => row(q, enemy)), ...hunt.fire.flatMap(q => row(q, round))])
+}
+function readHunt(text) {
+  if (!text) return null
+  const [target, rank, n, m] = text.slice(0, 4).split('').map(Number)
+  const data = unpack(text.slice(4), n * (1 + enemy.length) + m * (1 + round.length))
+  const read = keys => {
+    const q = { kind: kinds[data.shift()], hp: 1 }
+    for (const k of keys) q[k] = data.shift()
+    return q
+  }
+  return { target, rank, age: 0, foes: Array.from({ length: n }, () => read(enemy)), fire: Array.from({ length: m }, () => read(round)) }
+}
+
 /** Write a world into `to`, the part of the shared state that is the race, as it is after `tick` steps. */
 export function writeWorld(w, tick, to) {
   to.tick = tick
+  to.hunt = packHunt(w.hunt)
   to.w = pack(WORLD.map(([read]) => read(w)))
   // All in one text: a text of its own for each car costs half as much again.
   to.cars = pack(w.cars.flatMap(({ s }) => MOVING.map((k) => s[k])))
@@ -160,6 +185,7 @@ export function writeWorld(w, tick, to) {
 /** Make world w what was written, as it was then. */
 export function readWorld(w, from) {
   w.t = from.tick * DT
+  w.hunt = readHunt(from.hunt)
   unpack(from.w, WORLD.length).forEach((v, i) => WORLD[i][1](w, v))
   const moving = unpack(from.cars, FAST * w.cars.length)
   w.cars.forEach((car, i) => unpackCar(w, car, moving.slice(i * FAST), from.rare[car.id]))

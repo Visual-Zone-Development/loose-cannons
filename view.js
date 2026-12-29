@@ -8,6 +8,7 @@ import { PITCH, layScene } from './scene.js'
 import { U, applyWeather, createFall, layHills, sprayOf } from './land.js'
 import { hillsHere } from './hills.js'
 import { WEATHER } from './storm.js'
+import { createPursuitView } from './pursuitview.js'
 import { createEventView } from './eventview.js'
 import { GUNS } from './guns.js'
 import { BODY } from './body.js'
@@ -165,6 +166,7 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
     return { g, bar }
   })
   let ajar = 0
+  const pursuit = createPursuitView(moving, pool, away)
   const events = createEventView(moving, pool, away)
   const fall = createFall()
   moving.add(fall.mesh)
@@ -216,6 +218,12 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
 
   /** What one simulation event looks like. Sound, rumble, laps and words are the game's. */
   function event([e, a, b, c, d]) {
+    if (e === 'volley') burst(6, a, b, 160, .16, 4, ['#ff365c', '#ffb629'], 28)
+    if (e === 'burst') burst(11, a, b, 240, .28, 5, ['#ff8224', '#ffcc50', '#faf9ff'], 16)
+    if (e === 'takedown') {
+      burst(24, a, b, 320, .48, 9, ['#ff6724', '#ffbf28', '#fff9ce', '#413746'], 20)
+      burst(9, a, b, 140, .74, 11, ['#4b4162', '#aca6ad'], 24)
+    }
     if (e === 'shot' && cars[a?.id]) cars[a.id].kick = 1
     if (e === 'hurt' && cars[a?.id]) {
       cars[a.id].hit = 1
@@ -582,6 +590,7 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
     if (world) drawWorld(world, dt)
     else streaks.visible = false
     events(world, dt, { puff })
+    pursuit(world, calm)
     // The ground shaking, without the shake for anyone who asked for calm.
     if (world?.event?.shake > 0) trauma = Math.max(trauma, 0.45)
     clock += dt
