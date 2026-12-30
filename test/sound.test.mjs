@@ -41,7 +41,7 @@ function deaf() {
 const settle = () => new Promise((r) => setTimeout(r, 0))
 
 /** Everything the game can say happened, from the code that says it. */
-const HAPPENS = new Set(['sim', 'combat', 'guns', 'pursuit', 'moments', 'race', 'storm', 'events', 'battle'].flatMap((f) => [...readFileSync(at(`${f}.js`), 'utf8').matchAll(/ev\.push\(\['([a-z]+)'/g)].map((m) => m[1])))
+const HAPPENS = new Set(['sim', 'combat', 'guns', 'claw', 'pursuit', 'moments', 'race', 'storm', 'events', 'battle'].flatMap((f) => [...readFileSync(at(`${f}.js`), 'utf8').matchAll(/ev\.push\(\['([a-z]+)'/g)].map((m) => m[1])))
 
 test('everything that happens in a race can be heard', async () => {
   // Said another way on screen or by another sound: a chain is a boost, an event is announced like a twist, a bolt is thunder, a storm is thunder far off.
@@ -49,7 +49,7 @@ test('everything that happens in a race can be heard', async () => {
   const audio = deaf(), sounds = createCarSounds(audio)
   await sounds.ready
   assert.ok(HAPPENS.size > 25, `${HAPPENS.size}`)
-  for (const e of [...HAPPENS, 'stage', 'thunder', 'move', 'pick', 'back']) {
+  for (const e of new Set([...HAPPENS, 'stage', 'thunder', 'move', 'pick', 'back', 'collapse', 'pop', 'breakClaw', 'critical', 'armour'])) {
     const before = audio.started.length
     sounds.event(e === 'shot' ? [e, {}, 'blaster'] : e === 'crunch' ? [e, {}, 300] : [e, 300, {}, 0, 'tyres'])
     assert.ok(audio.started.length > before, e)

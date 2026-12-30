@@ -61,6 +61,7 @@ function aimed(w, car) {
   }
   for (const c of w.cars) if (c !== car && !(c.spin > 0) && !hidden(w, c) && (!w.arena || clear(w.arena, s.x, s.y, c.s.x, c.s.y))) look(c.s.x, c.s.y, c.s.vx, c.s.vy, GUNS.assist)
   for (const q of w.traps) if (!(q.down > 0)) look(q.x, q.y, 0, 0, GUNS.thing)
+  w.challenge?.aim(w, look)
   if (w.hunt) {
     for (const q of w.hunt.foes) look(q.x, q.y, q.vx, q.vy, .21)
     for (const q of w.hunt.fire) look(q.x, q.y, s.vx, s.vy, .18)
@@ -130,7 +131,7 @@ function moveShots(w) {
       b.t = -1
       continue
     }
-    if (counterHit(w, b, GUNS.twin.harm)) {
+    if (w.challenge?.hit(w, b, GUNS.twin.harm) || counterHit(w, b, GUNS.twin.harm)) {
       b.t = -1
       continue
     }

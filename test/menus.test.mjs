@@ -78,13 +78,19 @@ test('setting up a race, a cup or a battle fits every shape and text size, start
   }
 }))
 test('the title fits every shape and text size: a race in one press, and everything else a few directions away', () => each((look, fit, name) => {
-  const card = (id) => ({ id, label: id, card: { name: id } }), base = [{ id: 'play', label: 'Race now' }, ...['cups', 'single', 'battle', 'online'].map(card), { id: 'settings', label: 'Settings' }]
+  const card = (id) => ({ id, label: id, card: { name: id } }), base = [{ id: 'play', label: 'Race now' }, ...['cups', 'single', 'challenge', 'battle', 'online'].map(card), { id: 'settings', label: 'Settings' }]
   for (const items of [base, [...base, { id: 'quit', label: 'Quit' }]]) {
     const menu = createMenu([...items], { style: 'console', quitToLibrary: false }), seen = new Set(['play'])
     menu.place({ look: look.home(() => '') })
     sound(menu, fit, `title, ${name}`)
     assert.equal(menu.selected.id, 'play')
-    for (const way of ['up', 'right', 'right', 'right', 'left', 'left', 'left', 'right', 'right', 'right', 'down', 'right', 'right', 'left', 'left', 'left']) press(menu, way), seen.add(menu.selected.id)
+    // Explore every direction from each reachable button, including the wider layouts
+    // where pressing down on the last card skips straight to Quit.
+    for (const id of seen) for (const way of ['up', 'down', 'left', 'right']) {
+      menu.select(id)
+      press(menu, way)
+      seen.add(menu.selected.id)
+    }
     assert.deepEqual([...seen].sort(), items.map((it) => it.id).sort(), name)
   }
 }))

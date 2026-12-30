@@ -218,6 +218,7 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
 
   /** What one simulation event looks like. Sound, rumble, laps and words are the game's. */
   function event([e, a, b, c, d]) {
+    place?.effect?.([e, a, b, c, d], burst)
     if (e === 'volley') burst(6, a, b, 160, .16, 4, ['#ff365c', '#ffb629'], 28)
     if (e === 'burst') burst(11, a, b, 240, .28, 5, ['#ff8224', '#ffcc50', '#faf9ff'], 16)
     if (e === 'takedown') {
@@ -347,7 +348,7 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
     // As many puffs a second whatever the frame rate.
     if (Math.random() > dt * 100 * tier.puffs) return
     const o = Math.random() < 0.5 ? -14 : 14, a = rx - n * o, b = ry + c * o
-    if (!spray && trackId === 'palm' && sp > 180) puff(a, b, -s.vx * .1, -s.vy * .1, .32, marking ? 10 : 5, cars[id].wetSand ? '#d6ffff' : '#ffe2aa', 5, 22)
+    if (!spray && (trackId === 'palm' || trackId === 'claw') && sp > 180) puff(a, b, -s.vx * .1, -s.vy * .1, .32, marking ? 10 : 5, cars[id].wetSand ? '#d6ffff' : '#ffe2aa', 5, 22)
     if (!spray && sp > 180 && trackId === 'timber') {
       puff(a, b, -s.vx * .09, -s.vy * .09, .42, marking ? 13 : 7, '#de9e5d', 5, 23)
       if (marking) puff(a, b, -s.vx * .19 + o * 6, -s.vy * .19, .23, 3, '#81512f', 6, 55)
@@ -494,7 +495,7 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
       m.rotation.y = -flash[i].h
     })
     ajar += ((world.gate > 0 ? 1 : 0) - ajar) * Math.min(1, dt * 9)
-    const { cut } = course()
+    const cut = world.challenge ? null : course().cut
     gates.forEach(({ g, bar }, i) => {
       g.visible = Boolean(cut) && world.guns
       if (!g.visible) return
@@ -591,6 +592,7 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
     else streaks.visible = false
     events(world, dt, { puff })
     pursuit(world, calm)
+    place.update?.(world, dt, calm, puff)
     // The ground shaking, without the shake for anyone who asked for calm.
     if (world?.event?.shake > 0) trauma = Math.max(trauma, 0.45)
     clock += dt
@@ -630,7 +632,8 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
     const bottom = h - r.y - r.h
     renderer.setViewport(r.x, bottom, r.w, r.h)
     renderer.setScissor(r.x, bottom, r.w, r.h)
-    if (name === 'bare') unveil()
+    if (name === 'bare' && !world?.challenge) unveil()
+    else if (veiled.length) for (const m of veiled.splice(0)) m.visible = true
     renderer.render(place.scene, camera)
     while (old.length) old.pop().dispose()
   }
