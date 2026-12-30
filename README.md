@@ -9,7 +9,9 @@ Every driver has the same three weapons with unlimited fire. Choose **Weapon** o
 
 Shoot a bullseye and drive between its flags to boost. Each of the five gates per leg banks 1.5 seconds of 35% faster fire for the next fight. Final-leg gates deduct 1.5 seconds each from the total time. Practice starts without bonuses.
 
-Dodge King Claw’s dive, shoot the rotating pearl streams and interrupt the spin with sustained hits. Break a claw, interrupt a raised claw or bait a charge into a rock to stun him for 3.4 seconds. The gold rear target takes double damage normally and quadruple while stunned. A wreck restarts the current wave or boss fight while the clock keeps running.
+King Claw opens with a grab. Dodge across the red lane or hold fire to shoot free before he throws you. Stay outside the red sweep or drive behind him. Shoot the raised claw to interrupt a ground pound, or shoot through the expanding wave. His two-claw guard redirects frontal hits to the pincers.
+
+Destroy the left claw to stop grabs or the right to stop sweeps. Either break disables his guard and opens the damaged side for 1.5× hits. Both claws gone starts his last stand with dives, charges and pearl attacks. All body hits now deal 2× damage and rear hits deal 3×. During a 3.4-second stun, the gold rear target always takes 4× damage. A wreck restarts the current wave or boss fight while the clock keeps running.
 
 Try the full run or start either fight from the Challenge menu. Press R or release Select to retry. For direct playtesting, append `?challenge=menu`, `?challenge=run`, `?challenge=swarm` or `?challenge=boss` to the game URL. The challenge has its own timer and leaves race records alone.
 

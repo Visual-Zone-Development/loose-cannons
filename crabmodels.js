@@ -2,7 +2,7 @@
 import { THREE as T } from './models.js'
 import { casting } from './huntermodels.js'
 import { clamp } from './sim.js'
-import { extension } from './claw.js'
+import { clawPose } from './claw.js'
 
 const { sin, cos, PI } = Math
 const sides = [-1, 1],
@@ -245,6 +245,18 @@ export function createCrab(kind) {
       ],
       chitin()
     )
+  const sockets =
+    boss &&
+    sides.map((s) =>
+      part(
+        [
+          [ball(40, 51, s * 72, 30, 14, 22), dark],
+          [ball(42, 55, s * 72, 26, 13, 19), '#ff9a21'],
+          ...[-1, 0, 1].map((i) => [ball(41 + i * 11, 66, s * 73, 4, 5, 13), ivory])
+        ],
+        chitin()
+      )
+    )
   const cracks =
     boss &&
     part([
@@ -329,15 +341,22 @@ export function createCrab(kind) {
     for (const eye of eyes) eye.rotation.z = stunned ? -1.1 * slump : 0.12 * sin(t * 0.36)
     for (const [i, { s, upper, elbow, forearm, pincer, thumb, material }] of claws.entries()) {
       upper.visible = elbow.visible = forearm.visible = pincer.visible = !boss || q.parts[i] > 0
-      const slam = q.attack === 'slam' && q.side === s
-      const swing = extension(q, s),
-        lift = warn && (slam || !boss) ? 1 - swing : 0
-      pincer.position.set(76 + sin(t * 0.4) * 3, 43 + lift * 71 + 4 * sin(t * 0.55 + s) + flight * 42, s * (92 + slump * 15))
-      if (swing) pincer.position.lerp(v.set(Math.hypot(q.x - q.target.x, q.y - q.target.y), 28, 0), swing)
-      pincer.rotation.y = s * (0.38 + lift * 0.22)
+      const pose = clawPose(q, s)
+      const active = q.side === s && ['slam', 'grab', 'sweep'].includes(q.attack)
+      const lift = warn && (active || !boss) ? (q.attack === 'slam' || !boss ? 1 - pose.extension : 0.34) : 0
+      const guard = q.attack === 'guard' ? pose.extension : 0
+      const grip = q.state === 'grip' && active
+      const low = grip || (q.state === 'embedded' && active) || (q.state === 'sweep' && active)
+      const idle = 1 - pose.extension
+      pincer.position.set(
+        pose.x + idle * sin(t * 0.4) * 3,
+        (low ? 26 : 43) + lift * 71 + idle * 4 * sin(t * 0.55 + s) + flight * 42 + guard * 15,
+        pose.z + s * slump * 15
+      )
+      pincer.rotation.y = -pose.yaw
       pincer.rotation.z = lift * 0.38 - slump * 0.24
-      thumb.rotation.y = s * (warn ? 0.87 : 0.14 + 0.15 * sin(t * 0.91))
-      material.emissive.setRGB(1, 0.32, 0.03).multiplyScalar((!calm && q.ping === s ? q.hit * 7 : 0) + lift * 0.5)
+      thumb.rotation.y = s * (grip ? -0.1 : warn || q.state === 'reach' ? 0.87 : 0.14 + 0.15 * sin(t * 0.91))
+      material.emissive.setRGB(1, 0.32, 0.03).multiplyScalar((!calm && q.ping === s ? q.hit * 7 : 0) + lift * 0.5 + guard * 0.2 + (grip ? 0.4 : 0))
       shoulder.set(23, 32, s * 65)
       elbow.position.copy(shoulder).lerp(pincer.position, 0.48)
       elbow.position.z += s * 35
@@ -346,6 +365,10 @@ export function createCrab(kind) {
       segment(forearm, elbow.position, pincer.position)
     }
     if (boss) {
+      sockets.forEach((patch, i) => {
+        patch.visible = !q.parts[i]
+        patch.material.emissive.setRGB(1, 0.44, 0.03).multiplyScalar(0.21 + (calm ? 0 : 0.12 * sin(t * 2) + q.hit))
+      })
       cracks.visible = q.phase > 1
       const pulse = calm ? 0 : slump * (1 + sin(t * 2.7)) * 0.06
       const open = slump * 0.48 + pulse + (calm ? 0 : q.weak || 0)

@@ -49,13 +49,13 @@ test('King Claw can be interrupted and disarmed. Stuns last long enough to flank
     q = w.enemies[0]
   assert.equal(hit(w, q), false)
   w.cars[0].s.x = LAGOON - 240
-  q.turn = 1
+  q.turn = 2
   wait(w, 2.6)
   assert.equal(q.attack, 'slam')
   for (let i = 0; i < 10; i++) hit(w, partAt(q, q.side))
   assert.equal(q.state, 'stunned')
   for (let i = 0; i < CLAW_HP / 8 - 10; i++) hit(w, partAt(q, q.side))
-  assert.deepEqual(q.parts, [CLAW_HP, 0])
+  assert.deepEqual(q.parts, [0, CLAW_HP])
   assert.ok(w.ev.some((e) => e[0] === 'breakClaw'))
   assert.equal(q.hp, types.king.hp - CLAW_HP / 2)
   assert.equal(q.left, STUN)
@@ -244,6 +244,7 @@ test('Every mode offers identical weapons. Switching preserves active shots and 
 test('A breach commits to its landing. The spiral has destructible rounds and can be interrupted', () => {
   const w = newChallenge('boss'),
     q = w.enemies[0]
+  q.turn = 4
   wait(w, 2.5)
   assert.equal(q.attack, 'breach')
   const target = { ...q.target }
@@ -257,7 +258,7 @@ test('A breach commits to its landing. The spiral has destructible rounds and ca
   assert.equal(q.y, target.y)
   assert.equal(w.cars[0].health, BODY.health)
   w.fire = []
-  Object.assign(q, { state: 'walk', turn: 2, left: 0 })
+  Object.assign(q, { state: 'walk', turn: 5, left: 0 })
   wait(w, 0.92)
   assert.equal(q.state, 'spin')
   assert.equal(w.fire.length, 2)
@@ -304,4 +305,127 @@ test('A target needs both a shot and a clean crossing. Each gate pays once and t
       assert.equal(w.splits.bonus, -GATE_BONUS)
     }
   }
+})
+
+test('The opening grab catches a distant car. Every weapon can free it even when steering and aiming away', () => {
+  for (const gun of WEAPONS) {
+    const w = newChallenge('boss'),
+      q = w.enemies[0],
+      car = w.cars[0]
+    w.challenge.gun = gun
+    wait(w, 2.5)
+    assert.equal(q.attack, 'grab')
+    assert.ok(Math.hypot(q.x - car.s.x, q.y - car.s.y) > 455)
+    wait(w, 1.35)
+    assert.equal(q.state, 'grip')
+    const x = car.s.x
+    for (let i = 0; i < 30; i++) tickChallenge(w, { ...noIn(), mx: -1 })
+    assert.equal(car.s.x, x)
+    for (let i = 0; i < 120 && q.state === 'grip'; i++) tickChallenge(w, { ...noIn(), mx: -1, ax: -1, fire: true })
+    assert.equal(q.state, 'rest', gun.id)
+    assert.ok(q.parts[0] <= CLAW_HP - 64)
+    assert.ok(w.ev.some((e) => e[0] === 'escapeGrip'))
+    assert.equal(car.health, BODY.health)
+  }
+})
+test('An unanswered grip throws the car, but dodging the lane prevents capture', () => {
+  for (const dodge of [false, true]) {
+    const w = newChallenge('boss'),
+      car = w.cars[0]
+    wait(w, 2.5)
+    if (dodge) car.s.y = 280
+    wait(w, 2.95)
+    assert.equal(
+      w.ev.some((e) => e[0] === 'grip'),
+      !dodge
+    )
+    assert.equal(
+      w.ev.some((e) => e[0] === 'fling'),
+      !dodge
+    )
+    assert.equal(car.health, BODY.health - (dodge ? 0 : 50))
+    if (!dodge) assert.ok(car.height > 0 && car.s.vx > 0 && car.s.x > LAGOON - 150)
+  }
+})
+test('A sweep hits only as the arm passes over the car and can be dodged by flanking', () => {
+  for (const dodge of [false, true]) {
+    const w = newChallenge('boss'),
+      q = w.enemies[0],
+      car = w.cars[0]
+    q.turn = 1
+    car.s.x = LAGOON - 180
+    wait(w, 2.55)
+    assert.equal(q.attack, 'sweep')
+    if (dodge) car.s.x = q.x + 240
+    wait(w, 0.8)
+    assert.equal(q.state, 'sweep')
+    assert.equal(car.health, BODY.health)
+    wait(w, 0.64)
+    assert.equal(car.health, BODY.health - (dodge ? 0 : 43))
+  }
+})
+test('The pound produces shootable wave crests beyond melee range', () => {
+  const w = newChallenge('boss'),
+    q = w.enemies[0]
+  q.turn = 2
+  wait(w, 3.29)
+  assert.equal(q.state, 'embedded')
+  assert.ok(w.fire.length > 16 && w.fire.every((b) => b.wave))
+  const crest = w.fire[0]
+  assert.ok(hit(w, crest))
+  assert.ok(!crest.live)
+  const before = Math.hypot(crest.x - q.target.x, crest.y - q.target.y)
+  wait(w, 0.16)
+  assert.ok(w.fire.some((b) => Math.hypot(b.x - q.target.x, b.y - q.target.y) > before + 55))
+})
+test('Guard redirects frontal impacts into a claw, leaves the rear open and breaks permanently with either claw', () => {
+  for (const side of [-1, 1]) {
+    const w = newChallenge('boss'),
+      q = w.enemies[0]
+    q.turn = 3
+    wait(w, 3.4)
+    assert.equal(q.state, 'guard')
+    const front = { x: q.x + Math.cos(q.h + side * 0.7) * 93, y: q.y + Math.sin(q.h + side * 0.7) * 93 }
+    hit(w, front)
+    assert.equal(q.parts[side < 0 ? 0 : 1], CLAW_HP - 8)
+    hit(w, partAt(q, 0))
+    assert.equal(w.ev.at(-1)[3].multiplier, 2)
+    for (let n = 1; n < CLAW_HP / 8; n++) hit(w, partAt(q, side))
+    assert.equal(q.state, 'stunned')
+    hit(w, front)
+    assert.equal(w.ev.at(-1)[3].multiplier, 1.5)
+    const seen = new Set()
+    for (const phase of [1, 2, 3])
+      for (let turn = 0; turn < 7; turn++) {
+        Object.assign(q, { state: 'walk', left: 0, turn, phase })
+        tickChallenge(w, noIn())
+        seen.add(q.attack)
+        if (q.attack === 'slam') assert.equal(q.side, -side)
+      }
+    assert.equal(seen.has('guard'), false)
+    assert.equal(seen.has('sweep'), side < 0)
+    assert.equal(seen.has('grab'), side > 0)
+  }
+})
+test('Losing both claws at high health forces the last stand and exposes all sides', () => {
+  const w = newChallenge('boss'),
+    q = w.enemies[0]
+  wait(w, 2.2)
+  for (const side of [-1, 1]) for (let n = 0; n < CLAW_HP / 8; n++) hit(w, partAt(q, side))
+  assert.equal(q.phase, 3)
+  assert.ok(q.frenzy)
+  assert.deepEqual(q.parts, [0, 0])
+  assert.ok(q.hp > types.king.hp * 0.7)
+  wait(w, STUN + 0.5)
+  const attacks = new Set()
+  for (let i = 0; i < 7; i++) {
+    Object.assign(q, { state: 'walk', left: 0 })
+    tickChallenge(w, noIn())
+    attacks.add(q.attack)
+  }
+  assert.deepEqual(attacks, new Set(['breach', 'charge', 'burst', 'spin']))
+  hit(w, q)
+  assert.equal(w.ev.at(-1)[3].multiplier, 2)
+  hit(w, partAt(q, 0))
+  assert.equal(w.ev.at(-1)[3].multiplier, 3)
 })

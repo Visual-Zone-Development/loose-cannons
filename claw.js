@@ -242,18 +242,52 @@ const spawns = [
   [115, -370],
   [-108, 290]
 ]
+export const ESCAPE_DAMAGE = 64
+export const SWEEP_ARC = 1.38
+export const SWEEP_REACH = 330
+export const GRAB_REACH = 250
+const TOSS_TIME = 0.55
+export const GRAB_WIDTH = 76
+
+// Local coordinates in the shell's frame. The model, aim assist and damage
+// tests use the same joint positions, including the moving end of a sweep.
+export function clawPose(q, side) {
+  const wind = q.state === 'warn'
+  const t = clamp(1 - q.left / (q.duration || 1), 0, 1)
+  let f = 0,
+    x = 76,
+    z = 92 * side,
+    yaw = -0.38 * side
+  if (q.attack === 'guard' && (wind || q.state === 'guard')) {
+    f = wind ? smooth(t) : 1
+    x = 110
+    z = side * 43
+    yaw = -side * 1.15
+  } else if (q.side === side) {
+    if (q.attack === 'slam' && (wind || q.state === 'embedded')) {
+      f = wind ? smooth(clamp((0.22 - q.left) / 0.2, 0, 1)) : 1
+      x = distance(q, q.target)
+      z = yaw = 0
+    } else if (q.attack === 'grab' && (wind || q.state === 'reach' || q.state === 'grip')) {
+      f = wind ? smooth(t) * 0.42 : 1
+      x = wind ? 160 : q.state === 'grip' ? q.hold.x : 145 + (GRAB_REACH - 145) * clamp(t * 3, 0, 1)
+      z = q.state === 'grip' ? q.hold.z : 0
+      yaw = 0
+    } else if (q.attack === 'sweep' && (wind || q.state === 'sweep')) {
+      f = wind ? smooth(t) : 1
+      yaw = SWEEP_ARC * (wind ? 1 : 1 - 2 * smooth(t))
+      x = cos(yaw) * (SWEEP_REACH - 43)
+      z = sin(yaw) * (SWEEP_REACH - 43)
+    }
+  }
+  return { x: 76 + (x - 76) * f, z: 92 * side + (z - 92 * side) * f, yaw: -0.38 * side * (1 - f) + yaw * f, extension: f }
+}
 export function partAt(q, side) {
   if (!side) return point(q, q.h, -92)
-  const hand = point(q, q.h + side * 0.88, 120)
-  const reach = extension(q, side)
-  if (!reach) return hand
-  const end = point(q, q.h, distance(q, q.target))
-  return { x: hand.x + (end.x - hand.x) * reach, y: hand.y + (end.y - hand.y) * reach }
+  const { x, z } = clawPose(q, side)
+  return { x: q.x + cos(q.h) * x - sin(q.h) * z, y: q.y + sin(q.h) * x + cos(q.h) * z }
 }
-export function extension(q, side) {
-  if (q.attack !== 'slam' || q.side !== side) return 0
-  return q.state === 'warn' ? clamp((0.22 - q.left) / 0.2, 0, 1) : q.state === 'embedded' ? 1 : 0
-}
+export const disarmed = (q) => !q.parts[0] && !q.parts[1]
 function spawn(w) {
   const boss = w.area === LAGOON
   if (!w.wave) w.overdrive = w.scores[w.cleared] * GATE_BONUS
@@ -406,7 +440,10 @@ function shootTarget(w, shot, power) {
     let damage,
       multiplier = 1,
       impact = 'ping'
-    const hand = q.parts.findIndex((hp, i) => hp && distance(shot, partAt(q, i ? 1 : -1)) <= 50)
+    const bearing = wrap(angle(q, shot) - q.h)
+    const flank = sin(bearing) < 0 ? 0 : 1
+    let hand = q.parts.findIndex((hp, i) => hp && distance(shot, partAt(q, i ? 1 : -1)) <= 50)
+    if (q.state === 'guard' && distance(shot, q) <= 138 && cos(bearing) > 0.12) hand = flank
     if (hand >= 0) {
       const side = hand ? 1 : -1
       const claw = partAt(q, side)
@@ -418,19 +455,24 @@ function shootTarget(w, shot, power) {
       if (!q.parts[hand]) w.ev.push(['breakClaw', claw.x, claw.y, q.h, side])
       const interrupt = q.state === 'warn' && q.attack === 'slam' && q.side === side && (q.stagger += dealt) >= 80
       if (interrupt || !q.parts[hand]) stumble(w, q)
+      else if (q.state === 'grip' && side === q.side && (q.stagger += dealt) >= ESCAPE_DAMAGE) {
+        state(q, 'rest', 0.68)
+        w.ev.push(['escapeGrip', claw.x, claw.y])
+      }
     } else {
       const stunned = q.state === 'stunned'
       const weak = q.boss && distance(shot, partAt(q, 0)) < (stunned ? 66 : 50)
       if (!weak && distance(shot, q) > q.r + 6) continue
-      const armour = (q.kind === 'shell' || q.boss) && cos(angle(q, shot) - q.h) > -0.15 && !stunned
+      const open = q.boss && !q.parts[flank] && (disarmed(q) || Math.abs(sin(bearing)) > 0.32)
+      const armour = (q.kind === 'shell' || q.boss) && cos(bearing) > -0.15 && !stunned && !open
       if (weak) {
-        multiplier = stunned ? 4 : 2
+        multiplier = stunned ? 4 : disarmed(q) ? 3 : 2
         q.weak = 0.22
-      }
+      } else if (open) multiplier = disarmed(q) ? 2 : 1.5
       // The boss's frontal shell absorbs 20% of a body hit. Ordinary
       // shell crabs retain their original armour.
       damage = q.boss ? power * (armour ? 1 : 1.25 * multiplier) : power * (armour ? 0.5 : 1)
-      impact = weak ? 'critical' : armour ? 'armour' : 'ping'
+      impact = weak ? 'critical' : open ? 'exposed' : armour ? 'armour' : 'ping'
       q.ping = 0
       if (q.state === 'spin' && (q.stagger += damage) >= 240) stumble(w, q)
     }
@@ -443,8 +485,8 @@ function shootTarget(w, shot, power) {
       for (const b of w.fire) if (b.source === q) b.live = false
     } else {
       if (!q.boss) Object.assign(q, point(q, shot.a, 6))
-      if (q.boss && q.hp <= types.king.hp * (q.phase === 1 ? 0.69 : 0.34) && q.phase < 3) {
-        q.phase++
+      if (q.boss && q.phase < 3 && (disarmed(q) || q.hp <= types.king.hp * (q.phase === 1 ? 0.69 : 0.34))) {
+        q.phase = disarmed(q) ? 3 : q.phase + 1
         q.frenzy = q.phase === 3
         w.ev.push(['frenzy', q.x, q.y, q.phase])
         q.turn = 0
@@ -462,6 +504,7 @@ function hurt(w, n) {
   if (w.t < (w.immune ?? 0) || !harm(w, car, n, null)) return
   w.immune = w.t + 0.6
   if (car.spin) {
+    car.toss = 0
     w.wrecks++
     w.respawn = w.area - 550
     w.fire = []
@@ -471,24 +514,26 @@ function hurt(w, n) {
 // Aim ahead once, then lock the lane. Changing direction during the wind-up
 // evades a charge. The shot patterns leave gaps and every round is destructible.
 const patterns = [
-  ['breach', 'slam', 'spin', 'charge', 'slam', 'burst'],
-  ['burst', 'breach', 'spin', 'slam', 'charge'],
-  ['spin', 'breach', 'burst', 'charge', 'slam']
+  ['grab', 'sweep', 'slam', 'guard', 'breach', 'spin', 'charge'],
+  ['burst', 'guard', 'sweep', 'grab', 'slam', 'breach', 'charge'],
+  ['spin', 'grab', 'sweep', 'breach', 'slam', 'charge', 'burst']
 ]
-function warn(w, q, car) {
-  let attack = q.boss
-    ? patterns[q.phase - 1][q.turn % patterns[q.phase - 1].length]
-    : q.kind === 'lob'
-      ? 'barrage'
-      : q.kind === 'shell' && q.turn % 2 === 0
-        ? 'burst'
-        : 'charge'
-  if (attack === 'slam') {
-    const i = q.turn % 2
-    q.side = q.parts[i] ? (i ? 1 : -1) : q.parts[0] ? -1 : 1
-    if (!q.parts[0] && !q.parts[1]) attack = 'breach'
-    else if (distance(q, car) > 455) attack = 'charge'
+const desperate = ['breach', 'charge', 'burst', 'spin', 'charge']
+function nextAttack(q) {
+  if (!q.boss) return q.kind === 'lob' ? 'barrage' : q.kind === 'shell' && q.turn % 2 === 0 ? 'burst' : 'charge'
+  if (disarmed(q)) return desperate[q.turn % desperate.length]
+  // Skip missing moves without spending a turn. A single claw can still pound.
+  const list = patterns[q.phase - 1]
+  for (; ; q.turn++) {
+    const attack = list[q.turn % list.length]
+    if (attack === 'guard' && (!q.parts[0] || !q.parts[1])) continue
+    if ((attack === 'grab' && !q.parts[0]) || (attack === 'sweep' && !q.parts[1])) continue
+    q.side = attack === 'grab' ? -1 : attack === 'sweep' ? 1 : q.parts[1] && (!q.parts[0] || q.turn % 2) ? 1 : -1
+    return attack
   }
+}
+function warn(w, q, car) {
+  const attack = nextAttack(q)
   q.turn++
   q.struck = false
   q.attack = attack
@@ -499,6 +544,7 @@ function warn(w, q, car) {
   q.h = angle(q, predicted)
   q.target = point(q, q.h, Math.min(distance(q, predicted), attack === 'slam' ? 310 : 1600))
   q.range = q.boss ? 1180 : q.kind === 'shell' ? 840 : 590
+  if (attack === 'grab') q.range = clamp(distance(q, predicted) - 155, 115, 775)
   q.radius = attack === 'breach' ? 205 : 165
   if (attack === 'breach') {
     // Commit to a visible, legal landing point before takeoff.
@@ -521,9 +567,26 @@ function volley(w, q, rays) {
   }
   w.ev.push(['volley', q.x, q.y])
 }
+// Separate wave crests spread out from the impact. Each can be shot away
+// independently, and the rocks break the wave before it reaches the car.
+function shockwave(w, q) {
+  for (let i = 0; i < 24; i++) {
+    const a = q.h + (2 * PI * i) / 24
+    w.fire.push({ ...point(q.target, a, q.radius - 8), source: q, live: true, t: 0, span: 1.65, wave: true, vx: cos(a) * 465, vy: sin(a) * 465 })
+  }
+}
 function launch(w, q) {
   const car = w.cars[0].s
-  if (q.attack === 'breach') {
+  if (q.attack === 'grab') {
+    state(q, 'reach', 0.23 + q.range / 1420)
+    w.ev.push(['snatch', q.x, q.y])
+  } else if (q.attack === 'sweep') {
+    state(q, 'sweep', 0.58)
+    w.ev.push(['sweep', q.x, q.y])
+  } else if (q.attack === 'guard') {
+    state(q, 'guard', 1.36)
+    w.ev.push(['guard', q.x, q.y])
+  } else if (q.attack === 'breach') {
     q.origin = { x: q.x, y: q.y }
     state(q, 'leap', 0.72)
     w.ev.push(['breach', q.x, q.y])
@@ -537,7 +600,7 @@ function launch(w, q) {
   } else if (q.attack === 'slam') {
     w.ev.push(['slam', q.target.x, q.target.y])
     if (distance(car, q.target) < q.radius) hurt(w, 48)
-    else if (distance(car, q.target) < q.radius + 80) w.ev.push(['dodge', car.x, car.y])
+    if (!w.cars[0].spin) shockwave(w, q)
     state(q, 'embedded', 0.82)
   } else {
     q.travel = 0
@@ -578,6 +641,49 @@ function updateEnemy(w, q) {
     const a = h + (q.i % 2 ? 1 : -1) * 0.4
     Object.assign(q, point(q, a, march * speed * DT))
     if (q.left <= 0 && (d < (q.kind === 'snap' ? 513 : 1250) || q.boss)) warn(w, q, car)
+  } else if (q.state === 'warn' && q.attack === 'sweep' && q.left > 0) {
+    // Step into range during the wind-up, never track the car after aiming.
+    const advance = clamp(distance(q, q.target) - 230, 0, 480 * DT)
+    Object.assign(q, point(q, q.h, advance))
+  } else if (q.state === 'reach') {
+    const step = (q.range * DT) / q.duration
+    Object.assign(q, point(q, q.h, step))
+    const hand = partAt(q, q.side)
+    if (ROCKS.some((r) => distance(hand, r) < r.r + 30)) state(q, 'rest', 0.54)
+    else if (distance(hand, car) < GRAB_WIDTH) {
+      // The car sits between the fingers. Fire automatically points into
+      // the palm while caught, so even a single stick can break the grip.
+      const a = angle(q, car) - q.h
+      const radius = Math.max(70, distance(q, car) - 42)
+      q.hold = { x: cos(a) * radius, z: sin(a) * radius }
+      car.vx = car.vy = car.boost = 0
+      state(q, 'grip', 1.55)
+      w.ev.push(['grip', car.x, car.y])
+    } else if (q.left <= 0) state(q, 'rest', 0.45)
+  } else if (q.state === 'grip') {
+    if (q.left <= 0) {
+      hurt(w, 50)
+      if (!w.cars[0].spin) {
+        // Throw toward open water when the car is pinned against a rail.
+        const a = distance(car, { x: w.area, y: 0 }) > 355 ? angle(car, { x: w.area, y: 0 }) : angle(q, car)
+        car.vx = cos(a) * 1450
+        car.vy = sin(a) * 1450
+        car.h = a
+        w.cars[0].toss = TOSS_TIME
+        w.ev.push(['fling', car.x, car.y])
+      }
+      state(q, 'rest', 0.6)
+    }
+  } else if (q.state === 'sweep') {
+    const a = clawPose(q, q.side).yaw
+    const delta = wrap(h - q.h - a)
+    if (!q.struck && d < SWEEP_REACH + 20 && cos(delta) > 0 && Math.abs(d * sin(delta)) < 60) {
+      q.struck = true
+      hurt(w, 43)
+      car.vx -= sin(h) * 460
+      car.vy += cos(h) * 460
+    }
+    if (q.left <= 0) state(q, 'rest', 0.53)
   } else if (q.state === 'leap') {
     const t = clamp(1 - q.left / q.duration, 0, 1)
     q.height = 660 * t * (1 - t)
@@ -629,6 +735,7 @@ function updateEnemy(w, q) {
   const wall = bound(q, r, w.area - 790, w.area + 790)
   let hit = false
   for (const rock of ROCKS) if (separate(q, rock, r + rock.r)) hit = true
+  if ((hit || wall) && q.state === 'reach') state(q, 'rest', 0.54)
   if ((hit || wall) && q.state === 'dash') {
     if (hit) stumble(w, q, 0.74)
     else state(q, 'rest', 0.31)
@@ -637,8 +744,9 @@ function updateEnemy(w, q) {
     for (const other of w.enemies) {
       if (q !== other && other.age > 0) separate(q, other, q.r + other.r)
     }
-  if (q.boss) separate(car, q, q.r + 18)
-  else if (q.state === 'walk' && distance(q, car) < q.r + 17) {
+  if (q.boss) {
+    if (!w.cars[0].toss) separate(car, q, q.r + 18)
+  } else if (q.state === 'walk' && distance(q, car) < q.r + 17) {
     hurt(w, 26)
     if (!car.spin) state(q, 'rest', 0.52)
   }
@@ -728,7 +836,22 @@ export function tickChallenge(w, input, style = 'go') {
   w.t += DT
   if (!wrecked) {
     const launchSpeed = s.vx
-    step(s, input, style, KART)
+    const king = w.enemies[0]
+    if (king?.state === 'grip') {
+      s.px = s.x
+      s.py = s.y
+      s.ph = s.h
+      s.aim = angle(s, partAt(king, king.side))
+      s.drift = false
+      s.charge = 0
+    } else if (car.toss > 0) {
+      s.px = s.x
+      s.py = s.y
+      s.ph = s.h
+      s.x += s.vx * DT
+      s.y += s.vy * DT
+      if (hypot(input.ax, input.ay) > 0.3) s.aim = atan2(input.ay, input.ax)
+    } else step(s, input, style, KART)
     if (car.air) {
       s.vx = launchSpeed
       s.x = s.px + s.vx * DT
@@ -763,7 +886,15 @@ export function tickChallenge(w, input, style = 'go') {
     car.air = car.airFor = 0.72
     w.ev.push(['jump', car])
   }
-  if (car.air > 0) {
+  if (car.toss > 0) {
+    car.toss = Math.max(0, car.toss - DT)
+    car.height = 140 * sin((PI * car.toss) / TOSS_TIME)
+    if (!car.toss) {
+      s.vx *= 0.28
+      s.vy *= 0.28
+      w.ev.push(['land', car])
+    }
+  } else if (car.air > 0) {
     car.air = Math.max(0, car.air - DT)
     car.height = 86 * sin((PI * car.air) / car.airFor)
     if (!car.air) w.ev.push(['land', car])

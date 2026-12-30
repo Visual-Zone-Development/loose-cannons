@@ -124,6 +124,13 @@ export function createCarSounds(audio) {
       land: () => (s('hood', 0.5, { rate: 0.8 }), t(95, 0.2, 0.5, { to: 42, type: 'sine' }), s('spring3', 0.12, { rate: 0.8 }))
     },
     guns: {
+      snatch: () => s('swish', .55, {rate: 1.3}),
+      grip: () => (s('snap', .8, {rate:.73}),s('hood',.43)),
+      escapeGrip: () => (s('snap', .57),s('bell2',.45,{rate:1.4})),
+      sweep: () => (s('swish', .68, {rate:.55}),s('air',.38)),
+      fling: () => (s('spring3', .36),s('air', .66)),
+      guard: () => s('clang', .57,{rate:.68}),
+      exposed: () => (s('snap',.39),t(480,.1,.19,{to:820})),
       lightGate: () => (s('clip1', .4), t(520, .12, .17, {to: 960})),
       scoreGate: () => (s('air', .48), s('bell2', .48, {rate: 1.4})),
       missGate: () => s('dry', .27, {rate: .67}),

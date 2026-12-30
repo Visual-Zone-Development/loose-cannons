@@ -17,6 +17,8 @@ import {
   WEAPONS,
   GATE_BONUS,
   STUN,
+  ESCAPE_DAMAGE,
+  disarmed,
   partAt,
   CLAW_HP,
   types,
@@ -36,10 +38,12 @@ const label = { run: 'Full run', swarm: 'Swarm practice', boss: 'Boss practice' 
 const tips = {
   run: 'Shoot bullseyes and drive through the posts to earn rapid fire for the next fight.',
   swarm: 'Clear three waves. Shoot down coconuts and dodge charges.',
-  boss: 'Break claws or stop the spin. Flank the glowing rear for 4× damage during stuns.'
+  boss: 'Break the left claw to stop grabs or the right to stop sweeps. Either break ends his guard.'
 }
 const feedback = {
   breakClaw: 'Claw broken!',
+  escapeGrip: 'Grip broken!',
+  fling: 'Thrown!',
   lightGate: 'Target hit! Drive between the flags',
   scoreGate: 'Rapid fire +' + GATE_BONUS + 's',
   missGate: 'Gate missed',
@@ -189,12 +193,13 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
         view.shake(event[2] === 'harpoon' ? 0.18 : 0.11)
         buzz(0.13, 0.2, 54)
       }
-      if (['collapse', 'breakClaw', 'slam', 'out', 'hurt'].includes(kind)) {
+      if (['collapse', 'breakClaw', 'slam', 'out', 'hurt', 'grip', 'fling'].includes(kind)) {
         view.shake(kind === 'collapse' ? 0.85 : 0.42)
         buzz(0.48, 0.3, 125)
       }
       if (feedback[kind]) {
         notice = feedback[kind]
+        if (kind === 'breakClaw') notice = event[4] < 0 ? 'Grab disabled • Left side open' : 'Sweep disabled • Right side open'
         if (kind === 'frenzy' && event[3] === 2) notice = 'Phase 2 • Double volleys'
         if (kind === 'scoreGate' && event[3] === 2) notice = 'Time bonus −' + GATE_BONUS + 's'
         if (kind === 'missGate') notice = event[3] ? 'Missed the flags' : 'Shoot the bullseye first'
@@ -332,7 +337,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     ctx.restore()
     if (!stun && q.weak) {
       slab(ctx, p.x - 24, p.y - 50, 48, 24, ink)
-      text('×2', p.x, p.y - 38, 18, gold, 'center')
+      text(disarmed(q) ? '×3' : '×2', p.x, p.y - 38, 18, gold, 'center')
     }
     if (stun) {
       const center = view.towards(q.x + 42 * Math.cos(q.h), q.y + 42 * Math.sin(q.h), 84)
@@ -408,10 +413,14 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     if (w.area === LAGOON && boss) {
       aimMarker(boss)
       slab(ctx, mid - 213, top, 410, 82, ink)
-      text('KING CLAW   /   ' + ['', 'I', 'II', 'III'][boss.phase], mid, top + 20, 24, gold, 'center')
+      text(disarmed(boss) ? 'KING CLAW   /   LAST STAND' : 'KING CLAW   /   ' + ['', 'I', 'II', 'III'][boss.phase], mid, top + 20, 24, gold, 'center')
       bar(mid - 180, top + 38, 360, 13, chip / types.king.hp, gold)
       slab(ctx, mid - 180, top + 38, (360 * boss.hp) / types.king.hp, 13, '#ff442e')
-      if (boss.state === 'stunned') {
+      if (boss.state === 'grip') {
+        slab(ctx, mid - 189, top + 82, 364, 43, '#d52a39')
+        text('GRABBED!   HOLD FIRE   ' + boss.left.toFixed(1) + 's', mid, top + 101, 19, white, 'center')
+        bar(mid - 171, top + 120, 342, 6, boss.stagger / ESCAPE_DAMAGE, gold)
+      } else if (boss.state === 'stunned') {
         slab(ctx, mid - 189, top + 82, 364, 40, gold)
         text('STUNNED  ' + boss.left.toFixed(1) + 's    /    REAR ×4', mid, top + 101, 20, ink, 'center')
         bar(mid - 171, top + 118, 342, 6, boss.left / STUN, white)
@@ -419,7 +428,17 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
       for (let i = 0; i < 2; i++) {
         const hp = boss.parts[i],
           x = mid - 178 + i * 197
-        text(!hp ? 'BROKEN' : i ? 'RIGHT' : 'LEFT', x, top + 67, 13, hp ? white : green)
+        const active =
+          boss.side === (i ? 1 : -1) && ['grab', 'slam', 'sweep'].includes(boss.attack) && ['warn', 'reach', 'grip', 'sweep'].includes(boss.state)
+        text(
+          !hp ? (disarmed(boss) ? '×2 OPEN' : '×1.5 OPEN') : i ? 'SWEEP' : 'GRAB',
+          x,
+          top + 67,
+          13,
+          hp ? (active ? gold : white) : green,
+          'left',
+          62
+        )
         bar(x + 65, top + 63, 89, 7, hp / CLAW_HP, gold)
       }
     } else if (w.area === COVE) {
@@ -474,11 +493,14 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     damageNumbers()
     const warning =
       boss?.boss &&
-      ['warn', 'leap', 'spin'].includes(boss.state) &&
+      ['warn', 'leap', 'spin', 'sweep', 'guard', 'reach', 'grip', 'embedded'].includes(boss.state) &&
       {
         breach: 'Dive! Escape the red circle',
         spin: 'Pearl spiral! Hit his shell to stop it',
-        slam: 'Slam! Shoot the raised claw',
+        grab: boss.state === 'grip' ? 'Fire into the claw before he throws you!' : 'Grab! Dodge across the red lane',
+        sweep: 'Sweep! Get behind him or leave the arc',
+        guard: 'Guard! Break a claw or flank him',
+        slam: boss.state === 'embedded' ? 'Shoot a gap in the shockwave!' : 'Pound! Shoot the raised claw',
         barrage: 'Volley! Shoot the pearls',
         burst: boss.phase > 1 ? 'Double ring! Shoot a gap' : 'Pearl ring! Shoot a gap',
         charge: 'Charge! Dodge sideways'
@@ -487,10 +509,12 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     if (car.spin) tip = w.area === COVE ? 'Wrecked • Restarting wave ' + (w.wave + 1) : 'Wrecked • Restarting King Claw'
     else if (w.time) tip = 'Clear!  ' + time(w.time)
     else if (delay > 0) tip = 'Get ready!'
-    else if (boss?.boss && boss.state === 'stunned') tip = 'Get behind him • Shoot the gold target!'
+    else if (boss?.boss && boss.state === 'stunned')
+      tip = until > w.t && notice.includes('disabled') ? notice : 'Get behind him • Shoot the gold target!'
     else if (warning) tip = warning
     else if (until > w.t) tip = notice
-    else if (w.area === LAGOON) tip = 'Flank the pale shell • Shoot incoming pearls'
+    else if (boss?.boss && disarmed(boss)) tip = 'Shell exposed • Body ×2 • Rear ×3'
+    else if (w.area === LAGOON) tip = 'Left claw grabs • Right claw sweeps'
     else if (w.area) tip = 'Clear the swarm • Shoot incoming coconuts'
     else if (w.targets.some((g) => !g.done && g.leg === w.cleared && g.x > car.s.x && g.x - car.s.x < 950))
       tip = 'Shoot the target • Drive through the flags'

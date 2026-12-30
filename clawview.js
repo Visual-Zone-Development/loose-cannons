@@ -2,7 +2,26 @@
 // live in this scene, including the pools reused when a fight is restarted.
 import { THREE as T, box, cyl, lumpy, painted, glow, solid, toGeometry, SCENERY, createStrip, rnd } from './models.js'
 import { ocean, sailboat } from './beach.js'
-import { AREAS, FINISH, TARGETS, GATE_RADIUS, ROCKS, BRIDGES, PADS, REEFS, JUMP, middle, edge, widthAt } from './claw.js'
+import {
+  partAt,
+  clawPose,
+  SWEEP_REACH,
+  SWEEP_ARC,
+  GRAB_WIDTH,
+  GRAB_REACH,
+  AREAS,
+  FINISH,
+  TARGETS,
+  GATE_RADIUS,
+  ROCKS,
+  BRIDGES,
+  PADS,
+  REEFS,
+  JUMP,
+  middle,
+  edge,
+  widthAt
+} from './claw.js'
 import { createCrab } from './crabmodels.js'
 
 const { sin, cos, PI, abs } = Math
@@ -251,6 +270,20 @@ export function beachRun(scene, C, sun, hemi) {
     [new T.IcosahedronGeometry(17, 2), '#fc294c'],
     [new T.IcosahedronGeometry(7, 1).translate(-6, 12, -7), '#fff4be']
   ])
+  // A fan follows the moving arm, with a bright edge on the current hit line.
+  const fan = put(new T.RingGeometry(65, SWEEP_REACH + 20, 42, 1, -SWEEP_ARC, 2 * SWEEP_ARC).rotateX(-PI / 2), 0, 5, 0, flat(red, 0.29))
+  const rimArc = put(
+    new T.RingGeometry(SWEEP_REACH + 12, SWEEP_REACH + 20, 42, 1, -SWEEP_ARC, 2 * SWEEP_ARC).rotateX(-PI / 2),
+    0,
+    6,
+    0,
+    flat(red, 0.96)
+  )
+  const crest = geometry([
+    [box(42, 10, 22), red],
+    [box(45, 5, 9, 0, 6, -5), cream],
+    [box(28, 5, 7, 0, 6, 6), gold]
+  ])
   const chips = ['#fa5924', '#ffc157', '#e33e31'].map((c, i) => geometry([[new T.IcosahedronGeometry(9, 0).scale(1, 0.36 + i * 0.2, 1.34), c]]))
   let count = 0,
     clock = 0,
@@ -309,6 +342,7 @@ export function beachRun(scene, C, sun, hemi) {
     })
     for (const v of crabs.values()) v.root.visible = false
     count = 0
+    fan.visible = rimArc.visible = false
     if (defeat) {
       defeat.fall += dt / 0.42
       defeat.age += dt
@@ -334,9 +368,34 @@ export function beachRun(scene, C, sun, hemi) {
         mark(x, y, r * 1.3, cream, 0)
         if (tick) puff(x + sin(clock * 45) * r, y + cos(clock * 45) * r, 0, 0, 0.45, r * 0.23, '#fff7da', 6, 68)
       }
-      if (['warn', 'dash', 'leap', 'spin'].includes(q.state)) {
+      if (q.boss && ['warn', 'reach', 'grip', 'guard', 'sweep'].includes(q.state)) {
+        const hands = q.attack === 'guard' ? both : ['grab', 'slam', 'sweep'].includes(q.attack) ? [q.side] : []
+        for (const side of hands) {
+          const p = partAt(q, side)
+          mark(p.x, p.y, 56, q.state === 'grip' ? red : gold, 0.35)
+        }
+      }
+      if (['warn', 'dash', 'leap', 'spin', 'reach', 'guard', 'sweep'].includes(q.state)) {
         const f = 1 - q.left / q.duration
-        if (q.attack === 'charge') mark(x, y, r + 24, red, 0.6, q.h, q.range - (q.state === 'dash' ? q.travel : 0))
+        if (q.attack === 'grab') {
+          const length = GRAB_REACH + q.range * (q.state === 'reach' ? 1 - f : 1)
+          mark(x, y, GRAB_WIDTH, red, 0, q.h, length)
+          mark(x + cos(q.h) * length, y + sin(q.h) * length, GRAB_WIDTH, red, f)
+        } else if (q.attack === 'sweep') {
+          for (const m of [fan, rimArc]) {
+            m.visible = true
+            m.position.set(x, 5, y)
+            m.rotation.y = -q.h
+          }
+          const a = q.h + clawPose(q, q.side).yaw
+          mark(x, y, r, cream, 0, a, SWEEP_REACH, 12)
+          if (tick && q.state === 'sweep') {
+            const p = partAt(q, q.side)
+            puff(p.x, p.y, 0, 0, 0.3, 17, cream, 8, 72)
+          }
+        } else if (q.attack === 'guard') {
+          mark(x, y, 135, gold, 0.3)
+        } else if (q.attack === 'charge') mark(x, y, r + 24, red, 0.6, q.h, q.range - (q.state === 'dash' ? q.travel : 0))
         else if (q.attack === 'breach') {
           const { x: tx, y: ty } = q.target
           mark(tx, ty, q.radius, red, q.state === 'leap' ? 0.5 + f * 0.5 : f * 0.5)
@@ -363,10 +422,11 @@ export function beachRun(scene, C, sun, hemi) {
     for (const m of bombs) m.visible = false
     w.fire.forEach((b, i) => {
       const m = (bombs[i] ??= put(bomb, 0, 0, 0))
-      m.geometry = b.source.boss ? bubble : bomb
+      m.geometry = b.wave ? crest : b.source.boss ? bubble : bomb
+      m.rotation.y = b.wave ? Math.atan2(b.vx, b.vy) : 0
       m.position.set(b.x, 19 + 10 * abs(sin(PI * b.t * 3)), b.y)
       m.visible = true
-      mark(b.x, b.y, 25, red)
+      if (!b.wave) mark(b.x, b.y, 25, red)
       if (tick) puff(b.x, b.y, -b.vx * 0.23, -b.vy * 0.23, 0.22, 6, '#fb6552', 12, 10)
     })
     for (let i = count; i < markers.length; i++) for (const m of Object.values(markers[i])) m.visible = false
@@ -389,6 +449,8 @@ export function beachRun(scene, C, sun, hemi) {
       }
   }
   function effect([kind, x, y, q], burst) {
+    if (kind === 'escapeGrip' || kind === 'exposed') burst(10, x, y, 215, 0.26, 7, [gold, cream], 40)
+    if (kind === 'grip' || kind === 'fling') burst(15, x, y, 255, 0.35, 9, [red, cream, gold], 26)
     if (kind === 'critical') burst(13, x, y, 305, 0.29, 8, [gold, cream, '#ff8c19'], 56)
     if (kind === 'armour') burst(7, x, y, 173, 0.22, 6, ['#65ceff', cream], 42)
     if (kind === 'lightGate' || kind === 'scoreGate') burst(22, x, y, 265, 0.46, 10, [mint, cream, gold], 28)
@@ -420,6 +482,7 @@ export function beachRun(scene, C, sun, hemi) {
     dispose() {
       bomb.dispose()
       bubble.dispose()
+      crest.dispose()
       const materials = new Set()
       scene.traverse((m) => {
         m.geometry?.dispose()
