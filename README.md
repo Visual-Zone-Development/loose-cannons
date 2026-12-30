@@ -3,7 +3,7 @@
 A small top-down racer, played on a Steam Deck through PushPlay: drift for a boost, wreck rivals with twin blasters. Cups, single races, and battles for the crown,
 against up to three rivals, the computer's or other people online. What it is for and what is still undecided is in [DESIGN.md](DESIGN.md).
 
-**Challenge → King Claw’s Revenge** is a solo Palm Bay time trial. Race through Crab Cove, clear three waves, take the boardwalk jump and beat King Claw to open the finish straight. Shoot his raised claw to interrupt a slam, bait a charge into the rocks and flank him for double damage on the winding key. Shoot incoming coconuts before they land.
+**Challenge → King Claw’s Revenge** is a solo Palm Bay time trial. Race through Crab Cove, clear three waves, take the boardwalk jump and beat King Claw to open the finish straight. The minimap previews bends, reefs and orange boost strips. Hold fire for continuous twin blasters. Shoot incoming coconuts and pearls, interrupt raised claws, and bait charges into rocks. King Claw’s pale rear shell takes double damage. Watch for a second ring in phases two and three. A wreck restarts the current wave or boss fight while the clock keeps running.
 
 Try the full run or start either fight from the Challenge menu. Press R or release Select to retry. For direct playtesting, append `?challenge=menu`, `?challenge=run`, `?challenge=swarm` or `?challenge=boss` to the game URL. The challenge has its own timer and leaves race records alone.
 

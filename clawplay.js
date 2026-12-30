@@ -2,8 +2,8 @@
 import { DT, clamp } from './sim.js'
 import { createMenu } from './menu.js'
 import { readKeys, readPad, controlLine } from './controls.js'
-import { drawRing, drawHealth } from './gunmarks.js'
-import { COVE, LAGOON, JUMP, FINISH, middle, newChallenge, tickChallenge } from './claw.js'
+import { drawHealth } from './gunmarks.js'
+import { COVE, LAGOON, JUMP, FINISH, middle, widthAt, PADS, REEFS, ROCKS, SECTIONS, CLAW_HP, types, newChallenge, tickChallenge } from './claw.js'
 
 const ink = '#1b1533',
   gold = '#ffce27',
@@ -15,16 +15,16 @@ const time = (t) => {
 }
 const label = { run: 'Full run', swarm: 'Swarm practice', boss: 'Boss practice' }
 const tips = {
-  run: 'Race the beach. Clear both arenas. Beat the clock.',
-  swarm: 'Defeat 12 crabs. Shoot coconuts in flight.',
-  boss: 'Shoot raised claws. Drift behind him for double damage.'
+  run: 'Thread the reefs and hit the orange boosts. Hold fire for continuous shots.',
+  swarm: 'Clear three waves. Shoot down coconuts and dodge charges.',
+  boss: 'Shoot raised claws and incoming pearls. Flank the pale shell for double damage.'
 }
 const feedback = {
   breakClaw: 'Claw broken!',
-  stagger: 'Stunned! Aim for the key',
-  critical: 'Key hit ×2',
+  stagger: 'Stunned! Flank the soft shell',
+  critical: 'Soft shell ×2',
   dodge: 'Close call!',
-  frenzy: 'Frenzy!',
+  frenzy: 'Phase 3 • Frenzy!',
   unlocked: 'Clear! Boost through the gate',
   jump: 'Boardwalk jump!'
 }
@@ -49,9 +49,10 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
   function open() {
     reset('boss')
     page = 'choose'
+    w.mode = 'preview'
     const crab = w.enemies[0]
     Object.assign(crab, { age: 3, state: 'walk', h: 2.38 })
-    cam = { x: crab.x - 151, y: -24, z: 1.92 }
+    cam = { x: crab.x - 162, y: -26, z: 1.64 }
     buttons([...Object.entries(label), ['back', 'Back to title']])
   }
   function start(mode) {
@@ -128,17 +129,17 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
         buzz(0.48, 0.3, 125)
       }
       if (feedback[kind] && !(kind === 'stagger' && (w.area !== LAGOON || (notice === feedback.breakClaw && w.t < until)))) {
-        notice = feedback[kind]
+        notice = kind === 'frenzy' && event[3] === 2 ? 'Phase 2 • Double volleys' : feedback[kind]
         until = w.t + (kind === 'critical' ? 0.5 : 1.35)
       }
     }
     const blend = 1 - Math.exp(-dt * 5)
     const arena = w.area || (w.time && w.mode !== 'run')
-    const tx = arena ? s.x * 0.69 + (w.area || s.x) * 0.31 : s.x + 210
-    const ty = arena ? s.y * 0.69 : middle(s.x + 165) * 0.54 + s.y * 0.46
+    const tx = arena ? s.x * 0.55 + (w.area || s.x) * 0.45 : s.x + 188
+    const ty = arena ? s.y * 0.55 : middle(s.x + 240) * 0.5 + s.y * 0.5
     cam.x += (tx - cam.x) * blend
     cam.y += (ty - cam.y) * blend
-    cam.z += ((arena ? 0.83 : 1) - cam.z) * blend
+    cam.z += ((arena ? 0.74 : 0.89) - cam.z) * blend
   }
   const text = (str, x, y, size, colour = white, align = 'left', max = 540) =>
     write(ctx, str, x, y, { size, colour, align, max, face: 'Race Black', fixed: true })
@@ -147,13 +148,90 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     slab(ctx, x, y, wide, h, '#544568')
     if (ratio > 0) slab(ctx, x, y, wide * ratio, h, colour)
   }
+  // Zoom into the next stretch rather than flattening 3.4 km into a straight line.
+  // In an arena the map switches to the entire basin and shows flanking threats.
+  function minimap(car) {
+    const { w: width, h, safe } = fit
+    const s = car.s,
+      arena = w.area
+    const wide = arena ? 183 : 272,
+      high = arena ? 136 : 137
+    const left = width - safe.right - wide - 22,
+      top = h - safe.bottom - high - 22
+    const start = arena ? arena - 910 : clamp(s.x - 620, 0, FINISH - 3400)
+    const end = start + (arena ? 1820 : 3400)
+    const scale = (wide - 16) / (end - start)
+    const X = (x) => left + 8 + (x - start) * scale,
+      Y = (y) => top + high * 0.5 + y * scale
+    ctx.save()
+    ctx.beginPath()
+    ctx.roundRect(left, top, wide, high, 14)
+    ctx.fillStyle = ink + 'ed'
+    ctx.fill()
+    ctx.clip()
+    ctx.beginPath()
+    for (const sign of [-1, 1]) {
+      for (let i = 0; i <= 88; i++) {
+        const x = start + ((end - start) * (sign === -1 ? i : 88 - i)) / 88
+        ctx.lineTo(X(x), Y(middle(x) + sign * widthAt(x)))
+      }
+    }
+    ctx.closePath()
+    ctx.fillStyle = '#795c58'
+    ctx.fill()
+    ctx.lineWidth = 1.7
+    ctx.strokeStyle = '#ffcd90'
+    ctx.stroke()
+    function dot(p, r, colour) {
+      ctx.beginPath()
+      ctx.arc(X(p.x), Y(p.y), r, 0, Math.PI * 2)
+      ctx.fillStyle = colour
+      ctx.fill()
+      ctx.lineWidth = 1.6
+      ctx.strokeStyle = ink
+      ctx.stroke()
+    }
+    for (const p of [...ROCKS, ...REEFS]) if (p.x > start && p.x < end) dot(p, p.r * scale, '#c5a4ba')
+    for (const pad of PADS) if (!w.used.has(pad) && pad.x > start && pad.x < end) dot(pad, 4, '#ff9326')
+    if (!arena) {
+      for (const x of [COVE - 680, LAGOON - 680, FINISH])
+        if (x >= start && x <= end) {
+          ctx.fillStyle = white
+          ctx.fillRect(X(x) - 2, Y(-210), 4, 420 * scale)
+        }
+    }
+    for (const q of w.enemies) dot(q, q.boss ? 9 : 5, '#ff394c')
+    ctx.translate(X(s.x), Y(s.y))
+    ctx.rotate(s.h)
+    ctx.beginPath()
+    ctx.moveTo(10, 0)
+    ctx.lineTo(-7, 7)
+    ctx.lineTo(-4, 0)
+    ctx.lineTo(-7, -7)
+    ctx.closePath()
+    ctx.fillStyle = green
+    ctx.strokeStyle = ink
+    ctx.lineWidth = 2
+    ctx.fill()
+    ctx.stroke()
+    ctx.restore()
+    if (!arena) {
+      const name = SECTIONS.find(([x]) => x >= s.x)?.[1] ?? 'FINISH'
+      slab(ctx, left + 8, top - 21, wide - 16, 26, ink)
+      text(name, left + wide / 2, top - 8, 15, white, 'center')
+      ctx.fillStyle = '#655677'
+      ctx.fillRect(left + 12, top + high - 9, wide - 24, 4)
+      ctx.fillStyle = green
+      ctx.fillRect(left + 12, top + high - 9, (wide - 24) * Math.min(1, s.x / FINISH), 4)
+    }
+  }
   function hud() {
     const { w: width, h, safe } = fit,
       mid = width / 2,
       top = safe.top + 24
     const car = w.cars[0],
       at = view.carAt(0)
-    drawRing(ctx, car, at)
+    minimap(car)
     drawHealth(ctx, car, at)
     ui.pauseButton(ctx, pauseButton())
     slab(ctx, safe.left + 24, top, 218, 78, ink)
@@ -164,13 +242,13 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     text(input.mode === 'gamepad' ? 'Select to retry' : 'R to retry', safe.left + 40, top + 93, 15, ink)
     if (w.area === LAGOON && boss) {
       slab(ctx, mid - 213, top, 410, 82, ink)
-      text('KING CLAW', mid, top + 20, 24, gold, 'center')
-      bar(mid - 180, top + 38, 360, 13, boss.hp / 640, '#ff442e')
+      text('KING CLAW   /   ' + ['', 'I', 'II', 'III'][boss.phase], mid, top + 20, 24, gold, 'center')
+      bar(mid - 180, top + 38, 360, 13, boss.hp / types.king.hp, '#ff442e')
       for (let i = 0; i < 2; i++) {
         const hp = boss.parts[i],
           x = mid - 178 + i * 197
         text(!hp ? 'BROKEN' : i ? 'RIGHT' : 'LEFT', x, top + 67, 13, hp ? white : green)
-        bar(x + 65, top + 63, 89, 7, hp / 96, gold)
+        bar(x + 65, top + 63, 89, 7, hp / CLAW_HP, gold)
       }
     } else if (w.area === COVE) {
       slab(ctx, mid - 198, top, 380, 61, ink)
@@ -207,28 +285,29 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
         ctx.fillStyle = gold
         ctx.fill()
         ctx.restore()
-      } else if (!q.boss && q.age >= 0) bar(x - 25, y - 46, 50, 5, q.hp / { snap: 32, lob: 48, shell: 64 }[q.kind], '#ff5236')
+      } else if (!q.boss && q.age >= 0) bar(x - 25, y - 46, 50, 5, q.hp / types[q.kind].hp, '#ff5236')
     }
     const warning =
       boss?.boss &&
       boss.state === 'warn' &&
       {
         slam: 'Slam! Shoot the raised claw',
-        barrage: 'Volley! Shoot the coconuts',
+        barrage: 'Volley! Shoot the pearls',
+        burst: boss.phase > 1 ? 'Double ring! Shoot a gap' : 'Pearl ring! Shoot a gap',
         charge: 'Charge! Dodge sideways'
       }[boss.attack]
     let tip = ''
-    if (car.spin) tip = 'Rebuilding…'
+    if (car.spin) tip = w.area === COVE ? 'Wrecked • Restarting wave ' + (w.wave + 1) : 'Wrecked • Restarting King Claw'
     else if (w.time) tip = 'Clear!  ' + time(w.time)
     else if (delay > 0) tip = 'Get ready!'
     else if (warning) tip = warning
     else if (until > w.t) tip = notice
-    else if (w.area === LAGOON) tip = 'Break the claws or flank the gold key'
+    else if (w.area === LAGOON) tip = 'Flank the pale shell • Shoot incoming pearls'
     else if (w.area) tip = 'Clear the swarm • Shoot incoming coconuts'
-    else if (w.t < 4) tip = controlLine(save.data.style, true)
+    else if (w.t < 4) tip = 'Drift around the reefs • Orange strips boost speed'
     else if (car.s.x > JUMP - 930 && car.s.x < JUMP) tip = 'Boardwalk jump ahead'
     if (tip) {
-      const wide = Math.min(width - 80, Math.max(226, tip.length * 13 + 54))
+      const wide = Math.min(width - 2 * safe.right - (w.area ? 440 : 630), Math.max(226, tip.length * 13 + 54))
       slab(ctx, mid - wide / 2, h - 76 - safe.bottom, wide, 49, ink + 'ea')
       text(tip, mid, h - 50 - safe.bottom, 21, gold, 'center', wide - 34)
     }
@@ -259,6 +338,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     } else {
       text(page === 'pause' ? 'PAUSED' : 'CLEARED!', x, top + 97, 58)
       text(time(w.t), x, top + 162, 55, gold)
+      if (w.wrecks) text('WRECKS  ' + w.wrecks, x + 290, top + 162, 17, white)
       const times = Object.entries(w.splits).map(([name, t]) => name.toUpperCase() + ' ' + t.toFixed(2) + 's')
       text(times.join('   /   ') || label[w.mode], x, top + 229, 20, green, 'left', 510)
     }

@@ -1,237 +1,347 @@
-// Hinged die-cast toys. The pivots and claw centres are in the same local
-// coordinates as the hit tests. +x points out between the eyes.
-import { THREE as T, box, cyl, createEnamel, painted } from './models.js'
+// Fiddler, reef and swimming crabs. Local +x is the face, z runs across the shell.
+import { THREE as T } from './models.js'
 import { casting } from './huntermodels.js'
-import { extension } from './claw.js'
 import { clamp } from './sim.js'
+import { extension } from './claw.js'
 
-const red = '#ee3029',
-  ink = '#201830',
-  gold = '#ffb620',
-  white = '#fff4d8'
-const steel = '#aebdd4',
-  black = '#111529',
-  dark = '#50304a'
 const { sin, cos, PI } = Math
-const egg = (x, y, z, a, b = a, c = a) => new T.SphereGeometry(1, 16, 10).scale(a, b, c).translate(x, y, z)
-const ring = (x, y, z, r, w) => new T.TorusGeometry(r, w, 6, 20).rotateX(PI / 2).translate(x, y, z)
-const rod = (a, b, r) => new T.TubeGeometry(new T.LineCurve3(new T.Vector3(...a), new T.Vector3(...b)), 1, r, 8)
-const sides = [-1, 1]
-const paints = { king: red, lob: '#ffc228', snap: '#ff631c', shell: '#1b80e5' }
-
-function gear(x, y, z, r) {
-  const p = [
-    [cyl(r, r, 5, 16, x, y, z), gold],
-    [cyl(r * 0.5, r * 0.5, 6, 12, x, y, z), dark]
-  ]
-  for (let i = 0; i < 8; i++)
-    p.push([
-      box(0.4 * r, 5, 0.45 * r, r, 0, 0)
-        .rotateY((PI * i) / 4)
-        .translate(x, y, z),
-      gold
-    ])
-  return p
+const sides = [-1, 1],
+  cream = '#ffdf97',
+  black = '#1b1021',
+  ivory = '#fff3d4'
+const palette = {
+  king: ['#bf2616', '#fa5824', '#741529', '#ffa144'],
+  snap: ['#ff6e13', '#ffa326', '#a82a15', '#ffdf5b'],
+  lob: ['#b53964', '#f7837b', '#591638', '#fff1ac'],
+  shell: ['#136579', '#21b4c2', '#0b314d', '#99ece0']
 }
-export function toy(kind) {
-  const boss = kind === 'king',
-    colour = paints[kind],
-    enamel = createEnamel()
-  const root = new T.Group(),
-    pivot = new T.Group()
-  root.add(pivot)
-  const part = (parts, paint = enamel, parent = pivot) => {
-    const m = casting(parts, paint)
-    parent.add(m)
-    return m
-  }
-  const shell = [
-    [egg(0, 38, 0, 81, 41, 87), ink],
-    [egg(0, 49, 0, 83, 42, 88), colour],
-    [egg(28, 34, 0, 63, 24, 68), white],
-    [egg(57, 55, 0, 35, 21, 51), black]
-  ]
-  // Paint ribbons that follow the dome.
-  for (const s of sides) {
-    const arc = new T.SphereGeometry(1, 24, 6, 0, 2 * PI, 1.07, 0.15)
-    shell.push([
-      arc
-        .rotateX((s * PI) / 2)
-        .scale(84, 43, 89)
-        .translate(0, 49, 0),
-      white
-    ])
-    for (const x of [-46, 0, 46]) {
-      const z = s * (x ? 60 : 75)
-      shell.push([cyl(6, 6, 5, 10, x, 68, z), steel], [box(7, 1, 2, x, 71, z), ink])
+const ball = (x, y, z, a, b = a, c = a) => new T.SphereGeometry(1, 16, 10).scale(a, b, c).translate(x, y, z)
+const vec = (p) => new T.Vector3(...p)
+// Taper each segment from a fleshy joint to a fine point.
+function limb(a, b, r, s) {
+  const v = vec(b).sub(vec(a)),
+    mid = vec(a).addScaledVector(v, 0.5)
+  return new T.CylinderGeometry(s, r, v.length(), 9)
+    .applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), v.normalize()))
+    .translate(...mid)
+}
+function curve(points, radii) {
+  const path = new T.CatmullRomCurve3(points.map(vec)),
+    n = 12
+  const g = new T.TubeGeometry(path, n, 1, 9, false),
+    p = g.attributes.position
+  for (let i = 0; i <= n; i++) {
+    const t = (i / n) * (radii.length - 1),
+      k = Math.min(radii.length - 2, Math.floor(t))
+    const radius = radii[k] + (radii[k + 1] - radii[k]) * (t - k),
+      center = path.getPointAt(i / n)
+    for (let j = 0; j < 10; j++) {
+      const index = i * 10 + j
+      p.setXYZ(index, ...new T.Vector3().fromBufferAttribute(p, index).sub(center).multiplyScalar(radius).add(center))
     }
   }
-  if (kind === 'shell') {
-    shell.push([egg(-23, 72, 0, 69, 46, 65), '#2354b5'], [ring(-24, 106, 0, 38, 6), steel], [ring(-24, 117, 0, 17, 6), white])
+  g.computeVertexNormals()
+  return g
+}
+function chitin() {
+  const m = new T.MeshPhongMaterial({ vertexColors: true, shininess: 24, specular: '#55413a' })
+  m.userData.kind = 'rigid'
+  return m
+}
+export function createCrab(kind) {
+  const boss = kind === 'king',
+    swimmer = kind === 'shell',
+    lobber = kind === 'lob'
+  const [base, bright, dark, spot] = palette[kind]
+  const skin = chitin(),
+    root = new T.Group(),
+    body = new T.Group()
+  root.add(body)
+  const part = (parts, material = skin, parent = body) => {
+    const mesh = casting(parts, material)
+    parent.add(mesh)
+    return mesh
   }
-  if (kind === 'lob') {
-    shell.push([cyl(38, 43, 48, 16, -15, 96, 0), ink], [ring(-15, 121, 0, 37, 6), steel], [egg(-15, 119, 0, 31), '#874129'])
+  // Fluted lateral margins and a shallow central groove in the carapace.
+  const carapace = new T.SphereGeometry(1, 40, 24)
+  const pos = carapace.attributes.position
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i),
+      y = pos.getY(i),
+      z = pos.getZ(i)
+    const ridge = sin(17 * x + z * z * 9) * 1.35 - 4 * Math.exp(-70 * z * z)
+    pos.setXYZ(i, 69 * x + 6 * z * z, 44 + (swimmer ? 49 : 36) * y + ridge * y, 95 * z * (1 + 0.2 * x + 0.05 * Math.cos(13 * x)))
   }
-  const body = part(shell)
+  carapace.computeVertexNormals()
+  const shell = [
+    [ball(-6, 28, 0, 65, 23, 88), dark],
+    [ball(1, 35, 0, 68, 22, 97), bright],
+    [carapace, base],
+    [ball(50, 33, 0, 23, 16, 54), cream],
+    [ball(65, 35, 0, 10, 10, 23), dark]
+  ]
   const legs = [],
-    claws = [],
-    eyes = []
-  for (const s of sides) {
-    for (let i = -1; i <= 1; i++) {
-      const knee = [i * 21, 13, s * 46],
-        foot = [i * 28, -25, s * 66]
+    eyes = [],
+    claws = []
+  for (const side of sides) {
+    const s = side
+    // Small mouthparts, feelers and black compound eyes on short eyestalks.
+    shell.push(
+      [ball(70, 36, 10 * s, 9, 8, 8), bright],
+      [
+        curve(
+          [
+            [64, 48, s * 15],
+            [78, 53, s * 18],
+            [98, 56, s * 29]
+          ],
+          [2.1, 1.4, 0.25]
+        ),
+        cream
+      ]
+    )
+    const eye = part([
+      [limb([0, 0, 0], [10, 18, 2 * s], 8, 6), bright],
+      [ball(11, 20, 2 * s, 10, 12, 10), black],
+      [ball(16, 26, 6 * s, 3.1), ivory]
+    ])
+    eye.position.set(53, 55, s * 35)
+    eyes.push(eye)
+    for (let i = 0; i < 6; i++) {
+      const x = 47 - 14 * i,
+        z = (83 - i * i * 1.14) * s
+      const len = (boss ? 20 : 11) + (swimmer && i === 2 ? 20 : 0)
+      shell.push([limb([x, 43, z * 0.87], [x + 7 - i * 3, 48, z + len * s], 12, 0.6), bright])
+    }
+    for (let i = 0; i < 4; i++) {
+      const z = 15 + i * 13
+      const lift = (x, z) => {
+        let u = x / 69,
+          v = z / 95
+        for (let i = 0; i < 4; i++) {
+          u = (x - 6 * v * v) / 69
+          v = z / (95 * (1 + 0.2 * u + 0.05 * cos(13 * u)))
+        }
+        return 44 + ((swimmer ? 49 : 36) + sin(17 * u + v * v * 9) * 1.35 - 4 * Math.exp(-70 * v * v)) * Math.sqrt(Math.max(0, 1 - u * u - v * v))
+      }
+      const a = -42 + i * 3,
+        b = 39 - i * 2
+      const trail = [a, -25, 2, 24, b].map((x) => [x, lift(x, z + 4 * cos(x / 18)) - 0.4, s * (z + 4 * cos(x / 18))])
+      shell.push([curve(trail, [0.2, 1.6, 2.5, 1.4, 0.15]), i % 2 ? dark : bright])
+      for (let j = 0; j < 4; j++) {
+        const x = -42 + 23 * j + sin(i * 7 + j) * 6,
+          h = z + 9 * cos(i * 2 + j)
+        const r = (swimmer ? 6 : 3.8) + 1.6 * cos(i + 2 * j)
+        shell.push([ball(x, lift(x, h) - 0.3, h * s, r, 2, r * 0.8), i % 2 ? spot : bright])
+      }
+    }
+    // Four pairs of walking legs, last pair flattened into paddles on the swimmer.
+    for (let i = 0; i < 4; i++) {
+      const offset = 1 - i,
+        paddle = swimmer && i === 3
+      const knee = [offset * 18, 22, (77 - i * 4) * s],
+        ankle = [offset * 35, 4, (100 - i * 6) * s],
+        tip = [offset * 44 - 9, -27, (113 - i * 6) * s]
       const leg = part([
-        [rod([0, 0, 0], knee, 9), steel],
-        [rod(knee, foot, 8), colour],
-        [egg(...knee, 12), ink],
-        [egg(...foot, 10, 6, 9), dark],
-        [cyl(6, 6, 6, 10, knee[0], 24, knee[2]), gold]
+        [limb([0, 0, 0], knee, 13, 9), base],
+        [ball(...knee, 10), bright],
+        [limb(knee, ankle, 9, 7), bright],
+        [ball(...ankle, 7), dark],
+        [limb(vec(ankle).lerp(vec(tip), 0.5).toArray(), tip, 3.8, 0.4), dark],
+        [limb(ankle, vec(ankle).lerp(vec(tip), 0.55).toArray(), 7.4, 4.0), bright],
+        ...(paddle ? [[ball(...tip, 21, 5, 12), spot]] : [])
       ])
-      leg.position.set(i * 39 - 11, 29, s * 54)
+      leg.position.set(25 - 23 * i, 30, (53 - i * 4) * s)
       legs.push(leg)
     }
-    const eye = part([
-      [cyl(6, 8, 39, 8, 0, -27, 0), steel],
-      [ring(0, -22, 0, 9, 3), ink],
-      [egg(0, 0, 0, 23), ink],
-      [egg(2, 3, 0, 21), white],
-      [egg(12, 14, 0, 12), black],
-      [egg(13, 23, -4, 4), '#ffffff']
-    ])
-    eye.position.set(58, 93, s * 32)
-    eyes.push(eye)
-    const paint = createEnamel()
-    const forearm = part([[cyl(12, 12, 1, 10), steel]], paint)
-    const pincer = part(
+    const material = chitin()
+    const upper = part([[limb([0, -0.5, 0], [0, 0.5, 0], 14, 10), base]], material)
+    const elbow = part(
       [
-        [egg(0, 0, 0, 38, 29, 37), colour],
-        [egg(27, 1, s * 21, 34, 22, 18), colour],
-        [egg(50, 1, s * 14, 13, 13, 12), white],
-        [cyl(14, 14, 4, 14, -8, 28, 0), ink],
-        [cyl(10, 10, 5, 12, -8, 31, 0), gold],
-        [box(12, 2, 3, -8, 34, 0), ink],
-        [ring(-8, 29, 0, 14, 2.5), steel]
+        [ball(0, 0, 0, 14), bright],
+        [limb([0, 0, 0], [0, 8, s * 22], 9, 0.1), base]
       ],
-      paint
+      material
     )
+    const forearm = part([[limb([0, -0.5, 0], [0, 0.5, 0], 11, 16), bright]], material)
+    const palm = [
+      [ball(0, 0, 0, 37, 28, 33), base],
+      [ball(4, 7, 3 * s, 32, 24, 28), bright],
+      [
+        curve(
+          [
+            [9, 0, 18 * s],
+            [36, 1, 28 * s],
+            [64, 3, 21 * s],
+            [79, 5, 4 * s]
+          ],
+          [15, 13, 7, 0.3]
+        ),
+        base
+      ],
+      [
+        curve(
+          [
+            [52, 2, 26 * s],
+            [68, 4, 18 * s],
+            [79, 5, 4 * s]
+          ],
+          [9, 5, 0.3]
+        ),
+        dark
+      ]
+    ]
+    for (let j = 0; j < 4; j++) {
+      const a = j * 10
+      palm.push(
+        [limb([30 + a, 1, 21 * s], [33 + a, 1, (8 - j * 0.7) * s], 5, 0.7), cream],
+        [ball(-15 + a, 29 - 0.03 * (a - 16) ** 2, 6 * s, 3.8, 2.7, 2.9), spot],
+        [limb([-18 + a, 9, 23 * s], [-16 + a, 13, 37 * s], 6, 0.4), bright]
+      )
+    }
+    const pincer = part(palm, material)
     const thumb = part(
       [
-        [egg(21, 0, 0, 30, 19, 15), colour],
-        [egg(42, 0, s * 6, 12), white]
+        [
+          curve(
+            [
+              [0, 0, 0],
+              [22, 3, -10 * s],
+              [41, 4, -7 * s],
+              [55, 3, 4 * s]
+            ],
+            [14, 12, 7, 0.2]
+          ),
+          bright
+        ],
+        [
+          curve(
+            [
+              [35, 4, -9 * s],
+              [47, 4, -4 * s],
+              [55, 3, 4 * s]
+            ],
+            [8, 5, 0.2]
+          ),
+          dark
+        ],
+        [limb([20, 0, -6 * s], [22, 0, 10 * s], 6, 0.5), cream]
       ],
-      paint,
+      material,
       pincer
     )
-    thumb.position.set(3, 1, -22 * s)
-    const cuff = part([
-      [egg(0, 0, 0, 20), ink],
-      [cyl(17, 18, 14, 10, 0, 10, 0), gold],
-      ...[-9, 0, 9].map((x) => [box(4, 2, 21, x, 17, 0).rotateY(0.35), ink])
-    ])
-    cuff.position.set(30, 38, s * 69)
-    claws.push({ s, pincer, forearm, thumb, paint })
+    thumb.position.set(16, 3, -13 * s)
+    pincer.scale.setScalar(boss ? 1.06 : kind === 'snap' && s === 1 ? 1.34 : 0.84)
+    claws.push({ s, upper, elbow, forearm, pincer, thumb, material })
   }
-  let crown, key, patch, cracks
-  if (boss) {
-    const points = [
-      [cyl(28, 24, 14, 12), gold],
-      [ring(0, -6, 0, 24, 4), white],
-      [egg(0, 9, 0, 22, 13, 22), '#ae1947']
-    ]
-    for (let i = 0; i < 6; i++) {
-      const x = 24 * cos((i * PI) / 3),
-        z = 24 * sin((i * PI) / 3)
-      points.push([cyl(1, 10, 23, 5, x, 14, z), gold], [egg(x, 26, z, 4), gold])
-    }
-    crown = part(points)
-    crown.position.set(3, 99, 0)
-    key = part([
-      [cyl(18, 20, 9, 14), ink],
-      [cyl(7, 7, 30, 12, 0, 16, 0), gold],
-      ...sides.flatMap((s) => [
-        [ring(0, 34, s * 17, 16, 6), gold],
-        [ring(0, 36, s * 17, 16, 2), white]
-      ])
-    ])
-    key.position.set(-90, 57, 0)
+  const carapaceMesh = part(shell)
+  const vulnerable =
+    boss &&
     part([
-      [rod([-53, 45, 0], [-93, 45, 0], 14), steel],
-      [ring(-88, 54, 0, 21, 3), ink]
+      [ball(-60, 43, 0, 20, 16, 32), '#ffb51c'],
+      [ball(-68, 51, 0, 15, 11, 23), cream],
+      ...[-1, 0, 1].map((i) => [ball(-71, 60, 11 * i, 7, 4, 3), '#ff7520'])
     ])
-    patch = part([[egg(-27, 85, 28, 24, 7, 23), ink], ...gear(-27, 92, 28, 13), ...gear(-49, 85, 14, 9)], painted)
-    cracks = part([
-      [rod([18, 88, -20], [5, 91, -35], 2.6), ink],
-      [rod([5, 91, -35], [-18, 81, -50], 2.5), ink],
-      [rod([5, 91, -35], [6, 89, -54], 2), ink],
-      [egg(-42, 84, -15, 9, 2, 6), steel]
+  const cracks =
+    boss &&
+    part([
+      [
+        curve(
+          [
+            [29, 75, 8],
+            [8, 81, 20],
+            [0, 81, 11],
+            [-28, 76, 20],
+            [-41, 70, 17]
+          ],
+          [0.4, 2.4, 3, 2, 0.5]
+        ),
+        dark
+      ],
+      [
+        curve(
+          [
+            [8, 81, 20],
+            [4, 77, 37],
+            [17, 72, 54]
+          ],
+          [2.4, 2, 0.3]
+        ),
+        dark
+      ]
     ])
-  }
+  const coconut =
+    lobber &&
+    part([
+      [ball(0, 0, 0, 32), '#633324'],
+      [ball(10, 25, 3, 6), black],
+      [ball(-4, 30, 8, 5), black],
+      [ball(2, 31, -7, 4), black]
+    ])
   const shadow = new T.Mesh(
     new T.CircleGeometry(1, 32).rotateX(-PI / 2),
-    new T.MeshBasicMaterial({ color: ink, opacity: 0.32, transparent: true, depthWrite: false })
+    new T.MeshBasicMaterial({ color: black, opacity: 0.28, transparent: true, depthWrite: false })
   )
-  shadow.position.y = 3
-  shadow.scale.set(94, 1, 107)
+  shadow.position.y = 2
+  shadow.scale.set(87, 1, 107)
   root.add(shadow)
-  const scale = boss ? 1 : kind === 'snap' ? 0.32 : 0.42
-  root.scale.setScalar(scale)
+  root.scale.setScalar(boss ? 1 : kind === 'snap' ? 0.35 : 0.43)
   const up = new T.Vector3(0, 1, 0),
-    shoulder = new T.Vector3(),
-    v = new T.Vector3()
+    v = new T.Vector3(),
+    shoulder = new T.Vector3()
+  function segment(mesh, a, b) {
+    v.subVectors(b, a)
+    mesh.position.copy(a).addScaledVector(v, 0.5)
+    mesh.scale.y = v.length()
+    mesh.quaternion.setFromUnitVectors(up, v.normalize())
+  }
   function pose(q, calm) {
+    const rise = q.state === 'rise' ? clamp(q.age / (boss ? 2 : 0.52), 0, 1) : 1
+    const warn = q.state === 'warn',
+      stunned = q.state === 'stunned',
+      fall = q.fall || 0
+    const t = q.age * (q.state === 'dash' ? 31 : q.state === 'walk' ? 15 : 4)
     root.visible = q.age >= 0
     root.position.set(q.x, 1, q.y)
     root.rotation.y = -q.h
-    const rising = q.state === 'rise',
-      rise = rising ? clamp(q.age / (boss ? 2 : 0.52), 0, 1) : 1
-    const stride = q.state === 'dash' ? 48 : q.state === 'walk' ? 18 : 3
-    const w = q.age * stride,
-      warn = q.state === 'warn',
-      stunned = q.state === 'stunned'
-    const bounce = rising ? -119 * (1 - clamp((rise - 0.32) * 2, 0, 1)) + 54 * sin(PI * clamp((rise - 0.55) / 0.45, 0, 1)) : 0
-    pivot.position.y = bounce + (calm ? 0 : 2 * sin(w)) - (stunned ? 12 : warn ? 6 : 0)
-    pivot.rotation.z = stunned ? -0.14 : calm ? 0 : -q.hit * 0.75
-    shadow.visible = rise > 0.45
-    enamel.emissive.setRGB(1, 0.52, 0.27).multiplyScalar(calm || q.ping ? 0 : q.hit * 7)
+    body.position.y = -85 * (1 - rise) + 19 * sin(PI * rise) + (calm ? 0 : 2 * sin(t)) - (stunned ? 12 : warn ? 6 : 0) - fall * 32
+    body.rotation.z = stunned ? -0.13 : calm ? 0 : -q.hit * 0.74
+    body.rotation.x = fall * (calm ? 0.3 : 1.3)
+    shadow.visible = rise > 0.4
+    skin.emissive.setRGB(1, 0.42, 0.11).multiplyScalar(calm || q.ping ? 0 : q.hit * 6)
     for (const [i, leg] of legs.entries()) {
-      const beat = w + PI * (i % 2)
-      leg.rotation.x = (i < 3 ? -1 : 1) * 0.28 * Math.max(0, sin(beat))
-      leg.rotation.y = 0.25 * cos(beat)
+      const beat = t + PI * ((i + Math.floor(i / 4)) % 2)
+      leg.rotation.x = (i < 4 ? 1 : -1) * (0.19 * Math.max(0, sin(beat)) + fall * 0.85)
+      leg.rotation.y = 0.18 * cos(beat)
     }
-    for (const [i, eye] of eyes.entries()) {
-      eye.position.y = 93 + (rising ? Math.max(0, 1 - rise * 2) * 100 : 0) + (calm ? 0 : 4 * sin(w * 0.55 + i) + q.hit * 85)
-      eye.rotation.z = stunned ? -0.5 : 0.1 * sin(w * 0.4)
-    }
-    for (const [i, { s, forearm, pincer, thumb, paint }] of claws.entries()) {
-      forearm.visible = pincer.visible = !boss || q.parts[i] > 0
+    for (const eye of eyes) eye.rotation.z = stunned ? -0.66 : 0.12 * sin(t * 0.36)
+    for (const [i, { s, upper, elbow, forearm, pincer, thumb, material }] of claws.entries()) {
+      upper.visible = elbow.visible = forearm.visible = pincer.visible = !boss || q.parts[i] > 0
       const slam = q.attack === 'slam' && q.side === s
-      const swing = extension(q, s)
-      const lift = warn && (slam || !boss) ? 1 - swing : 0
-      pincer.position.set(76 + sin(w * 0.35) * 4, 48 + lift * 73 + 4 * sin(w * 0.58 + s), s * 92)
-      if (swing) pincer.position.lerp(v.set(hypot2(q, q.target), 31, 0), swing)
-      if (rising) pincer.position.y += s > 0 ? 30 : 6
-      pincer.rotation.y = s * (0.15 + lift * 0.42)
-      thumb.rotation.y = s * (warn ? 1.05 : 0.28 + 0.28 * sin(w * 1.3))
-      paint.emissive.setRGB(1, 0.3, 0.08).multiplyScalar((!calm && q.ping === s ? q.hit * 8 : 0) + lift * 0.43)
-      shoulder.set(30, 38, s * 69)
-      v.subVectors(pincer.position, shoulder)
-      forearm.position.copy(shoulder).addScaledVector(v, 0.5)
-      forearm.scale.y = v.length()
-      forearm.quaternion.setFromUnitVectors(up, v.normalize())
+      const swing = extension(q, s),
+        lift = warn && (slam || !boss) ? 1 - swing : 0
+      pincer.position.set(76 + sin(t * 0.4) * 3, 43 + lift * 71 + 4 * sin(t * 0.55 + s), s * 92)
+      if (swing) pincer.position.lerp(v.set(Math.hypot(q.x - q.target.x, q.y - q.target.y), 28, 0), swing)
+      pincer.rotation.y = s * (0.38 + lift * 0.22)
+      pincer.rotation.z = lift * 0.38
+      thumb.rotation.y = s * (warn ? 0.87 : 0.14 + 0.15 * sin(t * 0.91))
+      material.emissive.setRGB(1, 0.32, 0.03).multiplyScalar((!calm && q.ping === s ? q.hit * 7 : 0) + lift * 0.5)
+      shoulder.set(23, 32, s * 65)
+      elbow.position.copy(shoulder).lerp(pincer.position, 0.48)
+      elbow.position.z += s * 35
+      elbow.position.y -= 9
+      segment(upper, shoulder, elbow.position)
+      segment(forearm, elbow.position, pincer.position)
     }
     if (boss) {
-      const fall = q.fall || 0
-      pivot.position.y += sin(fall * PI) * 32 - fall * 36
-      pivot.rotation.x = fall * (calm ? 0.3 : 1.12)
-      crown.visible = !q.frenzy
-      crown.rotation.x = calm ? 0 : sin(w) * (0.07 + q.hit * 3)
-      key.rotation.y = q.age * (q.frenzy ? 9 : 2) + q.key * 6 - fall * 21
-      key.scale.setScalar(1 + q.key + fall * 0.6)
-      patch.visible = q.hp <= 320
-      cracks.visible = q.hp <= 480
-      body.rotation.z = q.frenzy && !calm ? 0.04 * sin(q.age * 32) : 0
+      cracks.visible = q.phase > 1
+      vulnerable.scale.setScalar(1 + (q.weak || 0))
+      carapaceMesh.rotation.z = q.frenzy && !calm ? 0.036 * sin(t * 3) : 0
+    }
+    if (lobber) {
+      coconut.visible = q.state !== 'rest'
+      coconut.position.set(76, 72 + (warn ? 68 : 0), -70)
     }
   }
   return { root, pose }
 }
-const hypot2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)

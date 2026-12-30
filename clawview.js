@@ -2,8 +2,8 @@
 // live in this scene, including the pools reused when a fight is restarted.
 import { THREE as T, box, cyl, lumpy, painted, glow, solid, toGeometry, SCENERY, createStrip, rnd } from './models.js'
 import { ocean, sailboat } from './beach.js'
-import { AREAS, FINISH, ROCKS, JUMP, middle, edge, widthAt } from './claw.js'
-import { toy } from './crabmodels.js'
+import { AREAS, FINISH, ROCKS, BRIDGES, PADS, REEFS, JUMP, middle, edge, widthAt } from './claw.js'
+import { createCrab } from './crabmodels.js'
 
 const { sin, cos, PI, abs } = Math
 const red = '#f93242',
@@ -30,12 +30,17 @@ export function beachRun(scene, C, sun, hemi) {
   const margin = 1800,
     wide = FINISH + 2 * margin,
     deep = margin * 2
-  const nx = 1792,
+  const nx = 3000,
     nz = 300,
     shore = new Float32Array(nx * nz)
   for (let i = 0; i < nx; i++) {
     const x = (i * wide) / (nx - 1) - margin
-    const water = Math.max(edge(x, -1) - 24 + sin(x / 123) * 17, 410 - abs(x - JUMP - 198) * 3.8)
+    const inlet = BRIDGES.reduce((best, [a, b]) => Math.max(best, Math.min(x - a, b - x)), 0)
+    const water = Math.max(
+      edge(x, -1) - 24 + sin(x / 123) * 17,
+      410 - abs(x - JUMP - 198) * 3.8,
+      middle(x) - widthAt(x) - 180 + Math.min(410, inlet * 1.6)
+    )
     for (let j = 0; j < nz; j++) shore[j * nx + i] = (j * deep) / (nz - 1) - margin - water - 200
   }
   ocean({ margin, wide, deep, nx, nz, shore, surge: new Float32Array(nx * nz) }, scene, (x) => x)
@@ -120,7 +125,7 @@ export function beachRun(scene, C, sun, hemi) {
     [lumpy(34, 1, 0.14).translate(22, 36, -9), '#97707a'],
     [lumpy(26, 0, 0.1).translate(-34, 8, 25), '#b08472']
   ])
-  for (let i = 0; i < 110; i++) {
+  for (let i = 0; i * 178 < FINISH + 1000; i++) {
     const x = i * 178
     put(flag, x, 0, edge(x, 1) + 4)
     put(buoy, x, 1, edge(x, -1) - 25)
@@ -129,15 +134,36 @@ export function beachRun(scene, C, sun, hemi) {
     else put(parasols[i % 3], x + 93, 0, edge(x + 93, 1) + 73, painted, i)
     if (i % 4 === 1) put(boats[i % 3], x, 5, edge(x, -1) - 228, painted, i * 0.72, 1.25)
     if (i % 4 === 0) put(stone, x, 0, edge(x, -1) - 115, painted, i, 1.3)
-    if (i % 2 && widthAt(x) < 370 && AREAS.every((a) => abs(a - x) > 1000)) {
+    if (
+      i % 2 &&
+      !REEFS.some((r) => abs(r.x - x) < 125) &&
+      !PADS.some((p) => abs(p.x - x) < 100) &&
+      widthAt(x) < 370 &&
+      AREAS.every((a) => abs(a - x) > 1000)
+    ) {
       const a = Math.atan2(middle(x + 2) - middle(x - 2), 4)
-      for (const k of [-1, 0, 1]) put(arrow, x + k * 25 * cos(a), 1, middle(x) + k * 25 * sin(a), glow, -a)
+      for (const k of [-1, 0, 1]) put(arrow, x + k * 25 * cos(a), 6, middle(x) + k * 25 * sin(a), glow, -a)
     }
   }
-  for (const r of ROCKS) {
-    put(stone, r.x, 0, r.y)
-    put(hoop(67, 4), r.x, 2, r.y, flat(cream, 0.75))
+  const outline = hoop(65, 4),
+    rim = flat(cream, 0.88)
+  for (const r of [...ROCKS, ...REEFS]) {
+    put(stone, r.x, 0, r.y, painted, r.x, r.r / 60)
+    put(outline, r.x, 5, r.y, rim, 0, r.r / 60)
   }
+  // Planks follow the same bends and changing road width as the physical rails.
+  const planks = []
+  for (const [a, b] of BRIDGES) {
+    for (let x = a; x < b; x += 26) {
+      const y = middle(x),
+        half = widthAt(x)
+      planks.push([box(26, 4, half * 2, x + 13, 2, y), ((x - a) / 26) % 2 ? '#b56e3d' : '#da905a'])
+      for (const d of both) planks.push([box(26, 6, 14, x + 13, 3, y + d * (half - 6)), (x - a) % 104 < 52 ? red : cream])
+    }
+  }
+  put(geometry(planks), 0, 0, 0)
+  const strip = createStrip(46, 52).geometry
+  const pads = PADS.map((p) => put(strip, p.x, 7, p.y, glow, -p.h))
   const deck = []
   for (let i = 0; i < 17; i++) {
     const h = i + 1,
@@ -179,29 +205,24 @@ export function beachRun(scene, C, sun, hemi) {
   })
 
   // Lazily allocated actors and warnings. Retrying never rebuilds the course.
-  const toys = new Map(),
+  const crabs = new Map(),
     markers = [],
     bombs = [],
     shards = []
   const bomb = geometry([
-    [new T.IcosahedronGeometry(16, 1), '#72352b'],
-    [cyl(9, 10, 7, 10, 0, 14, 0), gold],
-    [new T.IcosahedronGeometry(6, 1).translate(0, 19, 0), red]
+    [new T.IcosahedronGeometry(18, 2), '#632e20'],
+    ...[-1, 0, 1].map((k) => [new T.IcosahedronGeometry(3, 1).translate(k * 6, 17, k ? 0 : 6), dark])
   ])
-  const goldNut = geometry([[new T.TorusGeometry(7, 3, 4, 6), gold]])
-  const shard = geometry([
-    [box(14, 8, 18), red],
-    [box(5, 9, 18), cream]
+  const bubble = geometry([
+    [new T.IcosahedronGeometry(17, 2), '#fc294c'],
+    [new T.IcosahedronGeometry(7, 1).translate(-6, 12, -7), '#fff4be']
   ])
-  const coil = geometry([
-    [new T.TorusGeometry(6, 2, 5, 12), dark],
-    [new T.TorusGeometry(6, 2, 5, 12).translate(0, 0, 5), cream]
-  ])
+  const chips = ['#fa5924', '#ffc157', '#e33e31'].map((c, i) => geometry([[new T.IcosahedronGeometry(9, 0).scale(1, 0.36 + i * 0.2, 1.34), c]]))
   let count = 0,
     clock = 0,
     run = null,
     defeat = null
-  function mark(x, y, r, c, fill = 0, heading = 0, length = 0) {
+  function mark(x, y, r, c, fill = 0, heading = 0, length = 0, thickness = r * 2) {
     const m = (markers[count++] ??= {
       ring: put(hoop(1, 0.06), 0, 0, 0, flat(red, 0.95)),
       fill: put(new T.CircleGeometry(1, 32).rotateX(-PI / 2), 0, 0, 0, flat(red, 0.26)),
@@ -209,7 +230,7 @@ export function beachRun(scene, C, sun, hemi) {
     })
     m.line.visible = length > 0
     m.fill.visible = !!fill
-    m.ring.visible = true
+    m.ring.visible = thickness === r * 2
     for (const t of Object.values(m)) t.material.color.set(c)
     m.ring.position.set(x, 4, y)
     m.ring.scale.setScalar(r)
@@ -217,13 +238,13 @@ export function beachRun(scene, C, sun, hemi) {
     m.fill.scale.setScalar(r * fill)
     m.line.rotation.y = -heading
     m.line.position.set(x + (cos(heading) * length) / 2, 3, y + (sin(heading) * length) / 2)
-    m.line.scale.set(length, 1, 2 * r)
+    m.line.scale.set(length, 1, thickness)
   }
   function scatter(x, y, n, size) {
     for (let i = 0; i < n; i++) {
       const a = i * 2.4,
         speed = 95 + (i % 6) * 53
-      const m = shards.find((m) => !m.visible) || shards[shards.push(put([shard, goldNut, coil][i % 3], 0, 0, 0)) - 1]
+      const m = shards.find((m) => !m.visible) || shards[shards.push(put(chips[i % 3], 0, 0, 0)) - 1]
       m.visible = true
       m.position.set(x, 40, y)
       m.scale.setScalar(size)
@@ -239,17 +260,18 @@ export function beachRun(scene, C, sun, hemi) {
     }
     const tick = Math.floor(clock * 12) !== Math.floor((clock + dt) * 12)
     clock += dt
+    pads.forEach((pad, i) => (pad.visible = !w.used.has(PADS[i])))
     gates.forEach(({ out, back, arms }, i) => {
       out.visible = i >= w.cleared
       back.visible = w.area === AREAS[i] || w.cleared > i
       for (const m of arms) m.visible = !out.visible
     })
-    for (const v of toys.values()) v.root.visible = false
+    for (const v of crabs.values()) v.root.visible = false
     count = 0
     if (defeat) {
       defeat.fall += dt / 0.42
       defeat.age += dt
-      if (defeat.fall < 1) toys.get('king0')?.pose(defeat, calm)
+      if (defeat.fall < 1) crabs.get('king0')?.pose(defeat, calm)
       else {
         const { x, y, burst } = defeat
         scatter(x, y, 32, 1.9)
@@ -258,13 +280,14 @@ export function beachRun(scene, C, sun, hemi) {
       }
     }
     for (const q of w.enemies) {
+      if (q.age < 0) continue
       const id = q.kind + q.i
-      if (!toys.has(id)) {
-        const v = toy(q.kind)
-        toys.set(id, v)
+      if (!crabs.has(id)) {
+        const v = createCrab(q.kind)
+        crabs.set(id, v)
         scene.add(v.root)
       }
-      toys.get(id).pose(q, calm)
+      crabs.get(id).pose(q, calm)
       const { x, y, r } = q
       if (q.state === 'rise') {
         mark(x, y, r * 1.3, cream, 0)
@@ -274,23 +297,26 @@ export function beachRun(scene, C, sun, hemi) {
         const f = 1 - q.left / q.duration
         if (q.attack === 'charge') mark(x, y, r + 24, red, 0.6, q.h, q.range - (q.state === 'dash' ? q.travel : 0))
         else if (q.attack === 'slam') mark(q.target.x, q.target.y, q.radius, red, f)
-        else for (const i of q.boss ? [-1, 0, 1] : [0]) mark(q.target.x - sin(q.h) * i * 132, q.target.y + cos(q.h) * i * 132, 72, red, f)
+        else for (const h of q.rays) mark(x, y, r * 0.95, red, 0, h, q.attack === 'burst' ? 215 + f * 112 : 420 + f * 125, 10)
+      } else if (q.state === 'rest' && q.echo) {
+        for (const h of q.rays) mark(x, y, r * 0.95, red, 0, h + PI / q.rays.length, 320, 10)
       }
       if (q.state === 'stunned' || q.state === 'embedded') mark(x, y, r * 1.25, gold)
-      if (q.boss && q.state !== 'rise') {
-        const keyX = x - 92 * cos(q.h),
-          keyY = y - 92 * sin(q.h)
-        mark(keyX, keyY, 42 + (calm ? 0 : 3 * sin(clock * 9)), q.key ? cream : gold)
+      if (q.boss && q.state !== 'rise' && w.mode !== 'preview') {
+        const rearX = x - 90 * cos(q.h),
+          rearY = y - 90 * sin(q.h)
+        mark(rearX, rearY, 42 + (calm ? 0 : 3 * sin(clock * 9)), q.weak ? cream : gold)
       }
-      if (tick && q.boss && q.hp < 320) puff(x - 20, y + 20, 0, 0, 0.6, 12, q.frenzy ? '#4f344c' : '#ab95a5', 75, 75)
+      if (tick && q.state === 'dash') puff(x, y, -cos(q.h) * 135, -sin(q.h) * 135, 0.41, 17, '#f4cb8f', 12, 81)
     }
     for (const m of bombs) m.visible = false
     w.fire.forEach((b, i) => {
       const m = (bombs[i] ??= put(bomb, 0, 0, 0))
-      m.position.set(b.x, 18 + 41 * abs(sin(((PI * b.t) / b.span) * 3)), b.y)
+      m.geometry = b.source.boss ? bubble : bomb
+      m.position.set(b.x, 19 + 10 * abs(sin(PI * b.t * 3)), b.y)
       m.visible = true
       mark(b.x, b.y, 25, red)
-      mark(b.dest.x, b.dest.y, 72, red, b.t / b.span)
+      if (tick) puff(b.x, b.y, -b.vx * 0.23, -b.vy * 0.23, 0.22, 6, '#fb6552', 12, 10)
     })
     for (let i = count; i < markers.length; i++) for (const m of Object.values(markers[i])) m.visible = false
     for (const m of shards)
@@ -337,6 +363,8 @@ export function beachRun(scene, C, sun, hemi) {
     update,
     effect,
     dispose() {
+      bomb.dispose()
+      bubble.dispose()
       const materials = new Set()
       scene.traverse((m) => {
         m.geometry?.dispose()

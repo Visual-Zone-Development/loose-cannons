@@ -49,12 +49,12 @@ export function harm(w, car, n, by) {
   if (by && by !== car) w.ev.push(['credit', by, !w.crown && w.cars.every((c) => c === car || c.prog <= car.prog) ? 'leader' : 'wreck'])
   return true
 }
-/** The way a shot leaves: where the car aims, bent a little on to what it nearly points at. Shots keep the car's own speed. */
-function aimed(w, car) {
-  const s = car.s, X = GUNS.twin, range = X.speed * X.life
+/** The way a shot leaves: where the car aims, bent a little on to what it nearly points at. Challenge shots stay on the crosshair while drifting. Other shots inherit car velocity. */
+function aimed(w, car, X, carry) {
+  const s = car.s, range = X.speed * X.life
   let a = s.aim, best = 1
   const look = (x, y, vx, vy, limit) => {
-    const t = Math.hypot(x - s.x, y - s.y) / X.speed, dx = x + (vx - s.vx) * t - s.x, dy = y + (vy - s.vy) * t - s.y, off = Math.abs(wrap(Math.atan2(dy, dx) - s.aim))
+    const t = Math.hypot(x - s.x, y - s.y) / X.speed, dx = x + (vx - s.vx * carry) * t - s.x, dy = y + (vy - s.vy * carry) * t - s.y, off = Math.abs(wrap(Math.atan2(dy, dx) - s.aim))
     if (Math.hypot(dx, dy) > range || off > limit || off / limit >= best) return
     best = off / limit
     a = Math.atan2(dy, dx)
@@ -71,20 +71,20 @@ function aimed(w, car) {
 }
 
 /** Both barrels at once. */
-function release(w, car) {
-  const X = GUNS.twin, s = car.s, a = aimed(w, car), c = Math.cos(a), n = Math.sin(a), pull = {}
-  for (const o of [-X.apart, X.apart]) w.shots.push({ kind: 'blaster', by: car, pull, x: s.x + c * 30 - n * o, y: s.y + n * 30 + c * o, vx: c * X.speed + s.vx, vy: n * X.speed + s.vy, a, t: X.life, life: X.life })
+function release(w, car, X) {
+  const carry = X.carry ?? 1, s = car.s, a = aimed(w, car, X, carry), c = Math.cos(a), n = Math.sin(a), pull = {}
+  for (const o of [-X.apart, X.apart]) w.shots.push({ kind: 'blaster', by: car, pull, x: s.x + c * 30 - n * o, y: s.y + n * 30 + c * o, vx: c * X.speed + s.vx * carry, vy: n * X.speed + s.vy * carry, a, t: X.life, life: X.life })
   w.ev.push(['shot', car, 'blaster'])
 }
 function shoot(w, car, I) {
-  const X = GUNS.twin, gun = car.gun
+  const X = w.challenge?.gun ?? GUNS.twin, gun = car.gun
   car.gap = Math.max(0, car.gap - DT)
-  reload(w, car, Boolean(I.fire))
+  if (!X.continuous) reload(w, car, Boolean(I.fire))
   if (!I.fire || !(gun.n > 0) || car.load > 0 || car.gap > 0 || car.spin > 0) return
-  release(w, car)
+  release(w, car, X)
   car.gap = X.gap
   car.still = 0
-  if (--gun.n > 0) return
+  if (X.continuous || --gun.n > 0) return
   w.ev.push(['empty', car])
   car.load = X.reload
 }
