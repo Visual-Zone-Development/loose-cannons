@@ -25,7 +25,7 @@ export function ocean(coast, scene, keep) {
   scene.add(plane)
 }
 
-function sailboat(paint) {
+export function sailboat(paint) {
   const sail = (radius, height, x, y, colour) =>
     [new THREE.ConeGeometry(radius, height, 3).scale(1, 1, .09).translate(x, y, 0), colour]
   return solid([

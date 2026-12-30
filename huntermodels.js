@@ -17,7 +17,7 @@ const mesh = (parts, material = painted) => {
 
 // Keep the smooth normals on the cast panels, including the stripes swept
 // into the bonnet. Recomputing them per triangle would break the reflections.
-function casting(panels, enamel) {
+export function casting(panels, enamel) {
   const batch = { position: [], normal: [], color: [] }, tint = new THREE.Color()
   for (const [geometry, paint] of panels) {
     const { position, normal, color } = (geometry.index ? geometry.toNonIndexed() : geometry).attributes

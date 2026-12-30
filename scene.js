@@ -1,3 +1,4 @@
+import { beachRun } from './clawview.js'
 import { dressCourse, reserved } from './places.js'
 import { coastalOutline, palmIsland } from './island.js'
 import { ocean, beachProps } from './beach.js'
@@ -144,6 +145,7 @@ export function* layScene() {
   sun.shadow.normalBias = 1.5
   Object.assign(sun.shadow.camera, { left: -900, right: 900, top: 900, bottom: -900, near: 100, far: 3600 })
   scene.add(sun, sun.target)
+  if (trackId === 'claw') return beachRun(scene, C, sun, hemi)
 
   yield
   // --- Baking: solids and flat strips gather by square and by material ---
