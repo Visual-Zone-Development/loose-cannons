@@ -3,7 +3,13 @@
 A small top-down racer, played on a Steam Deck through PushPlay: drift for a boost, wreck rivals with twin blasters. Cups, single races, and battles for the crown,
 against up to three rivals, the computer's or other people online. What it is for and what is still undecided is in [DESIGN.md](DESIGN.md).
 
-**Challenge → King Claw’s Revenge** is a solo Palm Bay time trial. Race through Crab Cove, clear three waves, take the boardwalk jump and beat King Claw to open the finish straight. The minimap previews bends, reefs and orange boost strips. Hold fire for continuous twin blasters. Shoot incoming coconuts and pearls, interrupt raised claws, and bait charges into rocks. King Claw’s pale rear shell takes double damage. Watch for a second ring in phases two and three. A wreck restarts the current wave or boss fight while the clock keeps running.
+**Challenge → King Claw’s Revenge** is a solo Palm Bay time trial. Race through Crab Cove, clear three waves, take the boardwalk jump and beat King Claw to open the finish straight. The minimap previews bends, reefs and orange boost strips.
+
+Every driver has the same three weapons with unlimited fire. Choose **Weapon** on the Challenge or pause menu. Cycle while driving with Q/E or the controller’s top face button. Twin is fast and accurate, Scatter fires five close-range shots, and Harpoon pierces incoming coconuts and pearls. Switching keeps the current cooldown.
+
+Shoot a bullseye and drive between its flags to boost. Each of the five gates per leg banks 1.5 seconds of 35% faster fire for the next fight. Final-leg gates deduct 1.5 seconds each from the total time. Practice starts without bonuses.
+
+Dodge King Claw’s dive, shoot the rotating pearl streams and interrupt the spin with sustained hits. Break a claw, interrupt a raised claw or bait a charge into a rock to stun him for 3.4 seconds. The gold rear target takes double damage normally and quadruple while stunned. A wreck restarts the current wave or boss fight while the clock keeps running.
 
 Try the full run or start either fight from the Challenge menu. Press R or release Select to retry. For direct playtesting, append `?challenge=menu`, `?challenge=run`, `?challenge=swarm` or `?challenge=boss` to the game URL. The challenge has its own timer and leaves race records alone.
 

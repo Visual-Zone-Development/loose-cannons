@@ -3,7 +3,26 @@ import { DT, clamp } from './sim.js'
 import { createMenu } from './menu.js'
 import { readKeys, readPad, controlLine } from './controls.js'
 import { drawHealth } from './gunmarks.js'
-import { COVE, LAGOON, JUMP, FINISH, middle, widthAt, PADS, REEFS, ROCKS, SECTIONS, CLAW_HP, types, newChallenge, tickChallenge } from './claw.js'
+import {
+  COVE,
+  LAGOON,
+  JUMP,
+  FINISH,
+  middle,
+  widthAt,
+  PADS,
+  REEFS,
+  ROCKS,
+  SECTIONS,
+  WEAPONS,
+  GATE_BONUS,
+  STUN,
+  partAt,
+  CLAW_HP,
+  types,
+  newChallenge,
+  tickChallenge
+} from './claw.js'
 
 const ink = '#1b1533',
   gold = '#ffce27',
@@ -15,14 +34,15 @@ const time = (t) => {
 }
 const label = { run: 'Full run', swarm: 'Swarm practice', boss: 'Boss practice' }
 const tips = {
-  run: 'Thread the reefs and hit the orange boosts. Hold fire for continuous shots.',
+  run: 'Shoot bullseyes and drive through the posts to earn rapid fire for the next fight.',
   swarm: 'Clear three waves. Shoot down coconuts and dodge charges.',
-  boss: 'Shoot raised claws and incoming pearls. Flank the pale shell for double damage.'
+  boss: 'Break claws or stop the spin. Flank the glowing rear for 4× damage during stuns.'
 }
 const feedback = {
   breakClaw: 'Claw broken!',
-  stagger: 'Stunned! Flank the soft shell',
-  critical: 'Soft shell ×2',
+  lightGate: 'Target hit! Drive between the flags',
+  scoreGate: 'Rapid fire +' + GATE_BONUS + 's',
+  missGate: 'Gate missed',
   dodge: 'Close call!',
   frenzy: 'Phase 3 • Frenzy!',
   unlocked: 'Clear! Boost through the gate',
@@ -31,15 +51,37 @@ const feedback = {
 export function createChallengeScreen({ fit, ctx, view, input, look, ui, settings, quality, save, sounds, turn, buzz, pauseButton, leave }) {
   let w, page, menu, elapsed, acc, delay, notice, until, cam, frozen
   const { slab, write } = look
+  let weapon = 0,
+    hits = [],
+    chip = 0
+  function equip(index) {
+    weapon = (index + WEAPONS.length) % WEAPONS.length
+    w.challenge.gun = WEAPONS[weapon]
+    sounds.event(['loaded', w.cars[0]])
+  }
   function buttons(options) {
     menu = createMenu(
-      options.map(([id, label]) => ({ id, label })),
+      options.map(([id, label]) =>
+        id === 'weapon'
+          ? {
+              id,
+              label: 'Weapon',
+              type: 'choice',
+              value: weapon,
+              options: WEAPONS.map(({ label }, value) => ({ label, value })),
+              onChange: equip
+            }
+          : { id, label }
+      ),
       { style: 'console', quitToLibrary: false }
     )
-    menu.place({ look: look.rows({ x: 78, from: () => fit.h * 0.45, wide: 442, foot: 90 }) })
+    menu.place({ look: look.rows({ x: 78, from: () => fit.h * 0.45, wide: 493, foot: 90 }) })
   }
   function reset(mode) {
     w = newChallenge(mode)
+    w.challenge.gun = WEAPONS[weapon]
+    chip = types.king.hp
+    hits = []
     view.reset(w.cars[0].s)
     const s = w.cars[0].s
     cam = { x: s.x + 240, y: 0, z: mode === 'run' ? 1 : 0.87 }
@@ -53,7 +95,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     const crab = w.enemies[0]
     Object.assign(crab, { age: 3, state: 'walk', h: 2.38 })
     cam = { x: crab.x - 162, y: -26, z: 1.64 }
-    buttons([...Object.entries(label), ['back', 'Back to title']])
+    buttons([['run', label.run], ['weapon'], ['swarm', label.swarm], ['boss', label.boss], ['back', 'Back to title']])
   }
   function start(mode) {
     reset(mode)
@@ -66,6 +108,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     page = 'pause'
     buttons([
       ['resume', 'Resume'],
+      ['weapon'],
       ['retry', 'Restart ' + label[w.mode].toLowerCase()],
       ['choose', 'Choose a run'],
       ['title', 'Back to title']
@@ -94,6 +137,12 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     const blocked = p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h
     if (input.pressed('menu') || (blocked && p.pressed)) return pause()
     if (!p.down) frozen = false
+    if (!w.time) {
+      if (input.mode === 'gamepad') {
+        if (input.pads.some((p) => p.connected && p.pressed('y'))) equip(weapon + 1)
+      } else if (input.pressed('lb')) equip(weapon - 1)
+      else if (input.pressed('rb')) equip(weapon + 1)
+    }
     if (delay > 0) {
       delay -= dt
       if (delay <= 0) sounds.event(['go'])
@@ -120,17 +169,36 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
       tickChallenge(w, I, style)
       acc -= DT
     }
+    const king = w.enemies[0]
+    if (king?.boss) chip = king.state === 'rise' ? king.hp : Math.max(king.hp, chip - dt * 245)
+    hits = hits.filter((h) => w.t - h.t < 0.6)
     for (const event of w.ev.splice(0)) {
       const [kind] = event
       view.event(event)
-      sounds.event(event)
+      const hit = event[3]
+      if (hit?.damage) {
+        const last = hits.find((h) => h.pull === hit.pull && h.multiplier === hit.multiplier)
+        if (last) last.damage += hit.damage
+        else {
+          hits.push({ ...hit, x: event[1], y: event[2], t: w.t })
+          sounds.event(event)
+          if (hit.multiplier > 1) buzz(0.18, 0.24, 60)
+        }
+      } else sounds.event(event)
+      if (kind === 'shot' && event[2] !== 'twin') {
+        view.shake(event[2] === 'harpoon' ? 0.18 : 0.11)
+        buzz(0.13, 0.2, 54)
+      }
       if (['collapse', 'breakClaw', 'slam', 'out', 'hurt'].includes(kind)) {
         view.shake(kind === 'collapse' ? 0.85 : 0.42)
         buzz(0.48, 0.3, 125)
       }
-      if (feedback[kind] && !(kind === 'stagger' && (w.area !== LAGOON || (notice === feedback.breakClaw && w.t < until)))) {
-        notice = kind === 'frenzy' && event[3] === 2 ? 'Phase 2 • Double volleys' : feedback[kind]
-        until = w.t + (kind === 'critical' ? 0.5 : 1.35)
+      if (feedback[kind]) {
+        notice = feedback[kind]
+        if (kind === 'frenzy' && event[3] === 2) notice = 'Phase 2 • Double volleys'
+        if (kind === 'scoreGate' && event[3] === 2) notice = 'Time bonus −' + GATE_BONUS + 's'
+        if (kind === 'missGate') notice = event[3] ? 'Missed the flags' : 'Shoot the bullseye first'
+        until = w.t + 1.35
       }
     }
     const blend = 1 - Math.exp(-dt * 5)
@@ -194,6 +262,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     for (const p of [...ROCKS, ...REEFS]) if (p.x > start && p.x < end) dot(p, p.r * scale, '#c5a4ba')
     for (const pad of PADS) if (!w.used.has(pad) && pad.x > start && pad.x < end) dot(pad, 4, '#ff9326')
     if (!arena) {
+      for (const g of w.targets) if (!g.done && g.x >= start && g.x <= end) dot(g, 5, g.lit ? green : gold)
       for (const x of [COVE - 680, LAGOON - 680, FINISH])
         if (x >= start && x <= end) {
           ctx.fillStyle = white
@@ -225,6 +294,77 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
       ctx.fillRect(left + 12, top + high - 9, (wide - 24) * Math.min(1, s.x / FINISH), 4)
     }
   }
+  function aimMarker(q) {
+    if (q.state === 'rise') return
+    const stun = q.state === 'stunned'
+    const calm = settings.data.reducedShake
+    const rear = partAt(q, 0)
+    const p = view.towards(rear.x, rear.y, 43 + (q.height || 0))
+    const r = (stun ? 34 : 21) + (calm ? 0 : 2 * Math.sin(w.t * 9) + q.weak * 27)
+    ctx.save()
+    ctx.translate(p.x, p.y)
+    ctx.rotate(calm ? 0 : 0.26 * Math.sin(w.t * 4))
+    for (let i = 0; i < 4; i++) {
+      ctx.rotate(Math.PI / 2)
+      ctx.beginPath()
+      ctx.arc(0, 0, r, -0.47, 0.47)
+      ctx.lineWidth = stun ? 9 : 6
+      ctx.strokeStyle = ink
+      ctx.stroke()
+      ctx.strokeStyle = q.weak ? white : gold
+      ctx.lineWidth = stun ? 5 : 3
+      ctx.stroke()
+    }
+    ctx.restore()
+    if (!stun && q.weak) {
+      slab(ctx, p.x - 24, p.y - 50, 48, 24, ink)
+      text('×2', p.x, p.y - 38, 18, gold, 'center')
+    }
+    if (stun) {
+      const center = view.towards(q.x + 42 * Math.cos(q.h), q.y + 42 * Math.sin(q.h), 84)
+      for (let i = 0; i < 3; i++) {
+        const a = (calm ? 0 : w.t * 3.5) + (i * Math.PI * 2) / 3
+        ctx.beginPath()
+        for (let n = 0; n < 10; n++) {
+          const radius = n % 2 ? 5 : 12,
+            phi = (n * Math.PI) / 5 + a
+          ctx.lineTo(center.x + Math.cos(a) * 46 + radius * Math.cos(phi), center.y - 7 + Math.sin(a) * 14 + radius * Math.sin(phi))
+        }
+        ctx.closePath()
+        ctx.strokeStyle = ink
+        ctx.lineWidth = 4
+        ctx.stroke()
+        ctx.fillStyle = gold
+        ctx.fill()
+      }
+      const direction = rear.y < q.y ? -1 : 1
+      slab(ctx, p.x - 29, p.y + direction * 56 - 13, 58, 26, gold)
+      text('×4', p.x, p.y + direction * 56 + 1, 20, ink, 'center')
+    }
+  }
+  function damageNumbers() {
+    for (const hit of hits) {
+      const age = (w.t - hit.t) / 0.6
+      const critical = hit.multiplier > 1
+      const at = view.towards(hit.x, hit.y, 75)
+      const x = at.x + hit.side * (critical ? 62 : 33),
+        y = at.y - 122 * age
+      ctx.save()
+      ctx.globalAlpha = Math.min(1, (1 - age) * 4)
+      const str = Math.round(hit.damage) + (critical ? '!' : '')
+      const size = (critical ? 27 : 18) * (1 + 0.22 * Math.max(0, 1 - age * 6))
+      ctx.font = size + 'px "Race Black",sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.lineJoin = 'round'
+      ctx.strokeStyle = ink
+      ctx.lineWidth = 5
+      ctx.strokeText(str, x, y)
+      ctx.fillStyle = critical ? gold : white
+      ctx.fillText(str, x, y)
+      ctx.restore()
+    }
+  }
   function hud() {
     const { w: width, h, safe } = fit,
       mid = width / 2,
@@ -236,14 +376,32 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     ui.pauseButton(ctx, pauseButton())
     slab(ctx, safe.left + 24, top, 218, 78, ink)
     text(label[w.mode].toUpperCase(), safe.left + 50, top + 20, 16, gold)
-    text(time(w.t), safe.left + 43, top + 53, 33)
+    text(time(w.time ?? w.t), safe.left + 43, top + 53, 33)
     const boss = w.enemies[0]
     slab(ctx, safe.left + 24, top + 78, 142, 29, gold)
     text(input.mode === 'gamepad' ? 'Select to retry' : 'R to retry', safe.left + 40, top + 93, 15, ink)
+    const key = input.mode === 'gamepad' ? input.label('y') : 'Q / E'
+    const gx = safe.left + 24,
+      gy = h - safe.bottom - 78
+    slab(ctx, gx, gy, 226, 52, ink)
+    text(key, gx + 18, gy + 27, 16, gold, 'left', 59)
+    text(WEAPONS[weapon].label.toUpperCase(), gx + 88, gy + 27, 22, white, 'left', 127)
+    if (w.overdrive > 0) {
+      slab(ctx, gx + 8, gy - 32, 211, 32, green)
+      text('RAPID FIRE  ' + w.overdrive.toFixed(1) + 's', gx + 112, gy - 15, 18, ink, 'center')
+      bar(gx + 11, gy - 3, 202, 5, w.overdrive / (5 * GATE_BONUS), green)
+    }
     if (w.area === LAGOON && boss) {
+      aimMarker(boss)
       slab(ctx, mid - 213, top, 410, 82, ink)
       text('KING CLAW   /   ' + ['', 'I', 'II', 'III'][boss.phase], mid, top + 20, 24, gold, 'center')
-      bar(mid - 180, top + 38, 360, 13, boss.hp / types.king.hp, '#ff442e')
+      bar(mid - 180, top + 38, 360, 13, chip / types.king.hp, gold)
+      slab(ctx, mid - 180, top + 38, (360 * boss.hp) / types.king.hp, 13, '#ff442e')
+      if (boss.state === 'stunned') {
+        slab(ctx, mid - 189, top + 82, 364, 40, gold)
+        text('STUNNED  ' + boss.left.toFixed(1) + 's    /    REAR ×4', mid, top + 101, 20, ink, 'center')
+        bar(mid - 171, top + 118, 342, 6, boss.left / STUN, white)
+      }
       for (let i = 0; i < 2; i++) {
         const hp = boss.parts[i],
           x = mid - 178 + i * 197
@@ -256,7 +414,19 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
       text(w.kills + ' / 12 CRABS', mid + 9, top + 32, 22)
     } else {
       const x = [COVE - 680, LAGOON - 680, FINISH][w.cleared]
-      slab(ctx, mid - 162, top, 312, 52, ink)
+      slab(ctx, mid - 175, top, 339, 78, ink)
+      const n = w.scores[w.cleared]
+      text(
+        'GATES  ' +
+          n +
+          '/5    ' +
+          (w.cleared === 2 ? '−' + (n * GATE_BONUS).toFixed(1) + 's TIME' : '+' + (n * GATE_BONUS).toFixed(1) + 's RAPID FIRE'),
+        mid,
+        top + 57,
+        16,
+        green,
+        'center'
+      )
       text(
         w.time ? 'FINISHED' : ['CRAB COVE', 'KING CLAW', 'FINISH'][w.cleared] + '   ›   ' + Math.ceil(Math.max(0, x - car.s.x) / 10) + ' m',
         mid,
@@ -287,10 +457,13 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
         ctx.restore()
       } else if (!q.boss && q.age >= 0) bar(x - 25, y - 46, 50, 5, q.hp / types[q.kind].hp, '#ff5236')
     }
+    damageNumbers()
     const warning =
       boss?.boss &&
-      boss.state === 'warn' &&
+      ['warn', 'leap', 'spin'].includes(boss.state) &&
       {
+        breach: 'Dive! Escape the red circle',
+        spin: 'Pearl spiral! Hit his shell to stop it',
         slam: 'Slam! Shoot the raised claw',
         barrage: 'Volley! Shoot the pearls',
         burst: boss.phase > 1 ? 'Double ring! Shoot a gap' : 'Pearl ring! Shoot a gap',
@@ -300,11 +473,13 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     if (car.spin) tip = w.area === COVE ? 'Wrecked • Restarting wave ' + (w.wave + 1) : 'Wrecked • Restarting King Claw'
     else if (w.time) tip = 'Clear!  ' + time(w.time)
     else if (delay > 0) tip = 'Get ready!'
+    else if (boss?.boss && boss.state === 'stunned') tip = 'Get behind him • Shoot the gold target!'
     else if (warning) tip = warning
     else if (until > w.t) tip = notice
     else if (w.area === LAGOON) tip = 'Flank the pale shell • Shoot incoming pearls'
     else if (w.area) tip = 'Clear the swarm • Shoot incoming coconuts'
-    else if (w.t < 4) tip = 'Drift around the reefs • Orange strips boost speed'
+    else if (w.targets.some((g) => !g.done && g.leg === w.cleared && g.x > car.s.x && g.x - car.s.x < 950))
+      tip = 'Shoot the target • Drive through the flags'
     else if (car.s.x > JUMP - 930 && car.s.x < JUMP) tip = 'Boardwalk jump ahead'
     if (tip) {
       const wide = Math.min(width - 2 * safe.right - (w.area ? 440 : 630), Math.max(226, tip.length * 13 + 54))
@@ -329,21 +504,30 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     ctx.fillStyle = bg
     ctx.fillRect(0, 0, width, h)
     const top = Math.max(10, h * 0.45 - 290)
-    slab(ctx, x, top, 282, 43, '#f0324b')
+    slab(ctx, x, top, 314, 43, '#f0324b')
     text('PALM BAY   /   CHALLENGE', x + 19, top + 23, 18)
     if (page === 'choose') {
       text('KING CLAW’S', x, top + 105, 64)
       text('REVENGE', x, top + 173, 72, gold)
-      look.lines(ctx, tips[menu.selected.id] || 'Return to Loose Cannons.', x, top + 225, 495, { size: 23, tall: 60 })
+      look.lines(
+        ctx,
+        menu.selected.id === 'weapon' ? WEAPONS[weapon].detail : tips[menu.selected.id] || 'Return to Loose Cannons.',
+        x,
+        top + 225,
+        495,
+        { size: 23, tall: 60 }
+      )
     } else {
       text(page === 'pause' ? 'PAUSED' : 'CLEARED!', x, top + 97, 58)
-      text(time(w.t), x, top + 162, 55, gold)
+      text(time(w.time ?? w.t), x, top + 162, 55, gold)
       if (w.wrecks) text('WRECKS  ' + w.wrecks, x + 290, top + 162, 17, white)
       const times = Object.entries(w.splits).map(([name, t]) => name.toUpperCase() + ' ' + t.toFixed(2) + 's')
-      text(times.join('   /   ') || label[w.mode], x, top + 229, 20, green, 'left', 510)
+      text(menu.selected.id === 'weapon' ? WEAPONS[weapon].detail : times.join('   /   ') || label[w.mode], x, top + 229, 20, green, 'left', 510)
     }
     menu.draw(ctx, { ui })
-    text(page === 'choose' ? controlLine(save.data.style, true) : 'R or Select to restart', x, h - safe.bottom - 40, 18, white, 'left', width - 2 * x)
+    const controls = page === 'choose' ? controlLine(save.data.style, true) : 'R or Select to restart'
+    slab(ctx, x - 12, h - safe.bottom - 62, Math.min(width - 2 * x, controls.length * 11 + 36), 44, ink + 'df')
+    text(controls, x, h - safe.bottom - 40, 18, white, 'left', width - 2 * x)
   }
   return {
     open,

@@ -2,7 +2,7 @@
 // live in this scene, including the pools reused when a fight is restarted.
 import { THREE as T, box, cyl, lumpy, painted, glow, solid, toGeometry, SCENERY, createStrip, rnd } from './models.js'
 import { ocean, sailboat } from './beach.js'
-import { AREAS, FINISH, ROCKS, BRIDGES, PADS, REEFS, JUMP, middle, edge, widthAt } from './claw.js'
+import { AREAS, FINISH, TARGETS, GATE_RADIUS, ROCKS, BRIDGES, PADS, REEFS, JUMP, middle, edge, widthAt } from './claw.js'
 import { createCrab } from './crabmodels.js'
 
 const { sin, cos, PI, abs } = Math
@@ -164,6 +164,40 @@ export function beachRun(scene, C, sun, hemi) {
   put(geometry(planks), 0, 0, 0)
   const strip = createStrip(46, 52).geometry
   const pads = PADS.map((p) => put(strip, p.x, 7, p.y, glow, -p.h))
+  // A bullseye retracts to reveal a green lane. The two posts sit exactly
+  // at the scored edges, with enough clearance to read them on a bridge.
+  const posts = geometry(
+    both.flatMap((d) => [
+      [box(27, 10, 21, 0, 10, d * GATE_RADIUS), dark],
+      [box(14, 56, 12, 0, 35, d * GATE_RADIUS), mint],
+      [box(17, 13, 15, 0, 58, d * GATE_RADIUS), cream],
+      [box(10, 26, 29, 0, 53, d * (GATE_RADIUS + 19)), dark],
+      [box(12, 14, 22, 0, 54, d * (GATE_RADIUS + 19)), mint]
+    ])
+  )
+  const target = geometry(
+    [
+      [45, dark],
+      [39, cream],
+      [32, red],
+      [22, cream],
+      [13, red]
+    ].map(([r, c], i) => [new T.CircleGeometry(r, 32).rotateX(-PI / 2).translate(0, i * 0.8, 0), c])
+  )
+  const lane = geometry([
+    [box(10, 2, GATE_RADIUS * 2, 0, 0, 0), mint],
+    ...both.map((d) => [
+      box(13, 2, 46)
+        .rotateY(-d * 0.72)
+        .translate(-32, 1, d * 15),
+      mint
+    ])
+  ])
+  const checkpoints = TARGETS.map(({ x, y }) => ({
+    flags: put(posts, x, 0, y),
+    target: put(target, x, 26, y, glow),
+    lane: put(lane, x, 9, y, glow)
+  }))
   const deck = []
   for (let i = 0; i < 17; i++) {
     const h = i + 1,
@@ -260,6 +294,13 @@ export function beachRun(scene, C, sun, hemi) {
     }
     const tick = Math.floor(clock * 12) !== Math.floor((clock + dt) * 12)
     clock += dt
+    checkpoints.forEach(({ flags, target, lane }, i) => {
+      const g = w.targets[i]
+      flags.visible = !g.done
+      target.visible = flags.visible && !g.lit
+      target.position.y = 29 + (calm ? 0 : sin(clock * 6) * 5)
+      lane.visible = flags.visible && g.lit
+    })
     pads.forEach((pad, i) => (pad.visible = !w.used.has(PADS[i])))
     gates.forEach(({ out, back, arms }, i) => {
       out.visible = i >= w.cleared
@@ -293,10 +334,20 @@ export function beachRun(scene, C, sun, hemi) {
         mark(x, y, r * 1.3, cream, 0)
         if (tick) puff(x + sin(clock * 45) * r, y + cos(clock * 45) * r, 0, 0, 0.45, r * 0.23, '#fff7da', 6, 68)
       }
-      if (q.state === 'warn' || q.state === 'dash') {
+      if (['warn', 'dash', 'leap', 'spin'].includes(q.state)) {
         const f = 1 - q.left / q.duration
         if (q.attack === 'charge') mark(x, y, r + 24, red, 0.6, q.h, q.range - (q.state === 'dash' ? q.travel : 0))
-        else if (q.attack === 'slam') mark(q.target.x, q.target.y, q.radius, red, f)
+        else if (q.attack === 'breach') {
+          const { x: tx, y: ty } = q.target
+          mark(tx, ty, q.radius, red, q.state === 'leap' ? 0.5 + f * 0.5 : f * 0.5)
+          mark(tx, ty, q.radius * (q.state === 'leap' ? 1.25 - 0.25 * f : 1.5 - 0.25 * f), cream)
+        } else if (q.attack === 'spin') {
+          for (let i = 0; i < (q.phase === 3 ? 3 : 2); i++) {
+            const h = q.h + (i * 2 * PI) / (q.phase === 3 ? 3 : 2)
+            mark(x, y, r, red, 0, h, 290, 16)
+          }
+          mark(x, y, r * 1.55, red)
+        } else if (q.attack === 'slam') mark(q.target.x, q.target.y, q.radius, red, f)
         else for (const h of q.rays) mark(x, y, r * 0.95, red, 0, h, q.attack === 'burst' ? 215 + f * 112 : 420 + f * 125, 10)
       } else if (q.state === 'rest' && q.echo) {
         for (const h of q.rays) mark(x, y, r * 0.95, red, 0, h + PI / q.rays.length, 320, 10)
@@ -338,7 +389,11 @@ export function beachRun(scene, C, sun, hemi) {
       }
   }
   function effect([kind, x, y, q], burst) {
-    if (kind === 'critical' || kind === 'armour') burst(7, x, y, 173, 0.22, 6, kind === 'critical' ? [gold, cream] : ['#65ceff', cream], 42)
+    if (kind === 'critical') burst(13, x, y, 305, 0.29, 8, [gold, cream, '#ff8c19'], 56)
+    if (kind === 'armour') burst(7, x, y, 173, 0.22, 6, ['#65ceff', cream], 42)
+    if (kind === 'lightGate' || kind === 'scoreGate') burst(22, x, y, 265, 0.46, 10, [mint, cream, gold], 28)
+    if (kind === 'breach') burst(28, x, y, 320, 0.61, 13, ['#e8a259', cream], 12)
+    if (kind === 'stagger') burst(25, x, y, 365, 0.52, 11, [cream, gold], 76)
     if (kind === 'surface' || kind === 'emerge' || kind === 'slam' || kind === 'stagger')
       burst(18, x, y, 290, 0.54, 11, ['#ffe69e', cream, '#edb361'], 12)
     if (kind === 'collapse') defeat = { ...q, burst, state: 'stunned', fall: 0 }

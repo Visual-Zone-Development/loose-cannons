@@ -378,10 +378,14 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
     m.lacquer.emissive.setRGB(1, 0.32, 0.06).multiplyScalar(calm ? 0 : (m.hit || 0) * 0.85)
     m.hit = Math.max(0, (m.hit || 0) - dt * 7)
     m.kick = Math.max(0, (m.kick || 0) - dt * 7)
-    m.cannons.position.x = -kick * 5 - (calm ? 0 : 3 * Math.sin(Math.PI * load))
+    const weapon = world?.challenge?.gun.id
+    const length = weapon === 'scatter' ? .78 : weapon === 'harpoon' ? 1.22 : 1
+    const width = weapon === 'scatter' ? 1.18 : weapon === 'harpoon' ? .45 : 1
+    m.cannons.scale.set(length, weapon === 'harpoon' ? 1.35 : 1, width)
+    m.cannons.position.x = -kick * (weapon ? 8 : 5) - (calm ? 0 : 3 * Math.sin(Math.PI * load))
     m.flash.visible = kick > 0.45
     m.flash.position.x = m.cannons.position.x
-    m.flash.scale.set(1, kick, 1)
+    m.flash.scale.set(length, kick * (weapon ? 1.5 : 1), width)
     const full = load ? 1 - load : (car.gun?.n ?? 0) / GUNS.twin.shots
     m.rounds.geometry.setDrawRange(0, m.rounds.geometry.attributes.position.count * Math.ceil(7 * full) / 7)
     if (kick && car.gun) U.uMuzzle.value[k].set(x + Math.cos(car.s.aim) * 32, y + Math.sin(car.s.aim) * 32, kick * kick)
@@ -406,11 +410,11 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
       if (count === streaks.instanceMatrix.count) break
       if (away(at3.set(b.x, SHOT_Y, b.y))) continue
       const age = Math.max(0, (b.life ?? GUNS.twin.life) - b.t)
-      const length = Math.min(58, age * Math.hypot(b.vx, b.vy))
+      const scale = b.weapon?.sizeScale ?? 1, length = Math.min(58 * scale, age * Math.hypot(b.vx, b.vy))
       if (!(length > 1)) continue
-      matrix.makeRotationY(-Math.atan2(b.vy, b.vx)).scale(size3.set(length, 3, 3)).setPosition(at3)
+      matrix.makeRotationY(-Math.atan2(b.vy, b.vx)).scale(size3.set(length, 3 * scale, 3 * scale)).setPosition(at3)
       streaks.setMatrixAt(count, matrix)
-      streaks.setColorAt(count++, b.by.id ? boltPaint[b.by.id].color : tint.set('#ff8216'))
+      streaks.setColorAt(count++, b.by.id ? boltPaint[b.by.id].color : tint.set(b.weapon?.tint ?? '#ff8216'))
     }
     streaks.count = count
     streaks.visible = count > 0
@@ -418,6 +422,7 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
     bolts(world.shots.length, (m, i) => {
       const b = world.shots[i]
       m.material = boltPaint[b.by.id]
+      m.scale.setScalar(b.weapon?.sizeScale ?? 1)
       m.position.set(b.x, SHOT_Y, b.y)
       m.rotation.y = -Math.atan2(b.vy, b.vx)
     })
@@ -664,9 +669,9 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
       return { x, y, k: on(50)[0] - x }
     },
     /** Where a spot of the track is on the screen, and the way there from car 0: { x, y, way: [x, y], far }. far: too far off for x and y to mean anything. */
-    towards(px, py) {
+    towards(px, py, height = 30) {
       const p = cars[mine].group.position, dx = px - p.x, dy = (py - p.z) * Math.sin(PITCH), d = Math.hypot(dx, dy) || 1
-      ray.set(px, (hillsHere()?.height(px, py) ?? 0) + 30, py).project(camera)
+      ray.set(px, (hillsHere()?.height(px, py) ?? 0) + height, py).project(camera)
       return { x: rect.x + ((ray.x + 1) / 2) * rect.w, y: rect.y + ((1 - ray.y) / 2) * rect.h, way: [dx / d, dy / d], far: ray.z > 1 || d > 1600 }
     },
     /** The point of the track, at shot height, under a point of the screen. */

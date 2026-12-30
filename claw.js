@@ -124,8 +124,91 @@ export const SECTIONS = [
   [30700, 'NEEDLE POINT'],
   [FINISH, 'HOME STRETCH']
 ]
-export const GUN = { ...GUNS.twin, continuous: true, carry: 0, speed: 1720, life: 1.1 }
-export const CLAW_HP = 192
+// Everyone starts with the same three infinite weapons. A shot keeps its
+// original profile until impact, even if the player switches guns.
+const base = { ...GUNS.twin, continuous: true, carry: 0 }
+export const GUN = {
+  ...base,
+  id: 'twin',
+  label: 'Twin',
+  detail: 'Twin Blaster • Fast, accurate fire across the entire arena.',
+  speed: 1850,
+  life: 1.1,
+  tint: '#ff8c18',
+  sizeScale: 1.3
+}
+export const WEAPONS = [
+  GUN,
+  {
+    ...base,
+    id: 'scatter',
+    label: 'Scatter',
+    detail: 'Scatter • Five shots in a fan. Get close to land all five.',
+    speed: 1640,
+    life: 0.46,
+    gap: 0.34,
+    harm: 9,
+    spread: [-0.24, -0.12, 0, 0.12, 0.24],
+    tint: '#ff4081',
+    sizeScale: 1.2
+  },
+  {
+    ...base,
+    id: 'harpoon',
+    label: 'Harpoon',
+    detail: 'Harpoon • Heavy shots pierce incoming projectiles.',
+    speed: 2160,
+    life: 1,
+    gap: 0.43,
+    harm: 48,
+    spread: [0],
+    tint: '#11deff',
+    sizeScale: 1.9
+  }
+]
+export const CLAW_HP = 280
+export const STUN = 3.4
+export const GATE_RADIUS = 76
+export const GATE_BONUS = 1.5
+// Each approach has five precision gates. Shoot the target, then drive
+// through its posts. Crossings resolve once, including on a miss.
+export const TARGETS = [
+  [
+    [960, -92],
+    [3130, 98],
+    [4510, -94],
+    [6070, 132],
+    [8260, 112]
+  ],
+  [
+    [13040, -85],
+    [15050, 103],
+    [16890, -38],
+    [18550, -132],
+    [21680, 110]
+  ],
+  [
+    [27100, 84],
+    [28420, -100],
+    [29900, 36],
+    [30900, -132],
+    [33050, 104]
+  ]
+].flatMap((gates, leg) => gates.map(([x, offset]) => ({ x, y: middle(x) + offset, leg })))
+function crossGates(w, s) {
+  for (const g of w.targets) {
+    if (g.done || g.leg !== w.cleared || s.x < g.x || s.px >= g.x) continue
+    g.done = true
+    const y = s.py + ((s.y - s.py) * (g.x - s.px)) / (s.x - s.px)
+    g.won = g.lit && Math.abs(y - g.y) <= GATE_RADIUS
+    if (g.won) {
+      w.scores[g.leg]++
+      s.boost = Math.max(s.boost, 0.48)
+      s.boostN = 2
+      w.ev.push(['scoreGate', g.x, g.y, g.leg])
+    } else w.ev.push(['missGate', g.x, g.y, g.lit])
+  }
+}
 export const edge = (x, sign) => middle(x) + sign * widthAt(x)
 function bound(p, r, lo, hi) {
   const x = clamp(p.x, lo + r, hi - r)
@@ -146,7 +229,7 @@ export const types = {
   snap: { hp: 88, r: 35, speed: 264 },
   lob: { hp: 120, r: 40, speed: 155 },
   shell: { hp: 128, r: 45, speed: 191 },
-  king: { hp: 1664, r: 94, speed: 155 }
+  king: { hp: 1480, r: 94, speed: 155 }
 }
 const waves = [
   ['snap', 'lob', 'snap', 'snap'],
@@ -173,6 +256,7 @@ export function extension(q, side) {
 }
 function spawn(w) {
   const boss = w.area === LAGOON
+  if (!w.wave) w.overdrive = w.scores[w.cleared] * GATE_BONUS
   w.enemies = (boss ? ['king'] : waves[w.wave]).map((kind, i) => {
     const [x, y] = boss ? [86, 0] : spawns[(i + w.wave) % 4]
     const q = {
@@ -240,6 +324,9 @@ export function newChallenge(mode = 'run') {
     entered: 0,
     wrecks: 0,
     challenge: { hit: shootTarget, aim: assist, gun: GUN },
+    targets: TARGETS.map((g) => ({ ...g, lit: false, done: false })),
+    scores: [0, 0, 0],
+    overdrive: 0,
     used: new Set(),
     race: { count: 0, strips: [] }
   }
@@ -260,6 +347,7 @@ function enterArea(w) {
 function clear(w) {
   w.splits[w.area === COVE ? 'swarm' : 'boss'] = w.t - w.entered
   w.ev.push(['unlocked', w.area + 845, 0])
+  w.overdrive = 0
   w.cleared++
   w.area = 0
   w.fire = []
@@ -272,10 +360,14 @@ function state(q, name, secs) {
   q.stagger = 0
 }
 function stumble(w, q, seconds) {
-  state(q, 'stunned', seconds)
+  if (q.state === 'stunned') return
+  q.height = 0
+  q.echo = false
+  state(q, 'stunned', q.boss ? STUN : seconds)
   w.ev.push(['stagger', q.x, q.y])
 }
 function assist(w, look) {
+  if (!w.area) for (const g of w.targets) if (!g.done && !g.lit && g.leg === w.cleared) look(g.x, g.y, 0, 0, 0.17)
   for (const b of w.fire) look(b.x, b.y, b.vx, b.vy, 0.13)
   for (const q of w.enemies) {
     if (q.state === 'rise' || !q.hp) continue
@@ -284,7 +376,7 @@ function assist(w, look) {
       for (const d of [-1, 0, 1]) {
         if (d && !q.parts[d < 0 ? 0 : 1]) continue
         const p = partAt(q, d)
-        look(p.x, p.y, 0, 0, 0.085)
+        look(p.x, p.y, 0, 0, !d && q.state === 'stunned' ? 0.22 : 0.085)
       }
   }
 }
@@ -294,36 +386,57 @@ function shootTarget(w, shot, power) {
     if (b.live && distance(shot, b) < 33) {
       b.live = false
       w.ev.push(['burst', x, y])
+      if (shot.weapon?.id === 'harpoon') continue
       return true
     }
   if ((w.area ? ROCKS : REEFS).some((r) => distance(shot, r) < r.r)) {
     w.ev.push(['dent', x, y])
     return true
   }
+  if (!w.area)
+    for (const g of w.targets) {
+      if (!g.done && !g.lit && g.leg === w.cleared && distance(shot, g) < 46) {
+        g.lit = true
+        w.ev.push(['lightGate', g.x, g.y])
+        return true
+      }
+    }
   for (const q of w.enemies) {
     if (!q.hp || q.state === 'rise') continue
-    for (let i = 0; i < q.parts.length; i++) {
-      const side = i ? 1 : -1
+    let damage,
+      multiplier = 1,
+      impact = 'ping'
+    const hand = q.parts.findIndex((hp, i) => hp && distance(shot, partAt(q, i ? 1 : -1)) <= 50)
+    if (hand >= 0) {
+      const side = hand ? 1 : -1
       const claw = partAt(q, side)
-      if (!q.parts[i] || distance(shot, claw) > 50) continue
-      q.parts[i] = Math.max(0, q.parts[i] - power)
+      const dealt = Math.min(q.parts[hand], power)
+      q.parts[hand] -= dealt
+      damage = dealt * 0.5
+      impact = 'armour'
       q.ping = side
-      q.hit = 0.12
-      w.ev.push(['armour', x, y])
-      if (!q.parts[i]) w.ev.push(['breakClaw', claw.x, claw.y, q.h, side])
-      if ((q.state === 'warn' && q.attack === 'slam' && q.side === side && (q.stagger += power) >= 48) || (!q.parts[i] && q.state !== 'stunned'))
-        stumble(w, q, 1.05)
-      return true
+      if (!q.parts[hand]) w.ev.push(['breakClaw', claw.x, claw.y, q.h, side])
+      const interrupt = q.state === 'warn' && q.attack === 'slam' && q.side === side && (q.stagger += dealt) >= 80
+      if (interrupt || !q.parts[hand]) stumble(w, q)
+    } else {
+      const stunned = q.state === 'stunned'
+      const weak = q.boss && distance(shot, partAt(q, 0)) < (stunned ? 66 : 50)
+      if (!weak && distance(shot, q) > q.r + 6) continue
+      const armour = (q.kind === 'shell' || q.boss) && cos(angle(q, shot) - q.h) > -0.15 && !stunned
+      if (weak) {
+        multiplier = stunned ? 4 : 2
+        q.weak = 0.22
+      }
+      // The boss's frontal shell absorbs 20% of a body hit. Ordinary
+      // shell crabs retain their original armour.
+      damage = q.boss ? power * (armour ? 1 : 1.25 * multiplier) : power * (armour ? 0.5 : 1)
+      impact = weak ? 'critical' : armour ? 'armour' : 'ping'
+      q.ping = 0
+      if (q.state === 'spin' && (q.stagger += damage) >= 240) stumble(w, q)
     }
-    const weak = q.boss && distance(shot, partAt(q, 0)) < 46
-    if (!weak && distance(shot, q) > q.r + 6) continue
-    const armour = (q.kind === 'shell' || q.boss) && cos(angle(q, shot) - q.h) > -0.15 && q.state !== 'stunned'
-    const damage = weak ? power * 2 : armour ? power / 2 : power
     q.hp = Math.max(0, q.hp - damage)
-    q.hit = 0.1
-    q.ping = 0
-    if (weak) q.weak = 0.22
-    w.ev.push([weak ? 'critical' : armour ? 'armour' : 'ping', x, y])
+    q.hit = 0.12
+    w.ev.push([impact, x, y, q.boss ? { damage, multiplier, pull: shot.pull, side: x < q.x ? -1 : 1 } : null])
     if (q.hp <= 0) {
       if (!q.boss) w.kills++
       w.ev.push([q.boss ? 'collapse' : 'pop', q.x, q.y, q])
@@ -358,9 +471,9 @@ function hurt(w, n) {
 // Aim ahead once, then lock the lane. Changing direction during the wind-up
 // evades a charge. The shot patterns leave gaps and every round is destructible.
 const patterns = [
-  ['slam', 'charge', 'barrage', 'charge', 'slam', 'burst'],
-  ['burst', 'charge', 'slam', 'barrage', 'charge'],
-  ['burst', 'charge', 'barrage', 'slam', 'burst', 'charge']
+  ['breach', 'slam', 'spin', 'charge', 'slam', 'burst'],
+  ['burst', 'breach', 'spin', 'slam', 'charge'],
+  ['spin', 'breach', 'burst', 'charge', 'slam']
 ]
 function warn(w, q, car) {
   let attack = q.boss
@@ -373,7 +486,8 @@ function warn(w, q, car) {
   if (attack === 'slam') {
     const i = q.turn % 2
     q.side = q.parts[i] ? (i ? 1 : -1) : q.parts[0] ? -1 : 1
-    if ((!q.parts[0] && !q.parts[1]) || distance(q, car) > 455) attack = 'charge'
+    if (!q.parts[0] && !q.parts[1]) attack = 'breach'
+    else if (distance(q, car) > 455) attack = 'charge'
   }
   q.turn++
   q.struck = false
@@ -385,7 +499,12 @@ function warn(w, q, car) {
   q.h = angle(q, predicted)
   q.target = point(q, q.h, Math.min(distance(q, predicted), attack === 'slam' ? 310 : 1600))
   q.range = q.boss ? 1180 : q.kind === 'shell' ? 840 : 590
-  q.radius = 165
+  q.radius = attack === 'breach' ? 205 : 165
+  if (attack === 'breach') {
+    // Commit to a visible, legal landing point before takeoff.
+    bound(q.target, q.r + 10, w.area - 790, w.area + 790)
+    for (const rock of ROCKS) separate(q.target, rock, q.r + 10 + rock.r)
+  }
   state(q, 'warn', wind)
   if (attack === 'burst' || attack === 'barrage') {
     const ring = attack === 'burst',
@@ -404,7 +523,14 @@ function volley(w, q, rays) {
 }
 function launch(w, q) {
   const car = w.cars[0].s
-  if (q.attack === 'barrage' || q.attack === 'burst') {
+  if (q.attack === 'breach') {
+    q.origin = { x: q.x, y: q.y }
+    state(q, 'leap', 0.72)
+    w.ev.push(['breach', q.x, q.y])
+  } else if (q.attack === 'spin') {
+    q.next = 0
+    state(q, 'spin', 2.25)
+  } else if (q.attack === 'barrage' || q.attack === 'burst') {
     volley(w, q, q.rays)
     q.echo = q.boss && q.phase >= 2 && q.attack === 'burst'
     state(q, 'rest', q.echo ? 0.66 : 0.35)
@@ -452,6 +578,34 @@ function updateEnemy(w, q) {
     const a = h + (q.i % 2 ? 1 : -1) * 0.4
     Object.assign(q, point(q, a, march * speed * DT))
     if (q.left <= 0 && (d < (q.kind === 'snap' ? 513 : 1250) || q.boss)) warn(w, q, car)
+  } else if (q.state === 'leap') {
+    const t = clamp(1 - q.left / q.duration, 0, 1)
+    q.height = 660 * t * (1 - t)
+    for (const axis of ['x', 'y']) q[axis] = q.origin[axis] + (q.target[axis] - q.origin[axis]) * t
+    if (q.left > 0) return
+    w.ev.push(['slam', q.x, q.y])
+    if (distance(q, car) < q.radius) hurt(w, 51)
+    else w.ev.push(['dodge', car.x, car.y])
+    if (!w.cars[0].spin)
+      volley(
+        w,
+        q,
+        Array.from({ length: 8 }, (_, i) => q.h + (i * PI) / 4)
+      )
+    state(q, 'rest', 0.8)
+  } else if (q.state === 'spin') {
+    q.h += DT * (2.3 + q.phase * 0.4)
+    q.next -= DT
+    if (q.next <= 0) {
+      const arms = q.phase === 3 ? 3 : 2
+      volley(
+        w,
+        q,
+        Array.from({ length: arms }, (_, i) => q.h + (i * 2 * PI) / arms)
+      )
+      q.next += 0.17
+    }
+    if (q.left <= 0) state(q, 'rest', 0.5)
   } else if (q.state === 'dash') {
     const travel = Math.min(q.range - q.travel, (DT * q.range) / q.duration)
     q.travel += travel
@@ -476,7 +630,7 @@ function updateEnemy(w, q) {
   let hit = false
   for (const rock of ROCKS) if (separate(q, rock, r + rock.r)) hit = true
   if ((hit || wall) && q.state === 'dash') {
-    if (hit) stumble(w, q, q.boss ? 1.26 : 0.74)
+    if (hit) stumble(w, q, 0.74)
     else state(q, 'rest', 0.31)
   }
   if (!q.boss && q.state === 'walk')
@@ -581,6 +735,7 @@ export function tickChallenge(w, input, style = 'go') {
     }
     w.ev.push(...s.ev.splice(0).filter((e) => e[0] !== 'lap'))
   }
+  if (w.overdrive > 0 && !wrecked && w.enemies.some((q) => q.state !== 'rise')) w.overdrive = Math.max(0, w.overdrive - DT)
   moveGun(w, car, wrecked ? noIn() : input)
   if (wrecked && !car.spin) {
     const x = w.respawn
@@ -595,6 +750,7 @@ export function tickChallenge(w, input, style = 'go') {
   if (!w.area && s.x >= AREAS[w.cleared] - 680) enterArea(w)
   if (w.area) fight(w)
   rail(w, s)
+  if (!w.area) crossGates(w, s)
   for (const pad of PADS)
     if (!w.used.has(pad) && !car.air && distance(pad, s) < 54) {
       w.used.add(pad)
@@ -619,7 +775,8 @@ export function tickChallenge(w, input, style = 'go') {
       w.ev.push(['boost', 2])
     }
   if (s.x >= FINISH && w.cleared === 2) {
-    w.time = w.t
-    w.splits.drive = w.time - w.splits.swarm - w.splits.boss
+    w.splits.drive = w.t - w.splits.swarm - w.splits.boss
+    w.splits.bonus = -w.scores[2] * GATE_BONUS
+    w.time = w.t + w.splits.bonus
   }
 }

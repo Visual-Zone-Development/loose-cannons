@@ -124,15 +124,19 @@ export function createCarSounds(audio) {
       land: () => (s('hood', 0.5, { rate: 0.8 }), t(95, 0.2, 0.5, { to: 42, type: 'sine' }), s('spring3', 0.12, { rate: 0.8 }))
     },
     guns: {
+      lightGate: () => (s('clip1', .4), t(520, .12, .17, {to: 960})),
+      scoreGate: () => (s('air', .48), s('bell2', .48, {rate: 1.4})),
+      missGate: () => s('dry', .27, {rate: .67}),
+      breach: () => (s('swish', .6, {rate:.58}), s('splash1', .5)),
       surface: () => s('splash1', .41, {rate:.69}),
       emerge: (x,y,boss) => s('splash1', .4, { rate: boss ? .62 : 1.36 }),
       armour: () => s('hood', .27, {rate:1.47}),
       windup: () => (s('swish', .38, {rate:.69}), t(220,.38,.085,{to:660})),
       dodge: () => s('swish', .5, {rate:1.2}),
-      critical: () => (s('splash1', .35, {rate:1.75}),t(1460,.085,.18,{to:2220})),
+      critical: () => (s('splash1', .37, {rate:1.75}),s('snap',.42,{rate:.8}),t(1180,.12,.21,{to:2100})),
       pop: () => (s('snap',.46,{rate:.8}),s('splash1',.36,{rate:1.42})),
       slam: () => (s('slam',.72),s('splash1',.48,{rate:.6})),
-      stagger: () => s('hood',.62,{rate:.76}),
+      stagger: () => (s('hood',.62,{rate:.76}),s('bell2',.56,{rate:.78,at:.08}),t(880,.43,.21,{to:240})),
       breakClaw: () => (s('snap',.62,{rate:.76}),s('splash1',.55,{at:.07})),
       frenzy: () => s('thunder',.4,{rate:1.45}),
       collapse: () => (s('slam',.68,{rate:.54}),s('blast',.66,{at:.15}),s('splash1',.65,{at:.29}),s('splash1',.62,{at:.42})),
@@ -141,7 +145,13 @@ export function createCarSounds(audio) {
       volley: () => (s('snap', .48, { rate: .64 }), s('swish', .36)),
       burst: () => s('blast2', .33, { rate: 1.55 }),
       takedown: () => (s('blast', .62, { rate: .88 }), s('parts', .42, { at: .1 }), s('air', .38, { at: .22 })),
-      shot: () => (s('snap', 0.42, { rate: 1.12 }), t(190, 0.09, 0.3, { to: 70, type: 'sine' })),
+      shot: (car, kind) => {
+        if (kind === 'harpoon') return (s('gun', .66, {rate:.68}), s('air', .28), t(138,.24,.6,{to:36}))
+        if (kind === 'scatter') return (s('blast2', .54), n(1400,.15,.37,{to:380}), t(190,.16,.49,{to:58}))
+        if (kind === 'twin') s('gun', .36, {rate:1.27})
+        s('snap', 0.42, { rate: 1.12 })
+        t(190, 0.09, kind === 'twin' ? .46 : .3, { to: 70, type: 'sine' })
+      },
       ping: () => s('metal1', 0.16, { rate: 1.6, by: 0.15 }),
       empty: () => s('dry', 0.6),
       loaded: () => (s('clip2', 0.55, { rate: 0.95 }), s('clip1', 0.4, { at: 0.1 }))

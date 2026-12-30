@@ -237,11 +237,14 @@ export function createCrab(kind) {
   const carapaceMesh = part(shell)
   const vulnerable =
     boss &&
-    part([
-      [ball(-60, 43, 0, 20, 16, 32), '#ffb51c'],
-      [ball(-68, 51, 0, 15, 11, 23), cream],
-      ...[-1, 0, 1].map((i) => [ball(-71, 60, 11 * i, 7, 4, 3), '#ff7520'])
-    ])
+    part(
+      [
+        [ball(-60, 43, 0, 20, 16, 32), '#ffb51c'],
+        [ball(-68, 51, 0, 15, 11, 23), cream],
+        ...[-1, 0, 1].map((i) => [ball(-71, 60, 11 * i, 7, 4, 3), '#ff7520'])
+      ],
+      chitin()
+    )
   const cracks =
     boss &&
     part([
@@ -304,26 +307,35 @@ export function createCrab(kind) {
     root.visible = q.age >= 0
     root.position.set(q.x, 1, q.y)
     root.rotation.y = -q.h
-    body.position.y = -85 * (1 - rise) + 19 * sin(PI * rise) + (calm ? 0 : 2 * sin(t)) - (stunned ? 12 : warn ? 6 : 0) - fall * 32
-    body.rotation.z = stunned ? -0.13 : calm ? 0 : -q.hit * 0.74
-    body.rotation.x = fall * (calm ? 0.3 : 1.3)
+    const flight = (q.height || 0) / 165
+    const slump = stunned ? clamp(((q.duration ?? 1) - q.left) * 6, 0, 1) * clamp(q.left * 4, 0, 1) : 0
+    body.position.y =
+      (q.height || 0) -
+      85 * (1 - rise) +
+      19 * sin(PI * rise) +
+      (calm ? 0 : 2 * sin(t)) -
+      (stunned ? slump * 19 : warn ? (q.attack === 'breach' ? 15 : 6) : 0) -
+      fall * 32
+    body.rotation.z = -slump * 0.24 + (calm ? 0 : flight * 0.32 - q.hit * 0.74 - (q.weak || 0) * 0.47)
+    shadow.material.opacity = 0.28 - flight * 0.14
+    body.rotation.x = fall * (calm ? 0.3 : 1.3) + (calm ? 0 : slump * 0.065 * sin(t * 2.2))
     shadow.visible = rise > 0.4
     skin.emissive.setRGB(1, 0.42, 0.11).multiplyScalar(calm || q.ping ? 0 : q.hit * 6)
     for (const [i, leg] of legs.entries()) {
       const beat = t + PI * ((i + Math.floor(i / 4)) % 2)
       leg.rotation.x = (i < 4 ? 1 : -1) * (0.19 * Math.max(0, sin(beat)) + fall * 0.85)
-      leg.rotation.y = 0.18 * cos(beat)
+      leg.rotation.y = 0.18 * cos(beat) * (1 - slump) + (i < 4 ? 1 : -1) * flight * 0.41
     }
-    for (const eye of eyes) eye.rotation.z = stunned ? -0.66 : 0.12 * sin(t * 0.36)
+    for (const eye of eyes) eye.rotation.z = stunned ? -1.1 * slump : 0.12 * sin(t * 0.36)
     for (const [i, { s, upper, elbow, forearm, pincer, thumb, material }] of claws.entries()) {
       upper.visible = elbow.visible = forearm.visible = pincer.visible = !boss || q.parts[i] > 0
       const slam = q.attack === 'slam' && q.side === s
       const swing = extension(q, s),
         lift = warn && (slam || !boss) ? 1 - swing : 0
-      pincer.position.set(76 + sin(t * 0.4) * 3, 43 + lift * 71 + 4 * sin(t * 0.55 + s), s * 92)
+      pincer.position.set(76 + sin(t * 0.4) * 3, 43 + lift * 71 + 4 * sin(t * 0.55 + s) + flight * 42, s * (92 + slump * 15))
       if (swing) pincer.position.lerp(v.set(Math.hypot(q.x - q.target.x, q.y - q.target.y), 28, 0), swing)
       pincer.rotation.y = s * (0.38 + lift * 0.22)
-      pincer.rotation.z = lift * 0.38
+      pincer.rotation.z = lift * 0.38 - slump * 0.24
       thumb.rotation.y = s * (warn ? 0.87 : 0.14 + 0.15 * sin(t * 0.91))
       material.emissive.setRGB(1, 0.32, 0.03).multiplyScalar((!calm && q.ping === s ? q.hit * 7 : 0) + lift * 0.5)
       shoulder.set(23, 32, s * 65)
@@ -335,7 +347,10 @@ export function createCrab(kind) {
     }
     if (boss) {
       cracks.visible = q.phase > 1
-      vulnerable.scale.setScalar(1 + (q.weak || 0))
+      const pulse = calm ? 0 : slump * (1 + sin(t * 2.7)) * 0.06
+      const open = slump * 0.48 + pulse + (calm ? 0 : q.weak || 0)
+      vulnerable.scale.set(1 + open * 0.6, 1 + open * 0.45, 1 + open)
+      vulnerable.material.emissive.setRGB(1, 0.54, 0.02).multiplyScalar(slump * 0.55 + pulse * 3 + (q.weak || 0) * 4)
       carapaceMesh.rotation.z = q.frenzy && !calm ? 0.036 * sin(t * 3) : 0
     }
     if (lobber) {

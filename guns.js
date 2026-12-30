@@ -70,9 +70,18 @@ function aimed(w, car, X, carry) {
   return a
 }
 
-/** Both barrels at once. */
+/** Preserve the weapon on each challenge projectile across equipment changes. */
 function release(w, car, X) {
   const carry = X.carry ?? 1, s = car.s, a = aimed(w, car, X, carry), c = Math.cos(a), n = Math.sin(a), pull = {}
+  if (w.challenge) {
+    const angles = X.spread ?? [0, 0]
+    angles.forEach((angle, i) => {
+      const o = X.spread ? 0 : i ? X.apart : -X.apart
+      w.shots.push({ kind: 'blaster', weapon: X, by: car, pull, x: s.x + c * 30 - n * o, y: s.y + n * 30 + c * o, vx: Math.cos(a + angle) * X.speed, vy: Math.sin(a + angle) * X.speed, a: a + angle, t: X.life, life: X.life })
+    })
+    w.ev.push(['shot', car, X.id])
+    return
+  }
   for (const o of [-X.apart, X.apart]) w.shots.push({ kind: 'blaster', by: car, pull, x: s.x + c * 30 - n * o, y: s.y + n * 30 + c * o, vx: c * X.speed + s.vx * carry, vy: n * X.speed + s.vy * carry, a, t: X.life, life: X.life })
   w.ev.push(['shot', car, 'blaster'])
 }
@@ -82,7 +91,7 @@ function shoot(w, car, I) {
   if (!X.continuous) reload(w, car, Boolean(I.fire))
   if (!I.fire || !(gun.n > 0) || car.load > 0 || car.gap > 0 || car.spin > 0) return
   release(w, car, X)
-  car.gap = X.gap
+  car.gap = X.gap / (w.challenge && w.overdrive > 0 ? 1.35 : 1)
   car.still = 0
   if (X.continuous || --gun.n > 0) return
   w.ev.push(['empty', car])
@@ -131,7 +140,7 @@ function moveShots(w) {
       b.t = -1
       continue
     }
-    if (w.challenge?.hit(w, b, GUNS.twin.harm) || counterHit(w, b, GUNS.twin.harm)) {
+    if (w.challenge?.hit(w, b, b.weapon?.harm ?? GUNS.twin.harm) || counterHit(w, b, GUNS.twin.harm)) {
       b.t = -1
       continue
     }

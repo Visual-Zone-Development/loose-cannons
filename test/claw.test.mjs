@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DT, TRACKS, noIn, setTrack } from '../sim.js'
 import { BODY } from '../body.js'
-import { COVE, LAGOON, FINISH, types, CLAW_HP, middle, partAt, newChallenge, tickChallenge } from '../claw.js'
+import { COVE, LAGOON, FINISH, types, WEAPONS, STUN, GATE_BONUS, GATE_RADIUS, CLAW_HP, middle, partAt, newChallenge, tickChallenge } from '../claw.js'
 import { createCrab } from '../crabmodels.js'
 import { newWorld, stepWorld } from '../combat.js'
 
@@ -44,20 +44,31 @@ test('All three waves must be cleared and the clock stops on the last crab in pr
   assert.equal(newChallenge('swarm').kills, 0)
 })
 
-test('King Claw can be interrupted and disarmed. Hits on the soft rear shell deal double damage', () => {
+test('King Claw can be interrupted and disarmed. Stuns last long enough to flank and deal quadruple damage', () => {
   const w = newChallenge('boss'),
     q = w.enemies[0]
   assert.equal(hit(w, q), false)
   w.cars[0].s.x = LAGOON - 240
+  q.turn = 1
   wait(w, 2.6)
   assert.equal(q.attack, 'slam')
-  for (let i = 0; i < 6; i++) hit(w, partAt(q, q.side))
+  for (let i = 0; i < 10; i++) hit(w, partAt(q, q.side))
   assert.equal(q.state, 'stunned')
-  for (let i = 0; i < CLAW_HP / 8 - 6; i++) hit(w, partAt(q, q.side))
-  assert.deepEqual(q.parts, [0, CLAW_HP])
+  for (let i = 0; i < CLAW_HP / 8 - 10; i++) hit(w, partAt(q, q.side))
+  assert.deepEqual(q.parts, [CLAW_HP, 0])
   assert.ok(w.ev.some((e) => e[0] === 'breakClaw'))
+  assert.equal(q.hp, types.king.hp - CLAW_HP / 2)
+  assert.equal(q.left, STUN)
+  wait(w, 3)
+  assert.equal(q.state, 'stunned')
+  const hp = q.hp
+  hit(w, q)
+  const normal = hp - q.hp
   hit(w, partAt(q, 0))
-  assert.equal(q.hp, types.king.hp - 16)
+  assert.equal(hp - q.hp, normal * 5)
+  assert.equal(w.ev.at(-1)[3].multiplier, 4)
+  wait(w, 0.45)
+  assert.notEqual(q.state, 'stunned')
   assert.deepEqual(newChallenge('boss').enemies[0].parts, [CLAW_HP, CLAW_HP])
 })
 
@@ -159,7 +170,7 @@ test('The second phase telegraphs a staggered ring. Destroying a pearl opens a g
 test('A parked car gets wrecked even when firing directly ahead', () => {
   for (const mode of ['swarm', 'boss']) {
     const w = newChallenge(mode)
-    while (!w.wrecks && w.t < 30) tickChallenge(w, { ...noIn(), fire: true, ax: 1 })
+    while (!w.time && !w.wrecks && w.t < 30) tickChallenge(w, { ...noIn(), fire: true, ax: 1 })
     assert.ok(w.wrecks, mode)
   }
 })
@@ -211,5 +222,86 @@ test('A continuous lap with only driving and twin blaster input produces all spl
   assert.equal(w.cleared, 2)
   assert.equal(w.kills, 12)
   assert.ok(w.time > 0 && w.cars[0].s.x >= FINISH)
-  assert.ok(Math.abs(w.time - w.splits.boss - w.splits.swarm - w.splits.drive) < DT)
+  assert.ok(Math.abs(w.time - w.splits.boss - w.splits.swarm - w.splits.drive - w.splits.bonus) < DT)
+})
+
+test('Every mode offers identical weapons. Switching preserves active shots and fire delay', () => {
+  for (const mode of ['run', 'swarm', 'boss']) {
+    for (const [i, gun] of WEAPONS.entries()) {
+      const w = newChallenge(mode),
+        I = { ...noIn(), ax: 1, fire: true }
+      assert.equal(w.challenge.gun, WEAPONS[0])
+      w.challenge.gun = gun
+      tickChallenge(w, I)
+      assert.equal(w.shots.length, [2, 5, 1][i])
+      w.challenge.gun = WEAPONS[(i + 1) % 3]
+      tickChallenge(w, I)
+      assert.ok(w.shots.every((b) => b.weapon === gun))
+      assert.equal(w.cars[0].gap, gun.gap - DT)
+    }
+  }
+})
+test('A breach commits to its landing. The spiral has destructible rounds and can be interrupted', () => {
+  const w = newChallenge('boss'),
+    q = w.enemies[0]
+  wait(w, 2.5)
+  assert.equal(q.attack, 'breach')
+  const target = { ...q.target }
+  w.cars[0].s.y = 310
+  wait(w, q.left + 0.35)
+  assert.equal(q.state, 'leap')
+  assert.ok(q.height > 140)
+  wait(w, 0.4)
+  assert.equal(q.height, 0)
+  assert.equal(q.x, target.x)
+  assert.equal(q.y, target.y)
+  assert.equal(w.cars[0].health, BODY.health)
+  w.fire = []
+  Object.assign(q, { state: 'walk', turn: 2, left: 0 })
+  wait(w, 0.92)
+  assert.equal(q.state, 'spin')
+  assert.equal(w.fire.length, 2)
+  const pearl = w.fire[0]
+  assert.equal(w.challenge.hit(w, { x: pearl.x, y: pearl.y, weapon: WEAPONS[2] }, 48), false)
+  assert.equal(pearl.live, false)
+  for (let i = 0; i < 35 && q.state !== 'stunned'; i++) hit(w, q)
+  assert.equal(q.state, 'stunned')
+})
+test('A target needs both a shot and a clean crossing. Each gate pays once and the last leg subtracts time', () => {
+  for (const leg of [0, 1, 2]) {
+    const w = newChallenge(),
+      s = w.cars[0].s
+    w.cleared = leg
+    const gates = w.targets.filter((g) => g.leg === leg)
+    assert.equal(gates.length, 5)
+    function cross(g, y = g.y) {
+      Object.assign(s, { x: g.x - 1, y, vx: 400, vy: 0, h: 0 })
+      tickChallenge(w, noIn())
+    }
+    cross(gates[0])
+    assert.equal(w.scores[leg], 0)
+    assert.ok(hit(w, gates[1]))
+    cross(gates[1], gates[1].y - GATE_RADIUS - 10)
+    assert.equal(w.scores[leg], 0)
+    assert.ok(hit(w, gates[2]))
+    cross(gates[2])
+    cross(gates[2])
+    assert.equal(w.scores[leg], 1)
+    if (leg < 2) {
+      Object.assign(s, { x: [COVE, LAGOON][leg] - 678, y: 0 })
+      tickChallenge(w, noIn())
+      assert.equal(w.overdrive, GATE_BONUS)
+      wait(w, 0.35)
+      assert.equal(w.overdrive, GATE_BONUS)
+      wait(w, leg ? 1.8 : 0.3)
+      tickChallenge(w, { ...noIn(), fire: true, ax: 1 })
+      assert.ok(w.cars[0].gap < WEAPONS[0].gap)
+    } else {
+      w.t = 100
+      w.splits = { boss: 22, swarm: 20 }
+      cross({ x: FINISH, y: 0 })
+      assert.equal(w.time, w.t - GATE_BONUS)
+      assert.equal(w.splits.bonus, -GATE_BONUS)
+    }
+  }
 })
