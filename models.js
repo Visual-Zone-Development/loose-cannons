@@ -126,7 +126,7 @@ function shape(points) {
 export const PAINT = [['#e8402f', '#fff4e6'], ['#2f7de1', '#fff4e6'], ['#f5b820', '#3a2350'], ['#8b45c9', '#f7e6ff']]
 // Sweep rounded cross sections from tail to nose. Split the painted stripes
 // into the skin so they follow the curves without any overlapping decals.
-function coachwork(sections, base, stripe, stripeOffset = 0) {
+export function coachwork(sections, base, stripe, stripeOffset = 0) {
   const vertices = [], indices = [], paints = []
   for (const [x, floor, roof, w] of sections) {
     const h = roof - floor
@@ -173,13 +173,25 @@ function coachwork(sections, base, stripe, stripeOffset = 0) {
   return skin
 }
 
+// Each vehicle has its own enamel so a hit only lights up that vehicle.
+export function createEnamel() {
+  const lacquer = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 52, specular: '#abb5c8' })
+  lacquer.userData.kind = 'enamel'
+  return lacquer
+}
+
+export function wheelParts(x, y, z, scale, hub, rim) {
+  const disc = (r, w) => cyl(r * scale, r * scale, w * scale, 20).rotateX(Math.PI / 2).translate(x, y, z)
+  return [[disc(8, 8), '#161526'], [disc(5.9, 8.4), rim], [disc(5, 8.7), DARK], [disc(2.1, 9.6), hub],
+    ...[0, 1, 2].map(i => [box(9.3 * scale, 1.15 * scale, 9 * scale).rotateZ(i * Math.PI / 3).translate(x, y, z), '#c5d8e8'])]
+}
+
 export function createCar(n) {
   const [c, trim] = PAINT[n], rubber = '#161526', glass = '#112541', chrome = '#c5d8e8'
   const hatch = n === 1, truck = n === 2, tuner = n === 3
   const high = truck || hatch, hood = high ? 19 : 16, roof = high ? 30 : 27
   const rear = hatch ? -23 : truck ? -11 : -18, offset = tuner ? 1.4 : 0
-  const lacquer = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 52, specular: '#abb5c8' })
-  lacquer.userData.kind = 'enamel'
+  const lacquer = createEnamel()
   const skin = (sections, paint, stripe) => {
     const part = new THREE.Mesh(coachwork(sections,paint,stripe,offset),lacquer)
     part.castShadow = part.receiveShadow = true
@@ -199,12 +211,7 @@ export function createCar(n) {
     [box(3,3,31,-30,5,0),rubber],[box(2,4,25,-31,12,0),rubber]]
   for (const y of [7.5,9,10.5]) body.push([box(1,.35,14,32,y,0),chrome])
   const lamps = []
-  const wheel = (x,z) => {
-    const disc = (r,w) => cyl(r,r,w,20).rotateX(Math.PI/2).translate(x,8,z)
-    return [[disc(8,8),rubber],[disc(5.9,8.4),truck ? chrome : trim],
-      [disc(5,8.7),DARK],[disc(2.1,9.6),c],
-      ...[0,1,2].map(i => [box(9.3,1.15,9).rotateZ(i*Math.PI/3).translate(x,8,z),chrome])]
-  }
+  const wheel = (x, z) => wheelParts(x, 8, z, 1, c, truck ? chrome : trim)
   for (const s of [-1,1]) {
     for (const x of [-19,19]) {
       const arch = (r,tube,z) => new THREE.TorusGeometry(r,tube,7,20,Math.PI).translate(x,8,s*z)
