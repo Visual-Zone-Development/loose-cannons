@@ -201,13 +201,27 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
         until = w.t + 1.35
       }
     }
-    const blend = 1 - Math.exp(-dt * 5)
-    const arena = w.area || (w.time && w.mode !== 'run')
-    const tx = arena ? s.x * 0.55 + (w.area || s.x) * 0.45 : s.x + 188
-    const ty = arena ? s.y * 0.55 : middle(s.x + 240) * 0.5 + s.y * 0.5
-    cam.x += (tx - cam.x) * blend
-    cam.y += (ty - cam.y) * blend
-    cam.z += ((arena ? 0.74 : 0.89) - cam.z) * blend
+    // Keep the rear target and car inside the playable space between the
+    // health panel and the tip. Ease back in more slowly after a long dive.
+    if (king?.boss) {
+      const aspect = fit.w / fit.h
+      const height = Math.sqrt((1250 * 700) / aspect)
+      const wide = Math.abs(king.x - s.x) + 440
+      const high = Math.abs(king.y - s.y) * 0.8 + 350
+      const zoom = Math.min(settings.data.reducedShake ? 0.54 : 0.74, (height * 0.71) / high, (height * aspect * 0.87) / wide)
+      const blend = 1 - Math.exp(-dt * 6)
+      cam.x += (s.x * 0.44 + king.x * 0.56 - cam.x) * blend
+      cam.y += (s.y * 0.42 + king.y * 0.58 - 20 - cam.y) * blend
+      cam.z += (zoom - cam.z) * (1 - Math.exp(-dt * (zoom < cam.z ? 9 : 2.6)))
+    } else {
+      const blend = 1 - Math.exp(-dt * 5)
+      const arena = w.area || (w.time && w.mode !== 'run')
+      const tx = arena ? s.x * 0.55 + (w.area || s.x) * 0.45 : s.x + 188
+      const ty = arena ? s.y * 0.55 : middle(s.x + 240) * 0.5 + s.y * 0.5
+      cam.x += (tx - cam.x) * blend
+      cam.y += (ty - cam.y) * blend
+      cam.z += ((arena ? 0.74 : 0.89) - cam.z) * blend
+    }
   }
   const text = (str, x, y, size, colour = white, align = 'left', max = 540) =>
     write(ctx, str, x, y, { size, colour, align, max, face: 'Race Black', fixed: true })
