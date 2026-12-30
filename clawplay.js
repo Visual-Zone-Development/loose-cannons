@@ -430,16 +430,15 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
           x = mid - 178 + i * 197
         const active =
           boss.side === (i ? 1 : -1) && ['grab', 'slam', 'sweep'].includes(boss.attack) && ['warn', 'reach', 'grip', 'sweep'].includes(boss.state)
-        text(
-          !hp ? (disarmed(boss) ? '×2 OPEN' : '×1.5 OPEN') : i ? 'SWEEP' : 'GRAB',
-          x,
-          top + 67,
-          13,
-          hp ? (active ? gold : white) : green,
-          'left',
-          62
-        )
-        bar(x + 65, top + 63, 89, 7, hp / CLAW_HP, gold)
+        const attack = i ? 'SWEEP' : 'GRAB'
+        if (hp) {
+          text(attack, x, top + 67, 13, active ? gold : white)
+          bar(x + 65, top + 63, 89, 7, hp / CLAW_HP, gold)
+        } else {
+          const bonus = disarmed(boss) ? '×2' : '×1.5'
+          text(attack + ' OFF', x, top + 67, 12, green)
+          text((i ? 'RIGHT ' : 'LEFT ') + bonus, x + 168, top + 67, 12, green, 'right')
+        }
       }
     } else if (w.area === COVE) {
       slab(ctx, mid - 198, top, 380, 61, ink)
