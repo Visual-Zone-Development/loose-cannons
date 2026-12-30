@@ -25,6 +25,8 @@ function footprint(kind, airborne) {
   const material = flat('#160e32', airborne ? .24 : .52)
   material.vertexColors = true
   const shade = new THREE.Mesh(geo, material)
+  shade.position.y = 1.6
+  if (kind === 'palm') shade.renderOrder = 5
   shade.scale.set(radius * 1.15, 1, radius * (airborne ? .89 : .74))
   return shade
 }
@@ -38,7 +40,11 @@ function wake() {
       foam.push([streak.rotateY(s * angle).translate(x, 0, s * z), '#e3ffff'])
     }
   }
-  return new THREE.Mesh(toGeometry(solid(foam, true)), flat('#e3ffff', .8))
+  // The transparent ocean in beach.js draws at height 3.9 with order 4.
+  const spray = new THREE.Mesh(toGeometry(solid(foam, true)), flat('#e3ffff', .8))
+  spray.position.y = 2
+  spray.renderOrder = 6
+  return spray
 }
 
 function chassis(kind) {
