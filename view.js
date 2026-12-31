@@ -348,6 +348,7 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
     // As many puffs a second whatever the frame rate.
     if (Math.random() > dt * 100 * tier.puffs) return
     const o = Math.random() < 0.5 ? -14 : 14, a = rx - n * o, b = ry + c * o
+    if (s.gridRev && Math.random() < s.gridRev * 0.45) puff(rx - c * 8, ry + o * 0.66, -90, o, .33, 6, '#eaf6ff', 8, 45)
     if (!spray && (trackId === 'palm' || trackId === 'claw') && sp > 180) puff(a, b, -s.vx * .1, -s.vy * .1, .32, marking ? 10 : 5, cars[id].wetSand ? '#d6ffff' : '#ffe2aa', 5, 22)
     if (!spray && sp > 180 && trackId === 'timber') {
       puff(a, b, -s.vx * .09, -s.vy * .09, .42, marking ? 13 : 7, '#de9e5d', 5, 23)
@@ -399,6 +400,7 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
     top.rotation.z = (s.boost > 0 ? 0.05 : 0) + (car.air > 0 ? (car.air / car.airFor - 0.45) * 0.35 : 0)
     gun.rotation.y = -(s.aim - h)
     for (const w of front) w.rotation.y = -clamp(s.yaw * 0.16, -0.5, 0.5)
+    if (car.compression > 0) group.position.y -= 4 * Math.sin(Math.PI * car.compression / .22)
     // White and blinking while nothing can hit it.
     ring.visible = car.safe > 0 && !(car.spin > 0) && car.safe % 0.3 <= 0.2
     ring.position.set(x, 2, y)

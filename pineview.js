@@ -77,7 +77,7 @@ function terrain(put) {
         const chasm = bridges.some(([a, b]) => x > a && x < b) || (x > JUMP && x < JUMP + 390)
         const frozen = iceAt(x, z)
         const c = palette[chasm ? 8 : sid < 5 ? [0, 1, 2, 2, 3][sid] : frozen ? (Math.abs(z) < 200 ? 6 : 7) : sid < 7 ? 4 : 5]
-        pos.push(x, 0, z)
+        pos.push(x, x > JUMP && x < JUMP + 390 ? -40 : 0, z)
         tint.push(c.r, c.g, c.b)
         uv.push(x / 460, z / 460)
         if (i && n >= k) idx.push(n - 1 - k, n - k, n, n - 1 - k, n, n - 1)
@@ -96,6 +96,117 @@ function terrain(put) {
   }
 }
 
+// The jump spans the whole channel. Flow, foam and drifting surface ice
+// share one downstream axis, with shallow, brighter water along the banks.
+function glacierRiver(put) {
+  const centre = JUMP + 195
+  const positions = [],
+    colours = []
+  const depth = ['#154584', '#12559d', '#0964ae', '#087dc1', '#0d97ce', '#16bede', '#51dcf0', '#b4faff']
+  const rows = []
+  for (let j = 0; j <= 46; j++) {
+    const z = (j - 23) * 48
+    const row = []
+    for (let i = 0; i <= 16; i++) {
+      const v = i / 8 - 1
+      const x = v * 195 + (1 - v * v) * (29 * sin(z / 118) + 13 * sin(z / 47) + (rnd() - 0.5) * 21)
+      row.push([x, rnd() * 4, z + rnd() * 27])
+    }
+    rows.push(row)
+  }
+  for (let j = 1; j < rows.length; j++)
+    for (let i = 1; i < 17; i++) {
+      const a = rows[j - 1],
+        b = rows[j]
+      for (const triangle of [
+        [a[i - 1], b[i - 1], a[i]],
+        [a[i], b[i - 1], b[i]]
+      ]) {
+        const c = new T.Color(depth[Math.min(7, Math.floor(abs(i - 8.5) * 0.83 + rnd() * 1.9))])
+        for (const point of triangle) {
+          positions.push(...point)
+          colours.push(c.r, c.g, c.b)
+        }
+      }
+    }
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+  g.setAttribute('color', new T.Float32BufferAttribute(colours, 3))
+  put(g, centre, -18, 0, glow)
+  const banks = []
+  const froth = []
+  for (const d of both) {
+    for (let z = -960; z <= 970; z += 64) {
+      const x = d * (196 + rnd() * 14)
+      const h = abs(z) < 235 ? 0 : 24 + rnd() * 40
+      const r = abs(z) < 235 ? 20 : 39 + rnd() * 20
+      banks.push([
+        lumpy(r, 0, 0.18)
+          .scale(1, 0.91, 1.3)
+          .translate(x, h - r - 5, z),
+        '#31416d'
+      ])
+      if (h)
+        banks.push([
+          lumpy(r * 0.93, 0, 0.12)
+            .scale(1, 0.47, 1.31)
+            .translate(x, h - r * 0.5, z),
+          snow
+        ])
+      for (let i = 0; i < 5; i++) {
+        froth.push([cyl(6 + rnd() * 8, 16, 4, 6, d * (168 + rnd() * 21), -10 + rnd() * 3, z + i * 13), i % 2 ? snow : cyan])
+      }
+    }
+    for (const z of [-550, -285, 330, 540]) {
+      const x = d * (112 + rnd() * 36),
+        r = 22 + rnd() * 22
+      banks.push(
+        [lumpy(r, 1, 0.24).translate(x, -8, z), navy],
+        [
+          lumpy(r * 0.86, 0, 0.1)
+            .scale(1, 0.5, 1)
+            .translate(x, r * 0.52, z),
+          snow
+        ]
+      )
+      for (let k = 0; k < 12; k++) {
+        const a = PI + (k * PI) / 11
+        froth.push([cyl(10, 15, 6, 6, x + r * cos(a), -10, z + r * sin(a)), snow])
+      }
+    }
+  }
+  put(geo(banks), centre, 0, 0)
+  put(geo(froth), centre, 0, 0, glow)
+  const ripple = geo([[new T.OctahedronGeometry(1).scale(1, 0.4, 1), snow]])
+  const floe = geo([
+    [cyl(24, 25, 10, 6, 0, 0, 0), cyan],
+    [cyl(21, 24, 5, 6, 0, 7, 0), snow]
+  ])
+  const drift = Array.from({ length: 87 }, (_, i) => {
+    const chunk = i % 13 === 0
+    const x = (rnd() - 0.5) * 290
+    const mesh = put(chunk ? floe : ripple, centre, -10, 0, glow)
+    if (chunk) mesh.scale.set(0.65 + rnd() * 0.7, 0.72, 0.5 + rnd() * 0.6)
+    else mesh.scale.set(1 + rnd() * 2, 2, 6 + rnd() * 30)
+    return { mesh, chunk, x, z: rnd() * 1640, speed: chunk ? 48 + rnd() * 21 : 166 + rnd() * 140 }
+  })
+  const shade = put(disc(), centre, -6, 0, flat(navy, 0.6))
+  return (s, car, t) => {
+    shade.visible = car.air > 0 && abs(s.x - centre) < 195
+    if (shade.visible) {
+      shade.position.set(s.x - 14, -5, s.y + 18)
+      shade.scale.set(37, 1, 21)
+      shade.rotation.y = -s.h
+    }
+    if (abs(s.x - centre) > 1550) return
+    for (const { mesh, x, z, speed, chunk } of drift) {
+      const y = ((z + t * speed) % 1640) - 820
+      mesh.position.set(centre + x + 20 * sin(y / 112) + 7 * sin(y / 51 + x), -10 + sin(y / 48), y)
+      mesh.rotation.y = chunk ? x + t * 0.27 : 0.18 * cos(y / 112) + 0.14 * cos(y / 51 + x)
+    }
+  }
+}
+
 export function iceRun(scene, C, sun, hemi) {
   Object.assign(C, { sun: '#fff1e1', sky: '#d3e6ff', bounce: '#6e86ca', power: 2.25, fill: 1.97 })
   const put = (g, x, y, z, m = painted, h = 0, size = 1) => {
@@ -108,6 +219,7 @@ export function iceRun(scene, C, sun, hemi) {
     return v
   }
   terrain(put)
+  const river = glacierRiver(put)
   const post = geo([
     [cyl(7, 10, 41, 6, 0, 20, 0), navy],
     [cyl(10, 10, 15, 6, 0, 39, 0), '#ff4936'],
@@ -188,6 +300,7 @@ export function iceRun(scene, C, sun, hemi) {
   const lee = flat('#3c5596', 0.26)
   const shadow = disc()
   for (let x = -650; x < FINISH + 925; x += 96) {
+    if (x > JUMP && x < JUMP + 390) continue
     for (const d of both) {
       const z = pineRoute.edge(x, d)
       const heading = Math.atan2(pineRoute.edge(x + 1, d) - pineRoute.edge(x - 1, d), 2)
@@ -320,6 +433,31 @@ export function iceRun(scene, C, sun, hemi) {
       ]
     })
   )
+  const fragment = geo([
+    [new T.OctahedronGeometry(1), cyan],
+    [new T.OctahedronGeometry(0.88).translate(0, 0.2, 0), snow]
+  ])
+  const rim = put(
+    geo(
+      Array.from({ length: 22 }, (_, i) => {
+        const a = (i * PI) / 11,
+          r = 120 + sin(13 * i) * 9
+        const size = 17 + 7 * cos(i * 9)
+        return [
+          cyl(size * 0.72, size * 1.3, 13 + 8 * sin(i * 6.6), 5)
+            .rotateX(0.42 * cos(a))
+            .rotateZ(0.42 * sin(a))
+            .translate(r * cos(a), 6, r * sin(a)),
+          i % 3 ? snow : cyan
+        ]
+      })
+    ),
+    0,
+    0,
+    0,
+    glow
+  )
+  const chunks = Array.from({ length: 16 }, () => put(fragment, 0, 0, 0, glow))
   let index,
     run,
     defeat,
@@ -348,6 +486,7 @@ export function iceRun(scene, C, sun, hemi) {
       m.scale.y = 0.45 + (0.55 * w.blocks[i].hp) / blockHP
     })
     const s = w.cars[0].s
+    river(s, w.cars[0], calm ? 0 : clock)
     snowflakes.visible = !calm
     snowflakes.position.set(s.x - 1100, 0, s.y - 1100)
     if (!calm) {
@@ -382,6 +521,8 @@ export function iceRun(scene, C, sun, hemi) {
       warning.position.set(LAGOON + (axis ? 0 : d * next.x), 4, axis ? d * next.y : 0)
       seam.position.copy(warning.position)
     }
+    rim.visible = false
+    for (const piece of chunks) piece.visible = false
     for (const a of actors.values()) a.root.visible = false
     for (const v of marks) v.visible = false
     index = 0
@@ -414,11 +555,27 @@ export function iceRun(scene, C, sun, hemi) {
       const k = 1 - q.left / q.duration
       mark(shadow, q.x, q.y, navy, 0.36, q.r * 1.23, q.r * 0.93, 0, 3)
       if (q.hit > 0) mark(outline, q.x, q.y, snow, q.hit * 9, q.r + 9, q.r + 9)
+      if (q.boss && q.state === 'breach') {
+        rim.position.set(q.x, 1, q.y)
+        rim.scale.setScalar(1 + 0.08 * k)
+        rim.visible = true
+        mark(shadow, q.x, q.y, '#102c61', 0.92, 122, 122, 0, 4)
+        for (const r of [111, 158]) mark(outline, q.x, q.y, snow, 1 - k, r + 126 * k, r + 126 * k, 0, 7)
+        if (!calm)
+          chunks.forEach((m, i) => {
+            const a = i * 2.4,
+              d = 73 + (119 + 42 * sin(i * 8)) * k
+            m.visible = true
+            m.position.set(q.x + cos(a) * d, 6 + (72 + 55 * (i % 3)) * sin(PI * k), q.y + sin(a) * d)
+            m.rotation.set(i + 5 * k, a + k * 4, 8 * k)
+            m.scale.set(14, 12 + 5 * (i % 4), 20).multiplyScalar(1 - k * k)
+          })
+      }
       if (q.kind === 'leader') {
         const tint = inRing(s, q) ? '#39ffc8' : gold
         mark(shadow, q.x, q.y, tint, 0.12, huntRadius, huntRadius)
         mark(outline, q.x, q.y, tint, 0.79, huntRadius, huntRadius)
-        mark(outline, q.x, q.y, navy, 0.9, 80, 80)
+        mark(outline, q.x, q.y, q.snap > 0 ? hot : navy, 0.95, 84, 84)
         if (q.state === 'howl') {
           for (const off of fan) {
             const a = q.h + off
@@ -427,21 +584,29 @@ export function iceRun(scene, C, sun, hemi) {
           mark(outline, q.x, q.y, hot, 1, 91 + 65 * (1 - k), 91 + 65 * (1 - k))
         }
         if (q.state === 'run' && dt && !calm) puff(q.x, q.y, -q.vx * 0.1, -q.vy * 0.1, 0.3, 12, snow, 10, 10)
-      } else if (q.state === 'warn' || q.state === 'track') {
+      } else if (q.state === 'warn' || q.state === 'track' || q.state === 'feint') {
         const alpha = q.state === 'track' ? 0.17 : 0.52
         const length = q.boss ? 1710 : q.spit ? 890 : 520
         for (const d of q.spit ? [-1, -0.5, 0, 0.5, 1] : [0]) {
           const a = q.h + d * 0.4
           const x = q.x + (cos(a) * length) / 2,
             y = q.y + (sin(a) * length) / 2
-          mark(line, x, y, hot, alpha, length, q.boss ? 202 : q.spit ? 31 : 99, a)
+          mark(line, x, y, q.state === 'feint' ? gold : hot, alpha, length, q.boss ? 202 : q.spit ? 31 : 99, a)
           mark(line, x, y, snow, alpha + 0.13, length, 5, a, 6)
         }
         mark(outline, q.x, q.y, hot, 0.98, q.r + 24, q.r + 24)
       } else if (q.state === 'burrow') {
-        mark(crack, q.x, q.y, navy, 1, 1, 1, q.h)
-        mark(outline, q.x, q.y, hot, 0.96, 183, 183)
-        mark(shadow, q.x, q.y, hot, 0.33, 183 * k, 183 * k)
+        // The red disk predicts the landing, the shadow follows the moving fin.
+        const to = q.to
+        for (let i = 0; i < 6; i++) {
+          const x = q.x - i * 37 * cos(q.h) - sin(q.h) * i * 7 * sin(clock * 8 - i)
+          const y = q.y - i * 37 * sin(q.h) + cos(q.h) * i * 7 * sin(clock * 8 - i)
+          mark(shadow, x, y, navy, 0.43 - i * 0.045, 67 - i * 6, 48 - i * 6, q.h, 3)
+        }
+        mark(crack, to.x, to.y, navy, 1, 1, 1, q.h)
+        mark(outline, to.x, to.y, hot, 0.96, 183, 183)
+        mark(shadow, to.x, to.y, hot, 0.33, 183 * k, 183 * k)
+        mark(outline, q.x, q.y, gold, 0.92, 49, 49, 0, 7)
         if (!calm && dt) puff(q.x, q.y, 0, 0, 0.28, 10, cyan, 12, 43)
       } else if (q.state === 'howl') {
         const radius = 120 + 60 * k
@@ -461,6 +626,8 @@ export function iceRun(scene, C, sun, hemi) {
     })
   }
   function effect([kind, x, y, source], burst) {
+    if (kind === 'land') burst(24, x.s.x, x.s.y, 245, 0.49, 12, [snow, cyan, '#b8dbfc'], 12)
+    if (kind === 'bite') burst(10, x, y, 156, 0.21, 10, [hot, snow], 18)
     if (kind === 'collapse') defeat = { ...source, state: 'howl', fall: 0, burst }
     if (!Number.isFinite(x) || !Number.isFinite(y)) return
     if (['cut', 'scoreGate', 'critical', 'stagger'].includes(kind)) burst(19, x, y, 300, 0.45, 9, [gold, snow, '#33ffbe'], 45)

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { FINISH } from '../claw.js'
 
 // The input runtime installs browser listeners when controls.js loads.
-globalThis.addEventListener = () => {}
+const listeners = {}
+globalThis.addEventListener = (event, fn) => (listeners[event] ??= []).push(fn)
 globalThis.document = { addEventListener }
 const { createChallengeScreen } = await import('../clawplay.js')
 
@@ -56,6 +57,13 @@ test('Both draws lock before the timer starts and pause freezes the reveal', () 
   advance(183)
   assert.equal(screen.world.t, 0)
   advance(20)
+  assert.equal(screen.world.t, 0)
+  assert.equal(events.filter((kind) => kind === 'light').length, 1)
+  screen.pause()
+  advance(170)
+  advance(1, 'resume')
+  advance(112)
+  assert.equal(events.filter((kind) => kind === 'light').length, 3)
   assert.ok(screen.world.t > 0)
   assert.equal(events.filter((kind) => kind === 'go').length, 1)
 })
@@ -85,7 +93,7 @@ test('Keyboard, controller and pause offer the same three choices and retries re
     screen.retry()
     assert.equal(screen.world.challenge.loadout, guns)
     assert.equal(screen.world.challenge.gun, guns[1])
-    advance(42)
+    advance(mode === 'run' ? 125 : 42)
     assert.ok(screen.world.t > 0)
   }
 })
@@ -104,7 +112,7 @@ test('Previews and retries keep the draw. New runs, including after relaunch, ad
   advance(1, 'run')
   const second = screen.world.challenge.loadout
   assert.notDeepEqual(second, first)
-  advance(310)
+  advance(425)
   screen.world.time = 10
   advance(85)
   assert.equal(screen.page, 'result')
@@ -186,7 +194,7 @@ test('The car moves past the finish before results, while practice clears stay i
       s = w.cars[0].s
     Object.assign(w, { cleared: 2, t: 90, splits: { swarm: 12, boss: 24 } })
     Object.assign(s, { x: FINISH - 1, vx: 580 })
-    advance(36)
+    advance(120)
     const time = w.time
     assert.ok(time > 90)
     advance(45)
@@ -206,4 +214,23 @@ test('The car moves past the finish before results, while practice clears stay i
     assert.equal(screen.page, 'result')
     assert.equal(practice.cars[0].s.x, x)
   }
+})
+
+test('Only accelerating in the launch window gives a boost. No movement before go', () => {
+  const { screen, advance, events } = trial()
+  const throttle = (down) => listeners[down ? 'keydown' : 'keyup'].forEach((fn) => fn({ code: 'KeyD', preventDefault() {} }))
+  for (const timed of [false, true]) {
+    screen.start('run')
+    screen.retry()
+    if (!timed) throttle(true)
+    advance(110)
+    if (timed) throttle(true)
+    advance(6)
+    assert.equal(screen.world.t, 0)
+    assert.equal(screen.world.cars[0].s.x, 200)
+    advance(4)
+    assert.equal(screen.world.cars[0].s.boost > 0, timed)
+    throttle(false)
+  }
+  assert.equal(events.filter((k) => k === 'boost').length, 1)
 })

@@ -1,5 +1,5 @@
 // A local time trial. Only the draw counter persists across runs.
-import { cutBonus, inRing, frostTypes, lakes, lakeSize, throat } from './pinepass.js'
+import { throatMultiplier, finThreshold, cutBonus, inRing, frostTypes, lakes, lakeSize, throat } from './pinepass.js'
 import { DT, clamp } from './sim.js'
 import { createMenu } from './menu.js'
 import { readKeys, readPad, controlLine } from './controls.js'
@@ -33,6 +33,7 @@ const time = (t) => {
   const hundredths = Math.round(t * 100)
   return Math.floor(hundredths / 6000) + ':' + ((hundredths % 6000) / 100).toFixed(2).padStart(5, '0')
 }
+const beat = 0.65
 const lockAt = [0, 0.85, 1.42]
 const revealTime = lockAt.at(-1) + 3.5
 const label = { run: 'Full run', swarm: 'Swarm practice', boss: 'Boss practice' }
@@ -46,11 +47,9 @@ const feedback = {
   escapeGrip: 'Grip broken!',
   fling: 'Thrown!',
   lightGate: 'Target hit! Drive between the flags',
-  scoreGate: 'Rapid fire +' + GATE_BONUS + 's',
   missGate: 'Gate missed',
   dodge: 'Close call!',
   shatter: 'Ice shattered!',
-  cut: 'Ice shortcut • −' + cutBonus + 's',
   frenzy: 'Phase 3 • Frenzy!',
   unlocked: 'Clear! Boost through the gate',
   reinforce: 'Snapping crab incoming!',
@@ -77,6 +76,11 @@ export function createChallengeScreen({
     picking
   let w, page, menu, elapsed, acc, delay, notice, until, cam, frozen
   const { slab, write } = look
+  let countdown = 0,
+    lastLight = 0,
+    held = false,
+    perfect = false,
+    rewards = []
   let revealing = false,
     weapon = 0,
     hits = [],
@@ -119,6 +123,7 @@ export function createChallengeScreen({
     w.challenge.gun = w.challenge.loadout[weapon]
     chip = w.ice ? frostTypes.serpent.hp : types.king.hp
     hits = []
+    rewards = []
     view.reset(w.cars[0].s)
     const s = w.cars[0].s
     cam = { x: s.x + 240, y: 0, z: mode === 'run' ? 1 : 0.87 }
@@ -159,8 +164,9 @@ export function createChallengeScreen({
     show('choose')
     w.mode = 'preview'
     const boss = w.enemies[0]
-    Object.assign(boss, { age: 3, state: 'walk', h: 2.38 })
-    cam = { x: boss.x - 162, y: -26, z: 1.64 }
+    Object.assign(boss, { age: 3, state: 'walk', h: w.ice ? 2.78 : 2.38 })
+    if (w.ice) w.pillars = []
+    cam = w.ice ? { x: boss.x - 191, y: -81, z: 1.19 } : { x: boss.x - 162, y: -26, z: 1.64 }
     buttons([
       ['run', label.run],
       ['swarm', w.ice ? 'Alpha hunt practice' : label.swarm],
@@ -180,7 +186,10 @@ export function createChallengeScreen({
     }
     revealing = !retrying
     show('drive')
-    delay = revealing ? revealTime : 0.55
+    countdown = mode === 'run' ? 3 * beat : 0
+    delay = revealing ? revealTime : countdown ? 0 : 0.55
+    held = perfect = false
+    lastLight = 0
     frozen = input.pointer.down
   }
   function pause() {
@@ -254,7 +263,36 @@ export function createChallengeScreen({
       }
       if (delay <= 0) {
         revealing = false
+        if (!countdown) sounds.event(['go'])
+      }
+      return
+    }
+    if (countdown > 0) {
+      const light = Math.ceil(countdown / beat - 1e-8)
+      if (light !== lastLight) {
+        lastLight = light
+        sounds.event(['light'])
+        buzz(0.08, 0.1, 45)
+      }
+      const style = save.data.style
+      const controls = input.mode === 'gamepad' ? readPad(style) : readKeys(style, [0, 0], true)
+      const throttle = style === 'go' ? controls.mx > 0.35 : controls.thr > 0.35
+      if (!throttle) perfect = false
+      else if (!held) perfect = countdown <= 0.24
+      held = throttle
+      const s = w.cars[0].s
+      s.gridRev = 0.18 + (1 - countdown / (3 * beat)) * 0.42 + (held ? 0.26 : 0)
+      countdown = Math.max(0, countdown - dt)
+      if (countdown < 1e-8) {
+        countdown = 0
+        s.gridRev = 0
         sounds.event(['go'])
+        if (perfect) {
+          s.boost = 0.92
+          s.boostN = 2
+          sounds.event(['boost', 2])
+          buzz(0.32, 0.22, 140)
+        }
       }
       return
     }
@@ -289,11 +327,10 @@ export function createChallengeScreen({
     }
     const king = w.enemies[0]
     if (king?.boss) chip = king.state === 'rise' ? king.hp : Math.max(king.hp, chip - dt * 245)
+    rewards = rewards.filter((r) => w.t - r.start < 1.28)
     hits = hits.filter((h) => w.t - h.t < 0.6)
     for (const event of w.ev.splice(0)) {
       const [kind] = event
-      // Skipping a lakeside flag is intentional when taking the fast line.
-      if (kind === 'missGate' && w.ice && lakes.some(([a, b]) => event[1] > a && event[1] < b)) continue
       view.event(event)
       const hit = event[3]
       if (hit?.damage) {
@@ -313,11 +350,26 @@ export function createChallengeScreen({
         view.shake(kind === 'collapse' ? 0.85 : 0.42)
         buzz(0.48, 0.3, 125)
       }
-      if (feedback[kind]) {
+      if (kind === 'scoreGate' || kind === 'cut') {
+        const cut = kind === 'cut',
+          leg = event[3],
+          timed = cut || leg === 2
+        const full = !cut && w.scores[leg] === 5
+        rewards.unshift({
+          start: w.t,
+          timed,
+          full,
+          x: event[1],
+          y: event[2],
+          text: cut ? '−' + cutBonus + 's ICE CUT' : timed ? '−' + GATE_BONUS + 's TIME' : '+' + GATE_BONUS + 's RAPID FIRE'
+        })
+        if (full) sounds.event(['lap'])
+        buzz(full ? 0.26 : 0.12, 0.18, 65)
+        until = 0
+      } else if (feedback[kind]) {
         notice = feedback[kind]
         if (kind === 'breakClaw') notice = event[4] < 0 ? 'Grab disabled • Left side open' : 'Sweep disabled • Right side open'
         if (kind === 'frenzy' && event[3] === 2) notice = 'Phase 2 • Double volleys'
-        if (kind === 'scoreGate' && event[3] === 2) notice = 'Time bonus −' + GATE_BONUS + 's'
         if (kind === 'reinforce' && event[3] === 'lob') notice = 'Ranged crab incoming!'
         if (w.ice && kind === 'jump') notice = 'Glacier leap!'
         if (kind === 'missGate') notice = event[3] ? 'Missed the flags' : 'Shoot the bullseye first'
@@ -473,7 +525,7 @@ export function createChallengeScreen({
     ctx.restore()
     if (w.ice) {
       slab(ctx, p.x - 38, p.y - 67, 76, 24, gold)
-      text(w.challenge.gun.id === 'harpoon' ? '×4.5' : '×3', p.x, p.y - 55, 19, ink, 'center')
+      text('×' + throatMultiplier(w.challenge.gun.id), p.x, p.y - 55, 19, ink, 'center')
       return
     }
     if (!stun && q.weak) {
@@ -631,6 +683,78 @@ export function createChallengeScreen({
     center(key + '    SWITCH WEAPON', 182, 21, ink, 355)
     ctx.restore()
   }
+  function startLights() {
+    const calm = settings.data.reducedShake
+    const n = Math.ceil(countdown / beat - 1e-8)
+    const age = n ? beat * n - countdown : w.t
+    const tint = [green, '#ffdc34', '#ff9830', '#ff4351'][n]
+    const pop = calm ? 1 : 1 + 0.19 * Math.max(0, 1 - age / 0.2)
+    ctx.save()
+    ctx.translate(fit.w / 2, fit.h * 0.39)
+    ctx.scale(pop, pop)
+    if (!n) ctx.globalAlpha = clamp((0.65 - age) * 5, 0, 1)
+    slab(ctx, -114, -62, 210, 124, ink + 'f2')
+    text(n ? String(n) : 'GO!', 0, -9, n ? 92 : 74, tint, 'center', 180)
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = i <= 3 - n ? tint : '#534966'
+      ctx.beginPath()
+      ctx.arc((i - 1) * 32, 41, 9, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    if (!n && perfect) {
+      slab(ctx, -126, 67, 242, 36, gold)
+      text('PERFECT START!', 0, 85, 21, ink, 'center')
+    }
+    ctx.restore()
+  }
+  function perk(at, reward, index) {
+    const t = w.t - reward.start,
+      calm = settings.data.reducedShake
+    const colour = reward.timed ? gold : green
+    const pop = calm ? 1 : 1 + 0.14 * Math.sin(Math.PI * clamp(t / 0.23, 0, 1))
+    const x = clamp(at.x, fit.safe.left + 150, fit.w - fit.safe.right - 150)
+    const y = Math.max(fit.safe.top + 165, at.y - 1.35 * at.k - 48 - index * 52 - (calm ? 0 : t * 24))
+    ctx.save()
+    ctx.globalAlpha = clamp((1.28 - t) * 4, 0, 1)
+    if (!calm && t < 0.46) {
+      const origin = view.towards(reward.x, reward.y, 32)
+      for (let i = 0; i < 10; i++) {
+        const d = i % 2 ? 1 : -1
+        const u = clamp((t - i * 0.013) / 0.33, 0, 1)
+        const sx = origin.x + (x - origin.x) * u + d * (1 - u) * (58 + i * 5)
+        const sy = origin.y + (y - origin.y) * u - 25 * Math.sin(u * Math.PI)
+        ctx.fillStyle = i % 3 ? gold : white
+        ctx.fillRect(sx, sy, 9 * (1 - u), 6 * (1 - u))
+      }
+    }
+    ctx.translate(x, y)
+    ctx.scale(pop, pop)
+    slab(ctx, -129, -21, 248, 42, ink)
+    ctx.fillStyle = ink
+    ctx.beginPath()
+    ctx.moveTo(-9, 19)
+    ctx.lineTo(9, 19)
+    ctx.lineTo(0, 29)
+    ctx.fill()
+    ctx.fillStyle = colour
+    if (reward.timed) {
+      ctx.beginPath()
+      ctx.arc(-97, 0, 12, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = ink
+      ctx.fillRect(-99, -8, 3, 10)
+      ctx.fillRect(-98, -1, 8, 3)
+    } else {
+      ctx.fillStyle = gold
+      ctx.fill(new Path2D('M-100 -14 H-87 L-97 -2 H-88 L-105 15 L-100 3 H-109Z'))
+    }
+    text(reward.text, 14, 1, 20, colour, 'center', 185)
+    if (reward.full) {
+      slab(ctx, -103, -50, 198, 29, gold)
+      text('PERFECT SECTION!', 0, -35, 16, ink, 'center')
+    }
+    ctx.restore()
+  }
   function hud() {
     const { w: width, h, safe } = fit,
       mid = width / 2,
@@ -645,6 +769,8 @@ export function createChallengeScreen({
       at = view.carAt(0)
     minimap(car)
     drawHealth(ctx, car, at)
+    rewards.forEach((reward, i) => perk(at, reward, i))
+    if (w.mode === 'run' && (countdown > 0 || w.t < 0.65)) startLights()
     ui.pauseButton(ctx, pauseButton())
     slab(ctx, safe.left + 24, top, 218, 78, ink)
     text(modeLabel().toUpperCase(), safe.left + 50, top + 20, 16, gold)
@@ -718,6 +844,10 @@ export function createChallengeScreen({
           'center'
         )
         bar(mid - 173, top + 104, 346, 5, boss.left / boss.duration, white)
+        if (!stunned) {
+          const fin = view.towards(boss.x, boss.y, 122)
+          bar(fin.x - 37, fin.y - 14, 74, 6, 1 - boss.stagger / finThreshold, gold)
+        }
       }
     } else if (w.area === LAGOON && boss) {
       const helpers = w.enemies.length - 1
@@ -849,28 +979,32 @@ export function createChallengeScreen({
             ? 'Wrecked • Restarting Icebreaker'
             : 'Wrecked • Restarting King Claw'
     else if (w.time) tip = w.mode === 'run' ? '' : 'Clear!  ' + time(w.time)
+    else if (countdown > 0) tip = 'Accelerate just before GO for a boost'
     else if (delay > 0) tip = 'Get ready!'
     else if (w.ice && boss?.boss) {
       tip = {
-        track: 'Draw the charge into a crystal pillar',
+        track: 'Line up a direct hit on a crystal',
+        feint: 'Feint! Watch the next lane',
+        glance: 'Glancing hit • Aim for the centre',
         warn: 'Charge locked • Dodge sideways!',
         charge: 'Stay clear of the head!',
-        stunned: 'Stunned! Shoot the gold throat',
+        stunned: boss.finBroken ? 'Fin broken! Shoot the gold throat' : 'Direct hit! Shoot the gold throat',
         howl: 'Ice volley • Shoot a gap',
-        burrow: 'Shoot the fin or escape the red circle',
+        burrow: boss.doubleDive ? 'Double breach! Shoot the fin or dodge twice' : 'Shoot the fin or escape the red circle',
         breach: 'Keep moving!'
       }[boss.state]
       if (w.fire.some((b) => b.orbit !== undefined)) tip = 'Shoot through the ice shield before it bursts!'
       if (boss.phase === 3 && w.fracture < 2 && w.crackAt - w.t < 1.5) tip = 'Cracking ice! Get inside the orange lines'
     } else if (boss?.kind === 'leader') {
-      if (boss.state === 'howl') tip = 'Shoot the Alpha to stop its volley!'
+      if (boss.snap > 0) tip = 'Bite! Stay inside the ring but clear of the Alpha'
+      else if (boss.state === 'howl') tip = 'Shoot the Alpha to stop its volley!'
       else if (boss.state === 'stunned') tip = 'Volley stopped! Close in and fire'
       else tip = inRing(car.s, boss) ? 'Double damage! Take down the Alpha' : 'Chase the Alpha • Inside the ring deals ×2'
     } else if (boss?.boss && boss.state === 'stunned')
       tip = until > w.t && notice.includes('disabled') ? notice : 'Get behind him • Shoot the gold target!'
     else if (warning) tip = warning
     else if (w.ice && !w.area && w.blocks.some((b) => b.hp && b.x > car.s.x + 40 && b.x < car.s.x + 1620))
-      tip = 'Shoot a gap for −' + cutBonus + 's or follow the flags'
+      tip = 'Shoot a gap for −' + cutBonus + 's • Flags after the lake'
     else if (until > w.t) tip = notice
     else if (boss?.boss && disarmed(boss)) tip = 'Shell exposed • Body ×2 • Rear ×3'
     else if (w.area === LAGOON) tip = 'Left claw grabs • Right claw sweeps'

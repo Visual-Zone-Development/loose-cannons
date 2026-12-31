@@ -6,19 +6,19 @@ In armed races you start with Twin and one extra weapon. You unlock another as y
 
 ## Boss Challenge
 
-Choose **Boss Challenge** and pick **Icebreaker** at Pinewood Pass or **King Claw** at Palm Bay. The weapon draw holds all three guns on screen for 3.5 seconds before the clock starts. Your time locks as you cross the finish and your car coasts past the line. Pause and choose **Practice or full run** on either course to jump straight into a fight. Switch weapons with **Q/E** or the top face button (**Y** on Xbox). Use **R** or release **Select** to retry with the same loadout.
+Choose **Boss Challenge** and pick **Icebreaker** at Pinewood Pass or **King Claw** at Palm Bay. The weapon draw holds all three guns on screen for 3.5 seconds. Full runs then start with three lights. Begin accelerating just before GO and hold through the start for a boost. The clock stays frozen through the countdown. Practice retries skip the lights. Your time locks as you cross the finish and your car coasts past the line. Pause and choose **Practice or full run** on either course to jump straight into a fight. Switch weapons with **Q/E** or the top face button (**Y** on Xbox). Use **R** or release **Select** to retry with the same loadout.
 
 ### Pinewood Pass
 
 Weave between the red and blue flags to earn 1.5 seconds of rapid fire per pair. You can score without shooting. On the final leg, each pair takes 1.5 seconds off your time.
 
-At each lake, follow the grippier bend to collect a flag pair or shoot through the ice blocks marked with red crosses. Driving through a gap you opened takes one second off your time, once per lake. Ramming the blocks slows you down and costs you the bonus.
+At each lake, follow the grippier bend or shoot through the ice blocks marked with red crosses. Both lines rejoin at the same flags. A popup above your car shows each reward. Collect all five pairs in a section for a perfect section. Driving through a gap you opened takes one second off your time, once per lake. Ramming the blocks slows you down and costs you the bonus.
 
-- In Wolf Hollow, take down the white Alpha to open the exit. You can leave its two guards alive. Cut across the figure-eight tracks to intercept the Alpha. Inside its ring, shots do double damage. Fire during the howl to stun it and cancel the volley, or shoot the incoming shards.
+- In Wolf Hollow, take down the white Alpha to open the exit. You can leave its two guards alive. Cut across the figure-eight tracks to intercept the Alpha. Inside its ring, shots do double damage. Leave a little space. Touching the Alpha costs 12 health and knocks you back, with one second between bites. It cannot bite while stunned. Fire during the howl to stun it and cancel the volley, or shoot the incoming shards.
 
 - Dodge the red lanes or fire into a wolf as it crouches to interrupt its lunge. Scatter deals double damage to wolves.
-- Line up a crystal pillar between your car and the serpent. Dodge sideways when the red lane locks. The impact exposes its gold throat for 3.4 seconds. Throat shots deal triple damage, or 4.5× with Harpoon.
-- Destroy the moving fin with sustained fire to interrupt a breach and stun the serpent for two seconds. Vulcan deals double damage to the fin.
+- Line up the centre of a crystal pillar between your car and Icebreaker. Yellow signals a feint. Wait for the red lane to lock, then dodge. A glancing blow shatters the pillar. A direct hit also exposes the gold throat for 2.2 seconds. Throat shots deal 1.75× damage, or 2.25× with Harpoon.
+- The red circle shows where Icebreaker will surface. The warning shortens from 1.25 to 0.85 seconds, and the last phase has two consecutive dives. Break the moving fin to cancel the attack and stun Icebreaker for 2.9 seconds. Vulcan deals double damage to the fin.
 - Shoot gaps in the spinning ice shield before the shards fly out. Flak can clear a cluster in one hit. Each new phase calls a wolf. Stay inside the orange lines as the lake breaks apart. Defeating Icebreaker clears its escorts.
 
 For direct practice use `?course=pinewood&challenge=swarm` or `?course=pinewood&challenge=boss`. Use `run` or `menu` for the full sprint or practice menu.

@@ -700,6 +700,7 @@ function hurt(w, n) {
     w.fire = []
     w.shots = []
   }
+  return true
 }
 // Aim ahead once, then lock the lane. Changing direction during the wind-up
 // evades a charge. The shot patterns leave gaps and every round is destructible.
@@ -1060,6 +1061,7 @@ export function tickChallenge(w, input, style = 'go') {
     s = car.s,
     wrecked = car.spin > 0
   w.t += DT
+  if (car.compression > 0) car.compression = Math.max(0, car.compression - DT)
   if (!wrecked) {
     const launchSpeed = s.vx
     const king = w.enemies[0]
@@ -1126,7 +1128,10 @@ export function tickChallenge(w, input, style = 'go') {
   } else if (car.air > 0) {
     car.air = Math.max(0, car.air - DT)
     car.height = 86 * sin((PI * car.air) / car.airFor)
-    if (!car.air) w.ev.push(['land', car])
+    if (!car.air) {
+      car.compression = 0.22
+      w.ev.push(['land', car])
+    }
   } else car.height = clamp(1 - (JUMP - s.x) / 170, 0, 1) * (s.x < JUMP ? 17 : 0)
   for (const center of AREAS)
     if (s.px < center + 900 && s.x >= center + 900) {

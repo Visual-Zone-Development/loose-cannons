@@ -279,7 +279,7 @@ export function createCarSounds(audio) {
       const E = engine
       glide(E.o.gain, on && s ? ENGINE : 0)
       if (!on || !s) return
-      const speed = Math.hypot(s.vx, s.vy), boost = s.boost > 0, r = revs(speed, { drift: s.drift, boost, air }), pitch = 50 + r * 92
+      const speed = Math.hypot(s.vx, s.vy), boost = s.boost > 0, r = s.gridRev || revs(speed, { drift: s.drift, boost, air }), pitch = 50 + r * 92
       E.revving.forEach((l, i) => {
         glide(l.rate, pitch / l.pitch)
         glide(l.g, Math.max(0, 1 - Math.abs(r - [0.2, 0.6, 1][i]) / 0.45) * (0.55 + 0.3 * r))

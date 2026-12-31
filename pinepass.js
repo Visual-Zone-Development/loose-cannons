@@ -99,21 +99,9 @@ function marker([roadX, offset = 0]) {
   return { x: roadX - sin(h) * offset, y: line(roadX) + cos(h) * offset, h, roadX }
 }
 const targets = [
-  [
-    [1410, 76],
-    [2270, -72],
-    [3130, 84],
-    [4010, -72],
-    [7100, 50]
-  ],
-  [
-    [13620, -84],
-    [14080, 77],
-    [15460, -88],
-    [19100, 76],
-    [21320, -60]
-  ],
-  [[27560, 70], [29040], [30640, 60], [32600, -72], [33240, 82]]
+  [[1410, 76], [2270, -72], [3130, 84], [4010, -72], [lakes[0][1]]],
+  [[13620, -84], [14080, 77], [15460, -88], [19100, 76], [lakes[1][1]]],
+  [[27560, 70], [29040], [lakes[2][1]], [32600, -72], [33240, 82]]
 ].flatMap((list, leg) => list.map((p, i) => ({ ...marker(p), leg, colour: i % 2 ? '#2461ff' : '#ff344c' })))
 const pads = [[1850, 62], [3620, -77], [7880], [9520, -67], [13990, -70], [16460], [19720], [22800, -55], [28000, 70], [31400], [33000, 78]].map(
   marker
@@ -166,9 +154,11 @@ export const inRing = (s, q) => range(s, q) <= huntRadius
 const fanStep = 0.24
 export const fan = [-3, -2, -1, 0, 1, 2, 3].map((i) => i * fanStep)
 export const frostTypes = { leader: { hp: 980, r: 67 }, wolf: { hp: 120, r: 39 }, alpha: { hp: 165, r: 46 }, serpent: { hp: 1560, r: 93 } }
+export const throatMultiplier = (gun) => (gun === 'harpoon' ? 2.25 : 1.75)
+export const finThreshold = 80
 const roles = {
   scatter: ['Wolves ×2', 'Double damage against wolves at close range.'],
-  harpoon: ['Gold hits +50%', 'Pierce ice shards. Hit the exposed gold throat for +50%.'],
+  harpoon: ['Throat ×2.25', 'Pierce ice shards. Hit the exposed gold throat for ×2.25.'],
   vulcan: ['Fin hits ×2', 'Fire at the moving fin to interrupt a breach.']
 }
 export function frostLoadout(guns) {
@@ -214,7 +204,7 @@ export function frostHit(w, b, power) {
     if (!weak && q.boss && q.state === 'stunned') continue
     if (!weak && range(q, b) > (q.state === 'burrow' ? 50 : q.r) + 8) continue
     let multiplier = 1
-    if (weak) multiplier = gun === 'harpoon' ? 4.5 : 3
+    if (weak) multiplier = throatMultiplier(gun)
     else if (q.state === 'burrow') multiplier = gun === 'vulcan' ? 2 : 1
     else if (q.boss) multiplier = 0.48
     else if (gun === 'scatter') multiplier = 2
@@ -230,8 +220,10 @@ export function frostHit(w, b, power) {
       w.ev.push([q.boss ? 'collapse' : 'pop', q.x, q.y, q])
       for (const f of w.fire) if (f.source === q) f.live = false
     } else if (q.kind === 'leader' && q.state === 'howl' && (q.stagger += damage) >= 85) stun(w, q, 1.45)
-    else if (q.state === 'burrow' && (q.stagger += damage) >= 132) stun(w, q, 2)
-    else if (!q.boss && q.state === 'warn' && (q.stagger += damage) >= 52) stun(w, q, 0.72)
+    else if (q.state === 'burrow' && (q.stagger += damage) >= finThreshold) {
+      q.finBroken = true
+      stun(w, q, 2.9)
+    } else if (!q.boss && q.state === 'warn' && (q.stagger += damage) >= 52) stun(w, q, 0.72)
     return true
   }
   return false
@@ -253,7 +245,16 @@ function rush(w, q, speed, hurt) {
 }
 // The Alpha crosses the centre twice per circuit. Cut across a loop to
 // intercept it, or chase inside its ring to interrupt the next volley.
-function hunt(w, q, s) {
+function hunt(w, q, s, hurt) {
+  q.snap = Math.max(0, (q.snap ?? 0) - DT)
+  if (q.state !== 'stunned' && range(q, s) < q.r + 20 && w.t >= (q.nextBite ?? 0) && hurt(w, 12)) {
+    q.nextBite = w.t + 1
+    q.snap = 0.3
+    const a = angle(q, s)
+    s.vx += cos(a) * 210
+    s.vy += sin(a) * 210
+    w.ev.push(['bite', s.x, s.y])
+  }
   if (q.state === 'run') {
     const speed = q.hp < frostTypes.leader.hp / 2 ? 475 : 399
     const tangent = hypot(601 * cos(q.path), 674 * cos(2 * q.path))
@@ -328,6 +329,16 @@ export function spinShard(b) {
     delete b.orbit
   }
 }
+// Commit to a visible landing point at the start of each dive.
+function dive(w, q, s) {
+  q.height = 0
+  q.from = { x: q.x, y: q.y }
+  q.to = { x: s.x + s.vx * 0.32, y: s.y + s.vy * 0.32, r: q.r }
+  keepInside(w, q.to)
+  q.h = angle(q, q.to)
+  act(q, 'burrow', [0, 1.25, 1.05, 0.85][q.phase])
+  w.ev.push(['tunnel', q.x, q.y])
+}
 function serpent(w, q, s, hurt) {
   const ratio = q.hp / frostTypes.serpent.hp
   const phase = ratio < 0.42 ? 3 : ratio < 0.69 ? 2 : 1
@@ -349,51 +360,71 @@ function serpent(w, q, s, hurt) {
   }
   if (q.state === 'track') {
     if (!w.pillars.length) w.pillars = pillars(w).filter((p) => range(p, s) > 135 && range(p, q) > 180)
-    const aim = angle(q, { x: s.x + s.vx * 0.15, y: s.y + s.vy * 0.15 })
-    q.h += clamp(wrap(aim - q.h), -DT * 3.6, DT * 3.6)
+    const lead = q.phase === 1 ? 0.15 : 0.26
+    const aim = angle(q, { x: s.x + s.vx * lead, y: s.y + s.vy * lead })
+    q.h += clamp(wrap(aim - q.h), -DT * 5, DT * 5)
     if (q.left <= 0) {
       q.bit = false
-      act(q, 'warn', 1.06 - 0.11 * q.phase)
+      q.finBroken = false
+      const feint = q.phase > 1 && q.turn++ % 2 === 0
+      if (feint) {
+        q.h += (s.y < q.y ? 1 : -1) * 0.55
+        act(q, 'feint', 0.36)
+      } else act(q, 'warn', [0, 0.95, 0.65, 0.5][q.phase])
+      w.ev.push(['windup', q.x, q.y])
+    }
+  } else if (q.state === 'feint') {
+    if (q.left <= 0) {
+      q.h = angle(q, { x: s.x + s.vx * 0.17, y: s.y + s.vy * 0.17 })
+      act(q, 'warn', q.phase === 2 ? 0.64 : 0.5)
       w.ev.push(['windup', q.x, q.y])
     }
   } else if (q.state === 'warn' && q.left <= 0) act(q, 'charge', 1.37)
   else if (q.state === 'charge') {
     rush(w, q, 1030 + q.phase * 100, hurt)
     if (w.cars[0].spin) return
-    const p = w.pillars.find((p) => range(p, q) < p.r + q.r * 0.8)
+    const p = w.pillars.find((p) => range(p, q) < p.r + q.r * 0.8 && (p.x - q.x) * cos(q.h) + (p.y - q.y) * sin(q.h) > 0)
     if (p) {
       w.pillars.splice(w.pillars.indexOf(p), 1)
       w.ev.push(['slam', p.x, p.y])
-      stun(w, q, 3.4)
+      // Only a centred hit through the nose exposes the throat.
+      const offset = abs((p.x - q.x) * sin(q.h) - (p.y - q.y) * cos(q.h))
+      if (offset <= 44) stun(w, q, 2.2)
+      else act(q, 'glance', 0.42)
     } else if (q.left <= 0 || abs(q.x - w.area) > lakeSize(w).x - 95 || abs(q.y) > lakeSize(w).y - 95) act(q, 'howl', 0.78)
-  } else if (q.state === 'stunned' && q.left <= 0) act(q, 'howl', 0.86)
-  else if (q.state === 'howl') {
+  } else if (q.state === 'glance' && q.left <= 0) act(q, 'howl', 0.62)
+  else if (q.state === 'stunned' && q.left <= 0) {
+    if (q.finBroken) act(q, 'track', 0.94)
+    else act(q, 'howl', 0.7)
+  } else if (q.state === 'howl') {
     q.h = angle(q, s)
     if (q.left <= 0) {
       spray(w, q, 7 + q.phase * 3, 380 + q.phase * 37, (PI * 2) / (7 + q.phase * 3))
-      q.from = { x: q.x, y: q.y }
-      q.to = { x: s.x + s.vx * 0.38, y: s.y + s.vy * 0.38 }
-      q.h = angle(q, q.to)
-      act(q, 'burrow', 2.05 - q.phase * 0.17)
-      w.ev.push(['tunnel', q.x, q.y])
+      q.doubleDive = q.phase === 3
+      dive(w, q, s)
     }
   } else if (q.state === 'burrow') {
     const t = smooth(clamp((1 - q.left / q.duration) * 1.42, 0, 1))
     for (const k of ['x', 'y']) q[k] = q.from[k] + (q.to[k] - q.from[k]) * t
     // Resolve the breach at the *visible* warning ring, even if the
     // original lead point is now beyond a fractured bank.
+    keepInside(w, q.to)
     keepInside(w, q)
     if (q.left <= 0) {
       if (range(s, q) < 183) hurt(w, 46)
       if (w.cars[0].spin) return
       w.ev.push(['breach', q.x, q.y])
-      if (q.phase > 1) spray(w, q, 12, 430, PI / 6)
+      if (q.phase > 1 && !q.doubleDive) spray(w, q, 12, 430, PI / 6)
       act(q, 'breach', 0.62)
     }
   } else if (q.state === 'breach') {
     q.height = 82 * sin(PI * clamp(q.left / q.duration, 0, 1))
     if (q.left <= 0) {
-      act(q, 'track', 1.18 - q.phase * 0.15)
+      q.height = 0
+      if (q.doubleDive) {
+        q.doubleDive = false
+        dive(w, q, s)
+      } else act(q, 'track', 1.18 - q.phase * 0.15)
     }
   }
 }
@@ -407,7 +438,7 @@ export function frostStep(w, q, hurt) {
   q.age += DT
   q.left -= DT
   q.hit = Math.max(0, q.hit - DT)
-  if (q.kind === 'leader') return hunt(w, q, w.cars[0].s)
+  if (q.kind === 'leader') return hunt(w, q, w.cars[0].s, hurt)
   if (q.boss) serpent(w, q, w.cars[0].s, hurt)
   else wolf(w, q, w.cars[0].s, hurt)
   keepInside(w, q)
