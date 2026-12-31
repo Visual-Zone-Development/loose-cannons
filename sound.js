@@ -136,6 +136,10 @@ export function createCarSounds(audio) {
       missGate: () => s('dry', .27, {rate: .67}),
       breach: () => (s('swish', .6, {rate:.58}), s('splash1', .5)),
       surface: () => s('splash1', .41, {rate:.69}),
+      reinforce: (x, y, kind) => {
+        s('snap', .48, { rate: .75 })
+        if (kind === 'lob') s('snap', .48, { rate: 1.32, at: .14 })
+      },
       emerge: (x,y,boss) => s('splash1', .4, { rate: boss ? .62 : 1.36 }),
       armour: () => s('hood', .27, {rate:1.47}),
       windup: () => (s('swish', .38, {rate:.69}), t(220,.38,.085,{to:660})),
