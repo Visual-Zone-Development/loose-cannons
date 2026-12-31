@@ -8,7 +8,7 @@ const { createChallengeScreen } = await import('../clawplay.js')
 
 function trial(save = { data: { style: 'go' }, save() {} }) {
   let button
-  const events = []
+  const events = [], pages = []
   const input = {
     pads: [],
     pointer: { x: 0, y: 0, down: false },
@@ -17,6 +17,7 @@ function trial(save = { data: { style: 'go' }, save() {} }) {
   }
   const screen = createChallengeScreen({
     input,
+    onPage: (page) => pages.push(page),
     look: { rows: () => ({}) },
     view: { reset() {}, toTrack: () => [0, 0], event() {} },
     sounds: { event: ([kind]) => events.push(kind) },
@@ -32,7 +33,7 @@ function trial(save = { data: { style: 'go' }, save() {} }) {
     for (let i = 0; i < frames; i++) screen.update(1 / 60)
     button = undefined
   }
-  return { screen, input, events, advance }
+  return { screen, input, events, advance, pages }
 }
 
 test('Both draws lock before the timer starts and pause freezes the reveal', () => {
@@ -111,4 +112,16 @@ test('Previews and retries keep the draw. New runs, including after relaunch, ad
   other.start('boss')
   assert.equal(new Set([first, second, third, other.world.challenge.loadout].map((guns) => guns.map((g) => g.id).join(','))).size, 4)
   assert.equal(save.data.clawRun, 4)
+})
+
+test('The full run pauses during the draw, with access to practice and resume', () => {
+  const { screen, pages, advance } = trial()
+  screen.start('run')
+  advance(1, 'menu')
+  advance(1, 'resume')
+  advance(1, 'menu')
+  advance(1, 'choose')
+  advance(1, 'boss')
+  assert.deepEqual(pages, ['drive', 'pause', 'drive', 'pause', 'choose', 'drive'])
+  assert.equal(screen.world.mode, 'boss')
 })

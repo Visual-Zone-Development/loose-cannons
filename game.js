@@ -67,6 +67,7 @@ const ui = createUI({ fit, input, settings, theme, template: 'console', name: 'L
 const look = createRaceDay({ ui, fit })
 
 const state = {
+  challenge: false,
   screen: 'title', // title | cups | races (a cup's three) | single (a race of your own, a cup of three, or a battle) | map (just before a race) | lobby (online, up to the race) | playing | paused | settings | gameover (the race's result)
   from: 'title', // where Settings returns to
   own: 'race', // on the single screen: setting up a 'race', a whole 'cup' or a 'battle'
@@ -499,6 +500,7 @@ function pause() {
   save.save()
 }
 function toTitle(focus = 'challenge') {
+  state.challenge = false
   startCup()
   // A cup begins again from its first map.
   if (cup || trackId !== save.data.track) layAhead(placeTrack)
@@ -576,13 +578,16 @@ function openSettings(from) {
   state.screen = 'settings'
 }
 input.onPause(() => {
-  if (state.screen === 'challenge') challenge.pause()
+  if (state.challenge) return challenge.pause()
   if (state.screen === 'playing') pause()
 })
 
 // Keys the runtime has no button for. Changing the steering with Y is for controllers, in play().
 addEventListener('keydown', (e) => {
-  if (state.screen === 'challenge' && e.code === 'KeyR' && !e.repeat && !e.ctrlKey && !e.metaKey) return challenge.retry()
+  if (state.challenge) {
+    if (e.code === 'KeyR' && !e.repeat && !e.ctrlKey && !e.metaKey) challenge.retry()
+    return
+  }
   if (e.code === 'KeyR' && world.shared) return
   if (e.code === 'KeyR' && state.screen === 'gameover' && !sweep) return goOn()
   if (state.screen !== 'playing' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
@@ -897,8 +902,8 @@ function update(dt) {
     }
   }
   if (laying && state.screen !== 'playing' && state.screen !== 'paused') keepLaying()
+  if (state.challenge) return challenge.update(dt)
   switch (state.screen) {
-    case 'challenge': return challenge.update(dt)
     case 'title': {
       const choice = turn(titleMenu, dt, still(dt) ? calmInput : input)
       if (choice === 'online') openLobby()
@@ -1323,7 +1328,7 @@ function draw(dt) {
   ctx.clearRect(0, 0, fit.w, fit.h)
   /** The race itself, under whatever goes over it. */
   const race = (t) => (together() ? meeting.shown(() => view.draw(fit.w, fit.h, all, sim, dt, meeting.part, drawOpts())) : view.draw(fit.w, fit.h, all, sim, t, al, drawOpts()))
-  switch (state.screen) {
+  switch (state.challenge ? 'challenge' : state.screen) {
     case 'challenge':
       challenge.draw(dt)
       break
@@ -1364,7 +1369,7 @@ function draw(dt) {
   if (together() && state.screen !== 'lobby') drawLine()
   if (sweep) look.wipe(ctx, clamp(sweep.t / (SWEEP * 2), 0, 1))
   if (sweep?.wait > 0.12 && sweep.t === SWEEP) look.wait(ctx, 'Get ready', sweep.wait)
-  canvas.style.cursor = state.screen === 'playing' || state.screen === 'challenge' && challenge.page === 'drive' ? 'crosshair' : ''
+  canvas.style.cursor = state.screen === 'playing' ? 'crosshair' : ''
 }
 
 const debug = new URLSearchParams(location.search).has('debug')
@@ -1383,19 +1388,20 @@ function drawDebug() {
 // The check presses Start and expects state.screen 'paused', and finds the menus here.
 const challenge = createChallengeScreen({
   fit, ctx, view, input, look, ui, settings, quality, save, sounds, turn, buzz, pauseButton,
+  onPage(page) {
+    state.screen = { drive: 'playing', pause: 'paused', choose: 'challenge', result: 'gameover' }[page]
+  },
   leave: () => toTitle('challenge')
 })
-function enterChallenge() {
+function enterChallenge(mode = 'run') {
   laying = null
-  state.screen = 'challenge'
-  challenge.open()
+  state.challenge = true
+  if (mode === 'menu') challenge.open()
+  else challenge.start(mode)
 }
 const trial = new URLSearchParams(location.search).get('challenge')
-if (['run', 'swarm', 'boss', 'menu'].includes(trial)) {
-  enterChallenge()
-  if (trial !== 'menu') challenge.start(trial)
-}
-window.__game = { challenge, state, net, meeting, openLobby, view, save, settings, rooms, titleMenu, pauseMenu, raceSetupMenu, overMenu, cupsMenu, mapMenu, get singleMenu() { return singleMenu() }, get settingsScreen() { return settingsScreen }, get racesMenu() { return racesMenu }, get laying() { return laying }, get sweep() { return sweep }, get cup() { return cup }, get pauseButton() { return pauseButton() }, get sim() { return sim }, get world() { return world } }
+if (['run', 'swarm', 'boss', 'menu'].includes(trial)) enterChallenge(trial)
+window.__game = { challenge, state, net, meeting, openLobby, view, save, settings, rooms, titleMenu, get pauseMenu() { return state.challenge ? challenge.menu : pauseMenu }, raceSetupMenu, overMenu, cupsMenu, mapMenu, get singleMenu() { return singleMenu() }, get settingsScreen() { return settingsScreen }, get racesMenu() { return racesMenu }, get laying() { return laying }, get sweep() { return sweep }, get cup() { return cup }, get pauseButton() { return pauseButton() }, get sim() { return state.challenge ? challenge.world.cars[0].s : sim }, get world() { return state.challenge ? challenge.world : world } }
 
 /**
  * Something went wrong: the game goes on if it can, and back to the title if it can't, never a picture that stands still. What it was shows for a
@@ -1430,10 +1436,10 @@ function frame(now) {
   try {
     input.update(dt)
     update(dt)
-    const trial = state.screen === 'challenge' && challenge.page === 'drive' && challenge.world
+    const trial = state.challenge && state.screen === 'playing' && challenge.world
     sounds.update(trial ? trial.cars[0].s : state.screen === 'playing' ? sim : null, settings.data.motor, (trial ? trial.cars[0] : mine()).air > 0)
-    sounds.weather(state.screen === 'playing' ? world.storm : null)
-    if (state.screen === 'challenge') music.play(tuneFor(trial ? 'playing' : challenge.page === 'pause' ? 'paused' : 'title', trial && trial.cleared === 1), challenge.world)
+    sounds.weather(!state.challenge && state.screen === 'playing' ? world.storm : null)
+    if (state.challenge) music.play(tuneFor(trial ? 'playing' : challenge.page === 'pause' ? 'paused' : 'title', trial && trial.cleared === 1), challenge.world)
     else music.play(tuneFor(state.screen, world.crown ? nearly : sim.laps >= world.race.laps - 1), world)
     draw(dt)
     failing = 0

@@ -22,7 +22,7 @@ King Claw opens with a grab. Dodge across the red lane or hold fire to shoot fre
 
 Destroy the left claw to stop grabs or the right to stop sweeps. Either break disables his guard and opens the damaged side for 1.5× hits. Both claws gone starts his last stand with dives, charges and pearl attacks. All body hits now deal 2× damage and rear hits deal 3×. During a 3.4-second stun, the gold rear target always takes 4× damage. A wreck restarts the current wave or boss fight while the clock keeps running.
 
-Try the full run or start either fight from the Challenge menu. Press R or release Select to retry. For direct playtesting, append `?challenge=menu`, `?challenge=run`, `?challenge=swarm` or `?challenge=boss` to the game URL. The challenge has its own timer and leaves race records alone.
+Boss Challenge starts the full run immediately. Pause and select **Practice or full run** to start either fight on its own. Press R or release Select to retry. For direct playtesting, append `?challenge=menu`, `?challenge=run`, `?challenge=swarm` or `?challenge=boss` to the game URL. The challenge has its own timer and leaves race records alone.
 
 In a race with guns, pull three seconds ahead to trigger **Most Wanted**. Watch for red lane warnings.
 Shoot the attacker or its incoming rounds, or dodge out of the marked lane. Wreck a hunter for a short boost.

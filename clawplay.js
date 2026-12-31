@@ -58,13 +58,17 @@ const feedback = {
   reinforce: 'Snapping crab incoming!',
   jump: 'Boardwalk jump!'
 }
-export function createChallengeScreen({ fit, ctx, view, input, look, ui, settings, quality, save, sounds, turn, buzz, pauseButton, leave }) {
+export function createChallengeScreen({ fit, ctx, view, input, look, ui, settings, quality, save, sounds, turn, buzz, pauseButton, leave, onPage }) {
   let w, page, menu, elapsed, acc, delay, notice, until, cam, frozen
   const { slab, write } = look
   let revealing = false,
     weapon = 0,
     hits = [],
     chip = 0
+  function show(next) {
+    page = next
+    onPage?.(page)
+  }
   function equip(index) {
     const guns = w.challenge.loadout
     weapon = (index + guns.length) % guns.length
@@ -103,7 +107,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
   }
   function open() {
     reset('boss')
-    page = 'choose'
+    show('choose')
     w.mode = 'preview'
     const crab = w.enemies[0]
     Object.assign(crab, { age: 3, state: 'walk', h: 2.38 })
@@ -124,19 +128,19 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
       save.save()
     }
     revealing = !retrying
-    page = 'drive'
+    show('drive')
     delay = revealing ? revealTime : 0.55
     frozen = input.pointer.down
   }
   function pause() {
     if (page !== 'drive' || w.time) return
-    page = 'pause'
+    show('pause')
     buttons([
       ['resume', 'Resume'],
       ['weapon'],
       ['retry', 'Retry same weapons'],
       [w.mode, 'New run • Redraw'],
-      ['choose', 'Choose a run'],
+      ['choose', 'Practice or full run'],
       ['title', 'Back to title']
     ])
   }
@@ -150,7 +154,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
       const id = turn(menu, dt)
       if (!id) return
       if ((id === 'back' && page === 'pause') || id === 'resume') {
-        page = 'drive'
+        show('drive')
         frozen = input.pointer.down
       } else if ((id === 'back' && page === 'choose') || id === 'title') leave()
       else if (id === 'back' || id === 'choose') open()
@@ -185,11 +189,11 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     if (w.time) {
       elapsed += dt
       if (elapsed > 1.35) {
-        page = 'result'
+        show('result')
         buttons([
           [w.mode, 'New run • Redraw'],
           ['retry', 'Retry same weapons'],
-          ['choose', 'Choose a run'],
+          ['choose', 'Practice or full run'],
           ['title', 'Back to title']
         ])
       }
