@@ -2,9 +2,10 @@
   "$schema": "https://raw.githubusercontent.com/Visual-Zone-Development/pushplay-kit/v1/schema/manifest.schema.json",
   "id": "loose-cannons",
   "name": "Loose Cannons",
-  "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Pick your road at every fork, wreck rivals with the twin blasters every car carries, and shoot open the shortcut. Nothing to pick or upgrade: just drive, aim and dodge. Six hilly maps in two cups, with cliffs and waterfalls, each with its own landmark and its own rain, fog or blizzard, a Surprise cup with a different track every race, and a Chaos cup with earthquakes, meteors or flying saucers. Every cup starts gentle and ends wild. Or make your own: any map, by day or night, in any weather. Or battle for the crown in two arenas: keep it to score, wreck the carrier to take it. Race or battle online with up to four players. This is a test build: play it and tell us how it feels.",
-  "version": "0.48.1",
+  "description": "Race across Palm Bay, clear waves of reef crabs and take down King Claw in Boss Challenge. Chase the fastest time through both fights and the boardwalk jump. In Cup Series and Single Race, drift for boosts, open shortcuts and unlock a new weapon every lap. Everyone gets the same lineup. Try six tracks across two cups, race surprise courses, brave the Chaos cup or build a cup of your own. Take the crown in two battle arenas. Race or battle online with up to four players.",
+  "version": "0.49.0",
   "whatsNew": {
+    "0.49.0": "Boss Challenge leads the new menu. In cups and races, keep Twin and unlock a new gun each lap. Everyone gets the same order. Switch with X on controller or Q/E on keyboard.",
     "0.48.1": "King Claw calls in the second charger and the ranged crab earlier. Try Scatter on small crabs, Flak on incoming volleys, Vulcan on claws and Harpoon on the gold spot. New run redraws your weapons.",
     "0.48.0": "King Claw calls in two chargers and a ranged crab. Each new Challenge run deals a fresh crowd weapon and boss weapon alongside Twin Blaster. Choose New run to redraw or Retry to keep your guns.",
     "0.47.0": "Choose Challenge and start a Full run to see today's weapons. Everyone gets the Twin Blaster and the same two daily picks. Try Vulcan and Flak against King Claw. Retries keep your weapons and skip the draw.",
@@ -23,8 +24,7 @@
     "0.35.0": "Battles are simpler and hit harder: guns never need reloading, a few good shots wreck a car, and there are no parts to pick between rounds",
     "0.34.0": "Battle: keep the crown for 60 seconds in all to win, and wreck whoever has it to take it. Two new arenas, three rounds, any weather, day or night. Also fixed: cars had lost their bodies on the start line, and turned with your aim",
     "0.33.0": "Single race: pick any map, day or night, and any weather, disaster or clear skies, and see it before you start. Press Surprise me to leave it to chance, or make your own cup of three races",
-    "0.32.0": "Night racing: any cup can now fall at night, with headlights on, in a blizzard, a sandstorm or under falling meteors",
-    "0.31.0": "Five new parts you can feel at once. Hold for nitro and refill it by drifting, sling yourself out from behind a car, leap over everyone on jump jets, fire twin guns, or make the last shot of every clip a big one that throws cars into the air. What the old parts did is now built into every car"
+    "0.32.0": "Night racing: any cup can now fall at night, with headlights on, in a blizzard, a sandstorm or under falling meteors"
   },
   "entry": {
     "web": "index.html"
@@ -65,7 +65,17 @@
       "keyboard": "Pull back"
     },
     {
-      "action": "Change steering",
+      "action": "Switch weapon in a race or cup",
+      "gamepad": "X",
+      "keyboard": "Q / E"
+    },
+    {
+      "action": "Switch weapon in Boss Challenge",
+      "gamepad": "Y",
+      "keyboard": "Q / E"
+    },
+    {
+      "action": "Change steering in a race or battle",
       "gamepad": "Y",
       "keyboard": "1, 2, 3"
     },

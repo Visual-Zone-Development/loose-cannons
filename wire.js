@@ -31,7 +31,7 @@ export function unpack(s, count) {
 export const MOVING = ['x', 'y', 'h', 'vx', 'vy', 'yaw', 'aim', 'charge', 'boost', 'k']
 export const RARE = {
   s: ['boostN', 'cp', 'laps', 'last'],
-  car: ['health', 'spinFor', 'time', 'best', 'chain', 'airFor', 'airHigh', 'airBase', 'wake', 'heldFor', 'stunFor', 'gates', 'gateLap', 'hits', 'kept', 'wrecked', 'hurtAt']
+  car: ['health', 'spinFor', 'time', 'best', 'chain', 'airFor', 'airHigh', 'airBase', 'wake', 'heldFor', 'stunFor', 'gates', 'gateLap', 'hits', 'kept', 'wrecked', 'hurtAt', 'slot']
 }
 /** Seconds still to go, and seconds gone by. A clock that runs is sent once, as the moment it ends or began, and not again while it runs. */
 export const CLOCKS = { left: ['load', 'gap', 'spin', 'safe', 'chainT', 'air', 'slick', 'held', 'fell', 'stun'], gone: ['still', 'points', 'now'] }
@@ -102,8 +102,8 @@ const wayNo = (w, q) => (q.way ? w.ways.indexOf(q.way) + 1 : 0), place = (w, no,
 const THINGS = {
   shots: {
     list: (w) => w.shots, set: (w, l) => (w.shots = l),
-    out: (w, q) => [q.by.id, (q.pull.no ??= w.born), q.x, q.y, q.vx, q.vy, q.t],
-    back: (w, [by, pull, x, y, vx, vy, t], ago, own) => ({ kind: 'blaster', by: w.cars[by], pull: (own.pulls[pull] ??= { no: pull }), x: x + vx * ago, y: y + vy * ago, vx, vy, a: Math.atan2(vy, vx), t: t - ago })
+    out: (w, q) => [q.by.id, (q.pull.no ??= w.born), q.x, q.y, q.vx, q.vy, q.t, ...(q.weapon ? [w.weapons.indexOf(q.weapon)] : [])],
+    back: (w, [by, pull, x, y, vx, vy, t, slot], ago, own) => ({ kind: 'blaster', ...(slot ? { weapon: w.weapons[slot], life: w.weapons[slot].life } : {}), by: w.cars[by], pull: (own.pulls[pull] ??= { no: pull }), x: x + vx * ago, y: y + vy * ago, vx, vy, a: Math.atan2(vy, vx), t: t - ago })
   },
   strikes: {
     list: (w) => w.storm?.strikes, set: (w, l) => w.storm && (w.storm.strikes = l),
@@ -194,20 +194,20 @@ export function readWorld(w, from) {
   for (const [name, { set, back }] of Object.entries(THINGS)) set(w, Object.entries(from[name] ?? {}).map(([no, [born, ...v]]) => Object.assign(back(w, v, (from.tick - born) * DT, own), { no: Number(no) })))
 }
 
-// --- What a player does, in nine letters ---
+// --- What a player does, in ten letters. Repeat the absolute slot so lost packets cannot double-switch. ---
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', two = (n) => LETTERS[n >> 6] + LETTERS[n & 63], back = (s, i) => LETTERS.indexOf(s[i]) * 64 + LETTERS.indexOf(s[i + 1])
 const fine = (v) => Math.round((Math.max(-1, Math.min(1, v || 0)) + 1) * 2047), coarse = (n) => Math.max(-1, Math.min(1, n / 2047 - 1))
-export const INPUT = 9
+export const INPUT = 10
 const STYLES = ['go', 'steer', 'classic']
 export function packInput(I, style = 'go') {
   const aiming = Math.hypot(I.ax || 0, I.ay || 0) > 0.3, a = aiming ? Math.round(((Math.atan2(I.ay, I.ax) + Math.PI) / (2 * Math.PI)) * 4095) : 0
-  return two(fine(I.mx)) + two(fine(I.my)) + two(a) + LETTERS[Math.max(0, STYLES.indexOf(style)) | (I.drift ? 4 : 0) | (I.fire ? 8 : 0) | (aiming ? 16 : 0)] + LETTERS[Math.round(Math.min(1, I.thr || 0) * 63)] + LETTERS[Math.round(Math.min(1, I.brake || 0) * 63)]
+  return two(fine(I.mx)) + two(fine(I.my)) + two(a) + LETTERS[Math.max(0, STYLES.indexOf(style)) | (I.drift ? 4 : 0) | (I.fire ? 8 : 0) | (aiming ? 16 : 0)] + LETTERS[Math.round(Math.min(1, I.thr || 0) * 63)] + LETTERS[Math.round(Math.min(1, I.brake || 0) * 63)] + LETTERS[I.slot ?? 0]
 }
 /** { I, style }; nothing pressed for anything that isn't one. */
 export function unpackInput(s) {
   if (typeof s !== 'string' || s.length !== INPUT || [...s].some((c) => !LETTERS.includes(c))) return { I: { mx: 0, my: 0, thr: 0, brake: 0, drift: false, ax: 0, ay: 0, fire: false }, style: 'go' }
   const f = LETTERS.indexOf(s[6]), a = (back(s, 4) / 4095) * 2 * Math.PI - Math.PI, on = Boolean(f & 16)
-  return { I: { mx: coarse(back(s, 0)), my: coarse(back(s, 2)), thr: LETTERS.indexOf(s[7]) / 63, brake: LETTERS.indexOf(s[8]) / 63, drift: Boolean(f & 4), ax: on ? Math.cos(a) : 0, ay: on ? Math.sin(a) : 0, fire: Boolean(f & 8) }, style: STYLES[f & 3] ?? 'go' }
+  return { I: { slot: LETTERS.indexOf(s[9]), mx: coarse(back(s, 0)), my: coarse(back(s, 2)), thr: LETTERS.indexOf(s[7]) / 63, brake: LETTERS.indexOf(s[8]) / 63, drift: Boolean(f & 4), ax: on ? Math.cos(a) : 0, ay: on ? Math.sin(a) : 0, fire: Boolean(f & 8) }, style: STYLES[f & 3] ?? 'go' }
 }
 
 // --- What happened, with cars by their number ---

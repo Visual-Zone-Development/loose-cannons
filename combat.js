@@ -3,7 +3,7 @@
 // from the world's own seed.
 import './maker.js' // the tracks themselves
 import { CUT_HALF, along, course } from './course.js'
-import { GUNS, moveArms, moveGun, railCut } from './guns.js'
+import { GUNS, moveArms, moveGun, raceWeapons, railCut } from './guns.js'
 import { locateOn, railWay, wayAt } from './ways.js'
 import { hourHere, moveStorm } from './storm.js'
 import { moveEvent } from './events.js'
@@ -22,9 +22,10 @@ const DRIVER = { cut: false, miss: 0 }, LANES = [0, -46, 46, 0], AIMS = [0, 9, 9
 export function newWorld({ rivals = 0, people = 1, round = 2, guns = false, storm = false, event = null, level = 'easy', stage = null, hour = null, seed = 7 } = {}) {
   const { traps, cut, ways } = course()
   const w = { t: 0, me: 0, track: trackId, seed, ways, cut, gate: 0, hazards: [], shots: [], ev: [], hour: hour ?? hourHere(), traps: guns ? traps.map((q) => ({ ...q, down: 0, left: GUNS.open })) : [] }
-  w.cars = Array.from({ length: rivals + people }, (_, id) => ({ id, bot: id >= people, s: newSim(), hits: 0, ai: { ...DRIVER, lane: LANES[id], aim: dirAt(START + AIMS[id]) } }))
+  w.cars = Array.from({ length: rivals + people }, (_, id) => ({ id, slot: 0, bot: id >= people, s: newSim(), hits: 0, ai: { ...DRIVER, lane: LANES[id], aim: dirAt(START + AIMS[id]) } }))
   lineUp(w, round, guns, storm, event, level, stage)
   if (arenaHere()) setBattle(w)
+  else if (guns) w.weapons = raceWeapons(seed)
   // Where a car may leave the road: on a way of its own, and through the gate, open to all for a while and to whoever is already inside when it shuts.
   w.detour = (s, d) => {
     // In an arena the walls are battle.js's own.

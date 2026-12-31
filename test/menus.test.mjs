@@ -2,7 +2,7 @@
 // The menus: everything in them is on the screen, big enough, and reached by every direction, at any text size and shape.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createMenu } from '../menu.js'
 import { createRaceDay } from '../menus.js'
 import { MAPS } from '../tracks.js'
@@ -77,13 +77,14 @@ test('setting up a race, a cup or a battle fits every shape and text size, start
     assert.equal(press(menu, 'b'), 'back')
   }
 }))
-test('the title fits every shape and text size: a race in one press, and everything else a few directions away', () => each((look, fit, name) => {
-  const card = (id) => ({ id, label: id, card: { name: id } }), base = [{ id: 'play', label: 'Race now' }, ...['cups', 'single', 'challenge', 'battle', 'online'].map(card), { id: 'settings', label: 'Settings' }]
+test('the title fits every shape and text size: Boss Challenge in one press, and everything else a few directions away', () => each((look, fit, name) => {
+  const card = (id) => ({ id, label: id, card: { name: id } }), base = [...['challenge', 'cups', 'single', 'battle', 'online'].map(card), { id: 'play', label: 'Quick Race' }, { id: 'settings', label: 'Settings' }]
   for (const items of [base, [...base, { id: 'quit', label: 'Quit' }]]) {
-    const menu = createMenu([...items], { style: 'console', quitToLibrary: false }), seen = new Set(['play'])
+    const menu = createMenu([...items], { style: 'console', quitToLibrary: false }), seen = new Set(['challenge'])
     menu.place({ look: look.home(() => '') })
     sound(menu, fit, `title, ${name}`)
-    assert.equal(menu.selected.id, 'play')
+    assert.equal(menu.selected.id, 'challenge')
+    assert.ok(menu.rect(0).w > menu.rect(1).w && menu.rect(0).h > 2 * menu.rect(1).h)
     // Explore every direction from each reachable button, including the wider layouts
     // where pressing down on the last card skips straight to Quit.
     for (const id of seen) for (const way of ['up', 'down', 'left', 'right']) {
@@ -103,4 +104,8 @@ test('left and right run through the cups in order', () => each((look) => {
 }))
 test('every set map has its two pictures, and the Chaos cup its own', () => {
   for (const file of [...MAPS.flatMap((q) => [`${q.id}-mark`, `${q.id}-air`]), 'chaos', 'online', 'car-0', 'car-1', 'car-2', 'car-3']) assert.ok(existsSync(new URL(`../pictures/${file}.webp`, import.meta.url)), file)
+})
+test('each mode has its own cover, independent of saved track choices', () => {
+  const covers = ['challenge', 'cups', 'race', 'battle', 'online'].map((id) => readFileSync(new URL(`../pictures/mode-${id}.webp`, import.meta.url), 'base64'))
+  assert.equal(new Set(covers).size, covers.length)
 })

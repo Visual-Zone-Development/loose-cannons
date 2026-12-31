@@ -1,4 +1,4 @@
-// The gun: everyone has the same twin blasters, two shots side by side, with a clip that reloads by itself. A car takes a good many hits.
+// Armed races share a lap-by-lap weapon order and one self-reloading clip per driver.
 // The rest of the fun stands beside the road: a gate that opens a shortcut after a few hits.
 // Like race.js it never changes how the car drives.
 import { CUT_HALF, along } from './course.js'
@@ -20,6 +20,21 @@ export const GUNS = {
   open: 3, // pulls that hit the gate before it opens
   tyre: 4 // harm of driving into one
 }
+// Order comes from the original race seed. Never advance the world's random stream
+// when choosing weapons, including when a client reconstructs a race online.
+const extras = [
+  { ...GUNS.twin, id: 'scatter', label: 'Scatter', role: 'Close spread', spread: [-.20, -.10, 0, .10, .20], speed: 1100, life: .31, harm: 8, gap: .34, tint: '#ff548c', sizeScale: .86 },
+  { ...GUNS.twin, id: 'harpoon', label: 'Harpoon', role: 'Long range', spread: [0], speed: 1700, life: .64, harm: 33, gap: .38, tint: '#36e0ff', sizeScale: 1.55 },
+  { ...GUNS.twin, id: 'vulcan', label: 'Vulcan', role: 'Rapid fire', spread: [0], speed: 1250, life: .44, harm: 9, gap: .075, tint: '#aeff61', sizeScale: .9 }
+]
+export function raceWeapons(seed) {
+  const order = extras.slice()
+  const first = order.splice(seed % order.length, 1)[0]
+  if (Math.floor(seed / extras.length) % 2) order.reverse()
+  return [{ ...GUNS.twin, label: 'Twin', role: 'Paired shots', tint: '#ffb637' }, first, ...order]
+}
+export const unlocked = (w, car) => w.weapons ? Math.min(car.s.laps + 2, w.race.laps + 1, w.weapons.length) : 0
+
 const roll = (w) => (w.seed = (w.seed * 16807) % 2147483647) / 2147483647
 /** A full clip in a car's gun. */
 export const giveGun = (car) => {
@@ -70,14 +85,14 @@ function aimed(w, car, X, carry) {
   return a
 }
 
-/** Preserve the weapon on each challenge projectile across equipment changes. */
+/** Preserve the weapon on each projectile across equipment changes. */
 function release(w, car, X) {
   const carry = X.carry ?? 1, s = car.s, a = aimed(w, car, X, carry), c = Math.cos(a), n = Math.sin(a), pull = {}
-  if (w.challenge) {
+  if (w.challenge || X.spread) {
     const angles = X.spread ?? [0, 0]
     angles.forEach((angle, i) => {
       const o = X.spread ? 0 : i ? X.apart : -X.apart
-      w.shots.push({ kind: 'blaster', weapon: X, by: car, pull, x: s.x + c * 30 - n * o, y: s.y + n * 30 + c * o, vx: Math.cos(a + angle) * X.speed, vy: Math.sin(a + angle) * X.speed, a: a + angle, t: X.life, life: X.life })
+      w.shots.push({ kind: 'blaster', weapon: X, by: car, pull, x: s.x + c * 30 - n * o, y: s.y + n * 30 + c * o, vx: Math.cos(a + angle) * X.speed + s.vx * carry, vy: Math.sin(a + angle) * X.speed + s.vy * carry, a: a + angle, t: X.life, life: X.life })
     })
     w.ev.push(['shot', car, X.id])
     return
@@ -86,7 +101,8 @@ function release(w, car, X) {
   w.ev.push(['shot', car, 'blaster'])
 }
 function shoot(w, car, I) {
-  const X = w.challenge?.gun ?? GUNS.twin, gun = car.gun
+  if (Number.isInteger(I.slot) && I.slot >= 0 && I.slot < unlocked(w, car)) car.slot = I.slot
+  const X = w.challenge?.gun ?? w.weapons?.[car.slot] ?? GUNS.twin, gun = car.gun
   car.gap = Math.max(0, car.gap - DT)
   if (!X.continuous) reload(w, car, Boolean(I.fire))
   if (!I.fire || !(gun.n > 0) || car.load > 0 || car.gap > 0 || car.spin > 0) return
@@ -140,7 +156,8 @@ function moveShots(w) {
       b.t = -1
       continue
     }
-    if (w.challenge?.hit(w, b, b.weapon?.harm ?? GUNS.twin.harm) || counterHit(w, b, GUNS.twin.harm)) {
+    const damage = b.weapon?.harm ?? GUNS.twin.harm
+    if (w.challenge?.hit(w, b, damage) || counterHit(w, b, damage)) {
       b.t = -1
       continue
     }
@@ -155,7 +172,7 @@ function moveShots(w) {
       if (c === b.by || c.spin > 0 || c.height > 30) continue
       const dx = b.x - c.s.x, dy = b.y - c.s.y, u = Math.cos(c.s.h), n = Math.sin(c.s.h)
       if (Math.abs(dx * u + dy * n) > 27 + size || Math.abs(dy * u - dx * n) > 15 + size) continue
-      harm(w, c, GUNS.twin.harm, b.by)
+      harm(w, c, damage, b.by)
       b.t = -1
       break
     }
@@ -215,6 +232,7 @@ export function gunplay(w, car, I) {
   if (!car.gun || car.air > 0 || car.load > 0) return I
   // The bot in first can defend itself without changing its steering.
   if (w.hunt?.target === car.id && w.hunt.foes.length) {
+    I.slot = 0
     const q = w.hunt.fire[0] ?? w.hunt.foes[0]
     const lag = Math.hypot(q.x - s.x, q.y - s.y) / X.speed
     const aim = Math.atan2(q.y - s.y + ((q.vy ?? s.vy) - s.vy) * lag, q.x - s.x + ((q.vx ?? s.vx) - s.vx) * lag)
@@ -234,18 +252,28 @@ export function gunplay(w, car, I) {
     const q = w.crown ? targetOf(w, car, foes) : gate && roll(w) < 0.85 ? gate : hunted(w, foes) ?? pick(foes)
     if (q) Object.assign(ai, { mark: q, left: q.ai ? 3 + Math.floor(roll(w) * 3) : q.kind === 'gate' ? q.left : 1, miss: (roll(w) - 0.5) * (q.ai ? 0.34 * w.level.miss : 0.1) * (1 + blind(w, car)) * (1 - heat * 0.5), until: w.t + 1.6 })
     else ai.rest = 0.4
+    if (q && w.weapons) {
+      // Pick once for the entire burst. Gates need separate trigger pulls, so use Twin.
+      const distance = q.ai ? far(q.s) : 0
+      const weapon = distance < 185 ? 'scatter' : distance > 410 ? 'harpoon' : 'vulcan'
+      const slot = w.weapons.findIndex((gun) => gun.id === weapon)
+      I.slot = q.ai && slot > 0 && slot < unlocked(w, car) ? slot : 0
+    }
   }
   const m = ai.mark
   if (!m) return I
-  const at = m.ai ? m.s : m, lag = far(at) / X.speed
-  if (w.t > ai.until || far(at) > range * 1.15 || m.down > 0 || m.spin > 0 || (m.ai && hidden(w, m)) || (w.arena && !clear(w.arena, s.x, s.y, m.s.x, m.s.y))) return (Object.assign(ai, { mark: null, rest: 0.8 + roll(w) }), I)
+  const at = m.ai ? m.s : m, distance = far(at)
+  const gun = w.weapons?.[I.slot ?? car.slot] ?? X, lag = distance / gun.speed
+  if (w.t > ai.until || distance > range * 1.15 || m.down > 0 || m.spin > 0 || (m.ai && hidden(w, m)) || (w.arena && !clear(w.arena, s.x, s.y, m.s.x, m.s.y))) return (Object.assign(ai, { mark: null, rest: 0.8 + roll(w) }), I)
   const to = Math.atan2(at.y + ((m.ai ? m.s.vy : 0) - s.vy) * lag - s.y, at.x + ((m.ai ? m.s.vx : 0) - s.vx) * lag - s.x) + ai.miss
   ai.aim += wrap(to - ai.aim) * Math.min(1, DT * 8)
   I.ax = Math.cos(ai.aim)
   I.ay = Math.sin(ai.aim)
   if (Math.abs(wrap(to - ai.aim)) > 0.08 || car.gap > 0) return I
   I.fire = true
-  if (--ai.left <= 0) Object.assign(ai, { mark: null, rest: 3 + roll(w) * 3 })
+  // Budget bursts in Twin pulls. Heavy rounds spend two, rapid single rounds half.
+  ai.left -= gun.id === 'harpoon' || gun.id === 'scatter' ? 2 : gun.id === 'vulcan' ? .5 : 1
+  if (ai.left <= 0) Object.assign(ai, { mark: null, rest: 3 + roll(w) * 3 })
   return I
 }
 

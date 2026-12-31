@@ -396,34 +396,82 @@ export function createRaceDay({ ui, fit }) {
       ctx.globalAlpha = 1
     })
   }
-  /** The title: three pictures to play, `play` ready under them, and the rest small in the corner. note(): a line at the top right, or nothing. */
+  /** A full-height feature beside four mode covers, with shortcuts below. */
   function home(note) {
     const small = (it) => !it.card && it.id !== 'play'
     return {
-      nav: 'row',
+      nav: 'grid',
       rect(i, { items }) {
-        const it = items[i], n = items.filter((q) => q.card).length
+        const it = items[i],
+          x = left() + 52,
+          y = top() + 142
+        const wide = right() - left() - 104,
+          h = bottom() - y - 150,
+          gap = 23
+        const hero = Math.round(wide * 0.47)
+        if (it.id === 'challenge') return { x, y, w: hero, h }
         if (it.card) {
-          const y = top() + 172, h = bottom() - 188 - y, lean = h * LEAN, gap = 22, w = (right() - left() - 100 - lean - gap * (n - 1)) / n
-          return { x: left() + 50 + lean / 2 + items.slice(0, i).filter((q) => q.card).length * (w + gap), y, w, h }
+          const n = items.slice(0, i).filter((q) => q.card && q.id !== 'challenge').length
+          const w = (wide - hero - 2 * gap) / 2
+          return { x: x + hero + gap + (n % 2) * (w + gap), y: y + (Math.floor(n / 2) * (h + gap)) / 2, w, h: (h - gap) / 2 }
         }
-        if (it.id === 'play') return { x: left() + 60, y: bottom() - 134, w: 470, h: 90 }
-        const after = items.slice(i + 1).filter(small).length, w = 236
-        return { x: right() - 40 - w - after * (w + 18), y: bottom() - 122, w, h: 66 }
+        if (it.id === 'play') return { x, y: bottom() - 110, w: 348, h: 70 }
+        const after = items.slice(i + 1).filter(small).length,
+          w = 236
+        return { x: right() - 52 - w - after * (w + 18), y: bottom() - 110, w, h: 70 }
       },
       draw(ctx, { menu, hovered, rect }) {
         ctx.fillStyle = INK
         ctx.fillRect(0, 0, fit.w, fit.h)
-        ctx.fillStyle = RED
-        ctx.fillRect(0, 0, fit.w, top() + 124)
-        const w = write(ctx, 'LOOSE', left() + 60, top() + 66, { face: 'Race Black', size: 64, fixed: true })
-        write(ctx, 'CANNONS', left() + 60 + w + 22, top() + 66, { face: 'Race Black', size: 64, fixed: true, colour: GOLD })
-        const words = note()
-        if (words) write(ctx, words, right() - 60, top() + 66, { size: 26, align: 'right', max: right() - left() - 860 })
+        const x = left() + 50
+        slab(ctx, -34, 0, x + 638, top() + 104, RED)
+        for (const offset of [618, 642]) slab(ctx, x + offset, 0, 12, top() + 104, RED)
+        const w = write(ctx, 'LOOSE', x, top() + 54, { face: 'Race Black', size: 56, fixed: true })
+        write(ctx, 'CANNONS', x + w + 16, top() + 54, { face: 'Race Black', size: 56, fixed: true, colour: GOLD })
+        write(ctx, note() || 'SELECT MODE', right() - 52, top() + 55, {
+          face: 'Race Black',
+          size: 26,
+          colour: '#cec6ef',
+          align: 'right',
+          max: right() - left() - 800
+        })
         menu.items.forEach((it, i) => {
-          const on = it === menu.selected
-          if (it.card) leaning(ctx, rect(i), it.card, on, hovered === i)
-          else button(ctx, rect(i), it.short ?? it.label, on, hovered === i, { size: small(it) ? 28 : 40, dark: '#2c2550' })
+          const on = it === menu.selected,
+            hero = it.id === 'challenge'
+          const r = rect(i)
+          if (!it.card) return button(ctx, r, it.short ?? it.label, on, hovered === i, { size: small(it) ? 26 : 30, dark: '#352c56' })
+          const { x, y, w, h } = r,
+            edge = y + h
+          ctx.save()
+          ctx.fillStyle = on ? GOLD : hovered === i ? '#fff' : '#44396a'
+          const line = on ? 7 : 2
+          ctx.fillRect(x - line, y - line, w + line * 2, h + line * 2)
+          ctx.beginPath()
+          ctx.rect(x, y, w, h)
+          ctx.clip()
+          fill(ctx, it.card.picture, x, y, w, h, 0.5)
+          const shade = ctx.createLinearGradient(0, edge - h * (hero ? 0.43 : 0.48), 0, edge)
+          shade.addColorStop(0, '#17132b00')
+          shade.addColorStop(0.62, '#17132bd9')
+          shade.addColorStop(1, INK)
+          ctx.fillStyle = shade
+          ctx.fillRect(x, y, w, h)
+          if (hero) {
+            slab(ctx, x - 12, y + 22, 182, 38, GOLD)
+            write(ctx, 'FEATURED', x + 21, y + 42, { face: 'Race Black', size: 21, fixed: true, colour: INK })
+            write(ctx, it.card.line, x + 23, edge - 30, { size: 21, max: w - 46 })
+          }
+          const glyph = on ? ui.glyph(ctx, 'a', -9999, -9999) || 0 : 0
+          const pad = hero ? 23 : 14,
+            cy = edge - (hero ? 78 : 31)
+          write(ctx, it.label.toUpperCase(), x + pad, cy, {
+            face: 'Race Black',
+            size: hero ? 49 : 29,
+            colour: on ? GOLD : '#fff',
+            max: w - 2 * pad - (glyph ? glyph + 10 : 0)
+          })
+          if (glyph) ui.glyph(ctx, 'a', x + w - pad - glyph, cy, { bg: GOLD, fg: INK })
+          ctx.restore()
         })
       }
     }

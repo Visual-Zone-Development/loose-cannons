@@ -13,6 +13,7 @@ import { createSettingsScreen } from './settings.js'
 import { createTheme, createUI, loadFonts } from './ui.js'
 import { KART, TRACKS, DT, S, clamp, noIn, setTrack, trackId } from './sim.js'
 import { newWorld, stepWorld } from './combat.js'
+import { unlocked } from './guns.js'
 import { course } from './course.js'
 import { hillsHere } from './hills.js'
 import { BADGES, drawBadge, drawHealth, drawRing } from './gunmarks.js'
@@ -125,6 +126,7 @@ let world = newWorld({ rivals: 3 })
 /** The car that is yours. */
 const mine = () => world.cars[world.me]
 let sim = mine().s
+let raceSlot = 0
 let acc = 0
 let flash = ''
 let flashT = 0
@@ -237,15 +239,15 @@ function cycleStyle() {
 
 const styleItem = { id: 'style', label: 'Steering', type: 'choice', value: save.data.style, options: Object.entries(STYLES).map(([value, label]) => ({ value, label })), secondary: true, onChange: setStyle }
 
-/** The title: a race at one press, pictures for the ways to play, and Settings. */
+/** Boss Challenge leads the mode grid. Quick Race still uses the last setup. */
 const titleMenu = createMenu(
   [
-    { id: 'play', label: 'Race now' },
-    { id: 'cups', label: 'Cups', card: { name: 'Cups', picture: 'picnic-mark' } },
-    { id: 'single', label: 'Race', card: { name: 'Race', get picture() { return pictureOf(save.data.single) } } },
-    { id: 'challenge', label: 'Challenge', card: { name: 'Challenge', picture: 'king-claw' } },
-    { id: 'battle', label: 'Battle', card: { name: 'Battle', get picture() { return pictureOf(save.data.battle) } } },
-    { id: 'online', label: 'Online', card: { name: 'Online', picture: 'online' } },
+    { id: 'challenge', label: 'Boss Challenge', card: { picture: 'mode-challenge', line: 'Race Palm Bay. Clear the swarm. Beat King Claw.' } },
+    { id: 'cups', label: 'Cup Series', card: { picture: 'mode-cups' } },
+    { id: 'single', label: 'Single Race', card: { picture: 'mode-race' } },
+    { id: 'battle', label: 'Crown Battle', card: { picture: 'mode-battle' } },
+    { id: 'online', label: 'Online', card: { picture: 'mode-online' } },
+    { id: 'play', get label() { return save.data.track === 'battle' ? 'Quick Battle' : 'Quick Race' } },
     { id: 'settings', label: 'Settings' }
   ],
   { style: 'console' }
@@ -435,6 +437,7 @@ function restart() {
 function fresh(next) {
   world = next
   sim = mine().s
+  raceSlot = mine().slot
   view.reset(sim)
   acc = 0
   stageNow = 0
@@ -495,7 +498,7 @@ function pause() {
   state.screen = 'paused'
   save.save()
 }
-function toTitle(focus = 'play') {
+function toTitle(focus = 'challenge') {
   startCup()
   // A cup begins again from its first map.
   if (cup || trackId !== save.data.track) layAhead(placeTrack)
@@ -511,6 +514,7 @@ let sweep = null
 const net = createLine((maxPlayers) => createNet({ minPlayers: 2, maxPlayers }), 4)
 /** The kit's check plays two copies against each other: it presses the title's first button, and nothing after that. */
 const CHECKED = Boolean(window.__kitNetTest)
+if (CHECKED) titleMenu.select('online')
 /** In a room: see meet.js. Its races take the place of `world` while they last. */
 const meeting = createMeeting(net, {
   begun(next, game) {
@@ -543,10 +547,11 @@ function apart() {
 }
 net.on('end', apart)
 net.on('disconnect', apart)
-const press = () => {
-  const style = save.data.style, onButton = inside(input.pointer, pauseButton())
-  return packInput(state.screen !== 'playing' ? noIn() : input.mode === 'gamepad' ? readPad(style) : readKeys(style, mouseAim(), onButton), style)
+function raceInput(style, blocked) {
+  const axes = state.screen !== 'playing' ? noIn() : input.mode === 'gamepad' ? readPad(style) : readKeys(style, mouseAim(), blocked)
+  return { ...axes, slot: raceSlot }
 }
+const press = () => packInput(raceInput(save.data.style, inside(input.pointer, pauseButton())), save.data.style)
 function leaveRoom() {
   rooms.leave()
   apart()
@@ -610,11 +615,16 @@ function play(dt) {
   if (input.pressed('menu')) return pause()
   const pads = input.pads.filter((p) => p.connected)
   if (pads.some((p) => p.pressed('y'))) cycleStyle()
+  if (world.weapons && !mine().time) {
+    const count = unlocked(world, mine())
+    const delta = input.mode === 'gamepad' ? Number(pads.some((p) => p.pressed('x'))) : Number(input.pressed('rb')) - Number(input.pressed('lb'))
+    raceSlot = (raceSlot + count + delta) % count
+  }
   // On letting go, so holding View with Start for the launcher's menu doesn't end the lap.
   if (pads.some((p) => p.released('select')) && !together()) restart()
   flashT -= dt
   const style = save.data.style
-  if (!together()) advance(dt, input.mode === 'gamepad' ? readPad(style) : readKeys(style, mouseAim(), onButton), style)
+  if (!together()) advance(dt, raceInput(style, onButton), style)
   // Taken off the list first: one that went wrong would otherwise come back every frame, and stop the game for good.
   for (const e of world.ev.splice(0)) playerEvent(e)
   raceTurn(dt)
@@ -847,7 +857,7 @@ function playerEvent(e) {
   }
 }
 
-/** The title's first moment takes no stick: one already leaning as the game opens would move off Race now.
+/** The title's first moment takes no stick: one already leaning as the game opens would move off Boss Challenge.
  * One that leans on after that counts once it has been let go. */
 let opening = 1.6
 const calmInput = Object.create(input, { navX: { value: 0 }, navY: { value: 0 }, pressed: { value: (b) => b === 'a' && input.pressed(b) } })
@@ -891,7 +901,7 @@ function update(dt) {
     case 'challenge': return challenge.update(dt)
     case 'title': {
       const choice = turn(titleMenu, dt, still(dt) ? calmInput : input)
-      if (choice === 'online' || (choice === 'play' && CHECKED)) openLobby()
+      if (choice === 'online') openLobby()
       else if (choice === 'play') sweepTo(drive)
       if (choice === 'cups') state.screen = 'cups'
       if (choice === 'single') openSingle()
@@ -1088,7 +1098,34 @@ function drawHud() {
     ctx.restore()
   }
   drawMap(s)
+  if (world.weapons && !me.time) drawWeapons(s, me)
   ui.pauseButton(ctx, pauseButton())
+}
+// The order stays visible so a driver can plan ahead without stopping to pick.
+function drawWeapons(safe, car) {
+  const count = unlocked(world, car), slot = raceSlot < count ? raceSlot : car.slot
+  const gun = world.weapons[slot], fresh = world.weapons[count - 1]
+  const key = input.mode === 'gamepad' ? input.label('x') : 'Q / E'
+  const w = Math.min(458, fit.w * .42), h = ui.px(22) + 16
+  const x = fit.w - safe.right - w - 40, y = fit.h - safe.bottom - h * 2 - 32
+  look.slab(ctx, x, y, w, h * 2, PLATE)
+  look.write(ctx, gun.role, x + 26, y + h / 2, { size: 21, colour: gun.tint, max: w * .5 })
+  look.write(ctx, key + '  Switch', x + w - 8, y + h / 2, { size: 19, align: 'right', max: w * .4 })
+  const width = w / world.weapons.length
+  world.weapons.forEach((g, i) => {
+    if (slot === i) look.slab(ctx, x + i * width, y + h, width, h, gun.tint)
+    look.write(ctx, i < count ? g.label : 'Lap ' + i, x + (i + .5) * width + 4, y + h * 1.5, {
+      size: 21, align: 'center', max: width - 12, colour: slot === i ? '#171328' : i < count ? '#fff' : '#ada7c4'
+    })
+  })
+  const age = car.s.laps ? car.s.lap : world.race.t
+  if (age < 3 && car.s.laps + 2 === count) {
+    const slide = settings.data.reducedShake ? 0 : Math.max(0, .22 - age) * 100
+    look.slab(ctx, x + 10 + slide, y - h - 5, w, h, fresh.tint)
+    look.write(ctx, fresh.label + ' unlocked  •  ' + fresh.role, x + 22 + w / 2 + slide, y - h / 2 - 5, {
+      size: 22, align: 'center', colour: '#171328', max: w - 28
+    })
+  }
 }
 /** In a battle, along the top: everyone's points, always in the same order, with a gold edge round whoever has the crown. Returns where it ends. */
 function drawPoints(y) {
@@ -1211,7 +1248,7 @@ function drawMap(safe) {
 
 const SETUP_NOTES = {
   style: () => controlLine(save.data.style, save.data.guns),
-  guns: () => (gunsItem.disabled ? 'A battle always has guns.' : save.data.guns ? 'Twin blasters reload automatically. Out front? Shoot the hunters and their shots.' : 'No guns or shortcuts: just drive.'),
+  guns: () => (gunsItem.disabled ? 'A battle always has guns.' : save.data.guns ? 'Start with Twin and one extra gun. Unlock another each lap. All guns share one clip.' : 'No guns or shortcuts: just drive.'),
   storms: () => (stormsItem.disabled ? 'You chose the sky for this race yourself.' : save.data.storms ? 'One storm for a whole cup, worse every race.' : 'Dry all the way.'),
   level: () => `${LEVELS[save.data.level].line}${state.screen === 'paused' ? ' From the next race.' : ''}`,
   rivals: () => (save.data.rivals ? 'Computer drivers to race against.' : cup?.battle ? 'A battle needs rivals, so it has three.' : 'Just you and the clock.')

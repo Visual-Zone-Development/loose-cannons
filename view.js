@@ -378,7 +378,7 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
     m.lacquer.emissive.setRGB(1, 0.32, 0.06).multiplyScalar(calm ? 0 : (m.hit || 0) * 0.85)
     m.hit = Math.max(0, (m.hit || 0) - dt * 7)
     m.kick = Math.max(0, (m.kick || 0) - dt * 7)
-    const weapon = world?.challenge?.gun.id
+    const weapon = world?.challenge?.gun.id ?? world?.weapons?.[car.slot]?.id
     const length = weapon === 'scatter' ? .78 : weapon === 'harpoon' ? 1.22 : weapon === 'flak' ? .7 : weapon === 'vulcan' ? 1.1 : 1
     const width = weapon === 'scatter' ? 1.18 : weapon === 'harpoon' ? .45 : weapon === 'flak' ? 1.28 : weapon === 'vulcan' ? .66 : 1
     m.cannons.scale.set(length, weapon === 'harpoon' ? 1.35 : 1, width)

@@ -1,10 +1,10 @@
 # Loose Cannons
 
-> Slide a little racer through bend after bend, let go for a boost, and wreck whoever is in the way. Driving first, shooting second, nothing to pick or upgrade.
+> Slide a little racer through bend after bend, let go for a boost, and wreck whoever is in the way. In Boss Challenge, every second on the road and in both fights counts.
 
-*Status: a test build, being shaped by playing it · Version: 0.48.1*
+*Status: a test build, being shaped by playing it · Version: 0.49.0*
 
-There are cups of three races, single races and battles for the crown. The five practice tracks the game grew out of, with their four ways to
+The featured mode is Boss Challenge. There are also cups of three races, single races and battles for the crown. The five practice tracks the game grew out of, with their four ways to
 fight, went in 0.41.0 (the owner, 2026-12-28); they are in the git history.
 
 ## The game this is for
@@ -34,15 +34,16 @@ at the Timber Valley crossing. Use smaller details like grain on the bridge plan
 | Controller | Point and go | Point to steer, Classic |
 |---|---|---|
 | Left stick | Steers and sets speed | Picks the direction / turns the car |
-| RT | Twin blasters | Accelerate (analogue) |
+| RT | Fire | Accelerate (analogue) |
 | LT | Drift | Brake (analogue) |
 | LB | – (pulling the stick back hard brakes) | Drift |
-| RB | – | Twin blasters |
+| RB | – | Fire |
 | Right stick | Aim | same |
-| Y | Next steering | same |
+| X | Switch race weapon | same |
+| Y | Next steering in races, switch weapon in Boss Challenge | same |
 | View / Start | Back to the start line / pause | same |
 
-Keyboard: WASD or arrows, Shift drifts, F or click fires, the mouse aims, Space accelerates (Point to
+Keyboard: WASD or arrows, Shift drifts, Q/E switches weapons, F or click fires, the mouse aims, Space accelerates (Point to
 steer), 1 2 3 pick the steering, R the start line, Esc pauses. Without a mouse the
 car fires straight ahead.
 
@@ -57,12 +58,12 @@ drive, so neither is listed, and the title screen says a controller or keyboard 
 
 ## Guns in the races
 On unless Settings → Driving → Right stick says Nothing. Rules, numbers (`GUNS`) and the rivals' use of them are in `guns.js`; the driving is untouched.
-- **Everyone has the same twin blasters, always, and nothing else** (the owner, 2026-12-27: "remove all the picking of parts and extra weapons"). One pull is two shots side by side.
-  Nothing is chosen, found, bought or grown, in a race or a battle. **Don't add weapons, parts or pickups back** unless the owner asks.
-- **Tuned against 120 health** (same day: "with the extra health … the twin blaster needs to compensate"): 14 pulls to a clip (6 before), one every 0.15 s (0.2), 8 a shot (7) and 1.6 s to
+- **Lap weapons.** Twin stays available. The race seed sets one order for Scatter, Harpoon and Vulcan across the whole grid, including bots. Each driver unlocks one at the start of each lap, including lap one. Starting another race resets the lineup.
+- Changing guns keeps the clip, reload and firing cooldown. Each projectile keeps the damage of the gun that fired it. The lower-right HUD shows each unlock and the selected gun’s role.
+- **Twin against 120 health** (same day: "with the extra health … the twin blaster needs to compensate"): 14 pulls to a clip (6 before), one every 0.15 s (0.2), 8 a shot (7) and 1.6 s to
   reload (1.8). Eight pulls that hit wreck a car, so one clip does it even when nearly half miss. A half-used clip fills after 1.2 s without firing. The clip stays: it is what keeps it from being a
   spray of shots, which spoiled an early version. Shots keep the car's own speed (point at a car and you hit it).
-- **The gun shows at the car, not in a corner** (the owner, 2026-12-23: ring and badge chosen from three of each, played over real footage). A ring round
+- **Clip and health at the car** (the owner, 2026-12-23: ring and badge chosen from three of each, played over real footage). A ring round
   your car has one piece for each shot, and fills in white as it reloads (`gunmarks.js`). A badge jumps out
   over the car when you wreck someone. A thin white circle blinks inside the ring while nothing can hit you.
 - **Health is 120** (`BODY` in `body.js`). A hit does nothing to the driving. At nothing the car spins for 1.1 s and comes back whole,
@@ -119,7 +120,7 @@ happens at once.
 
 ## The set maps and cups
 Six maps that are always there, the best of thousands, in `tracks.js`: Sunny cup (Picnic Park, Palm Bay, Timber Valley) and Sunset cup (Driftwood Coast,
-Pinewood Pass, Lantern Loop). Race now starts the Sunny cup the first time. Each map can also be raced alone, with its best time kept.
+Pinewood Pass, Lantern Loop). Quick Race starts the Sunny cup the first time. Each map can also be raced alone, with its best time kept.
 `test/find-tracks.mjs` finds tracks: two long forks, drifting at least 10% quicker than full stick with the forks and boosts in play, and races of four that all
 finish with nobody ever stuck. Everything a track needs is three numbers, so the list of good ones is small. **Run it again after changing `maker.js`,
 `ways.js`, the road's width or the Kart handling:** the numbers stand for other tracks then, and the set maps would change.
@@ -218,7 +219,7 @@ Chosen by the owner on 2026-12-25 from several modes, then two arenas from a pag
   (`BATTLE.heat`). Before that, 13 of 144 battles had someone sit on it for over 40 s; now 2 do. A battle takes about 2 to 3 minutes and the crown changes hands some 20 times.
 - **Wrecked** cars are back in a couple of seconds, on the nearest open ground at least 520 from the crown. Walls hurt half as much as in a race: they are everywhere.
 - **One game** (the owner, 2026-12-26: no rounds, no parts, simpler). Set it up, start, and at the end: again, or change it.
-- **The gun is exactly the race's** (the owner, 2026-12-28): 14 pulls, then a reload, the same harm. For two days before that battles had a gun without a clip, slower and harder, because reloading was
+- **Crown Battle uses the race Twin only** (the owner, 2026-12-28): 14 pulls, then a reload, the same harm. For two days before that battles had a gun without a clip, slower and harder, because reloading was
   annoying with the old six-shot clip. `test/battle.test.mjs` fires both side by side, so they can't drift apart.
 - **Setting it up** is the same screen as a race's: arena, time, sky, Surprise me. A storm or disaster builds up as it goes, by the
   points of whoever leads, and every sky works in every arena at either hour.
@@ -267,8 +268,7 @@ violet, and pictures from the game. `menus.js` draws them; every one is still a 
 
 - **Calm** (the owner, 2026-12-26: the menus had become crowded and overwhelming). A screen asks one thing; what isn't needed to answer it isn't there. Before adding a row or a
   line to a screen, look for where it could go instead.
-- **Title:** Race now (straight into the last cup, track or battle), four pictures for Cups, Race, Battle and Online, and Settings and Quit small in the corner. The first item has to
-  start play in one press, which is why Race now is there; in its first moment the title takes no stick, so one leaning as the game opens moves nothing.
+- **Title.** Boss Challenge opens first on a large Palm Bay cover. Cup Series, Single Race, Crown Battle and Online each have fixed artwork. Quick Race starts the last setup. Settings and Quit sit along the bottom.
 - **Settings → Driving** holds difficulty, steering, guns, storms and rivals. They are the game's own saves, so the
   screen is made afresh whenever it opens.
 - **Cups → a cup's races → the map → the race.** A cup opens on *Race the cup*; its three maps beside it can be raced alone. The Surprise cup goes
@@ -366,7 +366,8 @@ shut and open). `combat.js` puts a race together out of all these and steps it.
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
-- **0.48.1** brings the second charger and the ranged crab into the fight earlier, keeping the opening grab readable.
+- **0.49.0** features Boss Challenge, gives each mode its own cover and adds shared lap weapons to armed races and cups.
+- 0.48.1 brings the second charger and the ranged crab into the fight earlier, keeping the opening grab readable.
 - 0.48.0 adds King Claw’s reinforcements and deals a fresh pair of specialist weapons alongside Twin Blaster each run.
 - 0.47.0 adds a shared daily weapon draw to Palm Bay Challenge. The Twin Blaster stays available alongside two picks from Scatter, Harpoon, Vulcan and Flak.
 - 0.46.0 adds Most Wanted pursuits and shootable saucers and meteors.
