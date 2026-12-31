@@ -212,10 +212,10 @@ export function beachRun(scene, C, sun, hemi) {
       mint
     ])
   ])
-  const checkpoints = TARGETS.map(({ x, y }) => ({
-    flags: put(posts, x, 0, y),
-    target: put(target, x, 26, y, glow),
-    lane: put(lane, x, 9, y, glow)
+  const checkpoints = TARGETS.map(({ x, y, h }) => ({
+    flags: put(posts, x, 0, y, painted, -h),
+    target: put(target, x, 26, y, glow, -h),
+    lane: put(lane, x, 9, y, glow, -h)
   }))
   const deck = []
   for (let i = 0; i < 17; i++) {

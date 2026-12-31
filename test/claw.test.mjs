@@ -2,7 +2,24 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DT, TRACKS, noIn, setTrack } from '../sim.js'
 import { BODY } from '../body.js'
-import { COVE, LAGOON, FINISH, types, WEAPONS, STUN, GATE_BONUS, GATE_RADIUS, CLAW_HP, middle, partAt, newChallenge, tickChallenge } from '../claw.js'
+import {
+  COVE,
+  LAGOON,
+  FINISH,
+  types,
+  WEAPONS,
+  STUN,
+  TARGETS,
+  REEFS,
+  widthAt,
+  GATE_BONUS,
+  GATE_RADIUS,
+  CLAW_HP,
+  middle,
+  partAt,
+  newChallenge,
+  tickChallenge
+} from '../claw.js'
 import { createCrab } from '../crabmodels.js'
 import { newWorld, stepWorld } from '../combat.js'
 
@@ -268,6 +285,83 @@ test('A breach commits to its landing. The spiral has destructible rounds and ca
   for (let i = 0; i < 35 && q.state !== 'stunned'; i++) hit(w, q)
   assert.equal(q.state, 'stunned')
 })
+
+function driveAcross(w, g, offset, bearing = 0) {
+  const h = g.h ?? 0
+  const vx = 800 * Math.cos(h + bearing)
+  const vy = 800 * Math.sin(h + bearing)
+  Object.assign(w.cars[0].s, {
+    x: g.x - Math.sin(h) * offset - vx * DT * 0.5,
+    y: g.y + Math.cos(h) * offset - vy * DT * 0.5,
+    vx,
+    vy,
+    h: h + bearing
+  })
+  tickChallenge(w, noIn())
+}
+
+test('Gates vary their line while staying perpendicular to the road and clear of obstacles', () => {
+  assert.equal(TARGETS.length, 15)
+  for (const leg of [0, 1, 2]) {
+    const gates = TARGETS.filter((g) => g.leg === leg)
+    for (const side of [-1, 1]) {
+      assert.ok(gates.some((g) => side * (g.y - middle(g.roadX)) > GATE_RADIUS * Math.cos(g.h)))
+    }
+  }
+  for (const g of TARGETS) {
+    const slope = (middle(g.roadX + 0.01) - middle(g.roadX - 0.01)) / 0.02
+    assert.ok(Math.abs(g.x - g.roadX + slope * (g.y - middle(g.roadX))) < 1e-6)
+    assert.ok(Math.abs(-Math.sin(g.h) + slope * Math.cos(g.h)) < 1e-8)
+    for (const offset of [-GATE_RADIUS, 0, GATE_RADIUS]) {
+      const x = g.x - Math.sin(g.h) * offset,
+        y = g.y + Math.cos(g.h) * offset
+      assert.ok(Math.abs(y - middle(x)) + 24 < widthAt(x))
+      for (const rock of REEFS) assert.ok(Math.hypot(x - rock.x, y - rock.y) > rock.r + 45)
+    }
+  }
+})
+
+test('The crossing point between ticks decides hits on either side of all 15 angled gates', () => {
+  for (const [index, gate] of TARGETS.entries()) {
+    for (const side of [-1, 1]) {
+      for (const delta of [-1, 1]) {
+        const w = newChallenge()
+        w.cleared = gate.leg
+        const g = w.targets[index]
+        assert.ok(hit(w, g))
+        driveAcross(w, g, side * (GATE_RADIUS + delta), -side * delta * 0.7)
+        assert.equal(g.done, true, String(g.x))
+        assert.equal(g.won, delta < 0, String(g.x))
+        assert.equal(w.scores[g.leg], Number(delta < 0))
+      }
+    }
+  }
+})
+
+test('Passing on the far side of the road resolves a missed gate once', () => {
+  const w = newChallenge()
+  const g = w.targets[0]
+  assert.ok(hit(w, g))
+  driveAcross(w, g, -260)
+  assert.equal(g.done, true)
+  assert.equal(g.won, false)
+  driveAcross(w, g, 0)
+  assert.equal(w.scores[0], 0)
+})
+
+test('Crossing in reverse or on a nearby switchback does not consume a gate', () => {
+  const w = newChallenge()
+  w.cleared = 1
+  const g = w.targets.find((g) => g.roadX === 21680)
+  driveAcross(w, g, 1300)
+  assert.equal(g.done, false)
+  driveAcross(w, g, 0, Math.PI)
+  assert.equal(g.done, false)
+  assert.ok(hit(w, g))
+  driveAcross(w, g, 0)
+  assert.equal(g.won, true)
+})
+
 test('A target needs both a shot and a clean crossing. Each gate pays once and the last leg subtracts time', () => {
   for (const leg of [0, 1, 2]) {
     const w = newChallenge(),
@@ -275,14 +369,12 @@ test('A target needs both a shot and a clean crossing. Each gate pays once and t
     w.cleared = leg
     const gates = w.targets.filter((g) => g.leg === leg)
     assert.equal(gates.length, 5)
-    function cross(g, y = g.y) {
-      Object.assign(s, { x: g.x - 1, y, vx: 400, vy: 0, h: 0 })
-      tickChallenge(w, noIn())
-    }
+    const cross = (g, offset = 0) => driveAcross(w, g, offset)
     cross(gates[0])
     assert.equal(w.scores[leg], 0)
     assert.ok(hit(w, gates[1]))
-    cross(gates[1], gates[1].y - GATE_RADIUS - 10)
+    cross(gates[1], -GATE_RADIUS - 10)
+    assert.equal(gates[1].done, true)
     assert.equal(w.scores[leg], 0)
     assert.ok(hit(w, gates[2]))
     cross(gates[2])

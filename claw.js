@@ -51,12 +51,17 @@ const bends = [
   [33600, 0],
   [FINISH, 0]
 ]
-export function middle(x) {
+function centerline(x, derivative) {
   const i = bends.findIndex(([end]) => end >= x)
   if (i <= 0) return 0
   const [a, from] = bends[i - 1],
     [b, to] = bends[i]
-  return from + (to - from) * smooth((x - a) / (b - a))
+  const t = (x - a) / (b - a)
+  if (derivative) return ((to - from) * 6 * t * (1 - t)) / (b - a)
+  return from + (to - from) * smooth(t)
+}
+export function middle(x) {
+  return centerline(x, false)
 }
 export const BRIDGES = [
   [4840, 5580],
@@ -172,35 +177,38 @@ export const GATE_RADIUS = 76
 export const GATE_BONUS = 1.5
 // Each approach has five precision gates. Shoot the target, then drive
 // through its posts. Crossings resolve once, including on a miss.
+// Each pair gives a centerline anchor and a signed distance across the road.
+// Slide both posts along the normal, keeping the heading at the anchor.
 export const TARGETS = [
-  [
-    [960, -92],
-    [3130, 98],
-    [4510, -94],
-    [6070, 132],
-    [8260, 112]
-  ],
-  [
-    [13040, -85],
-    [15050, 103],
-    [16890, -38],
-    [18550, -132],
-    [21680, 110]
-  ],
-  [
-    [27100, 84],
-    [28420, -100],
-    [29900, 36],
-    [30900, -132],
-    [33050, 104]
-  ]
-].flatMap((gates, leg) => gates.map(([x, offset]) => ({ x, y: middle(x) + offset, leg })))
+  [[960, 86], [3130, -94], [4510, 82], [5590, -58], [8260, 82]],
+  [[13040, -88], [15050, 82], [16890, 0], [19030, 94], [21680, -90]],
+  [[27100, 90], [28420, -86], [29900, 0], [31980, 92], [33050, -88]]
+].flatMap((gates, leg) =>
+  gates.map(([roadX, offset]) => {
+    const h = atan2(centerline(roadX, true), 1)
+    return { x: roadX - sin(h) * offset, y: middle(roadX) + cos(h) * offset, h, roadX, leg }
+  })
+)
+
+export function gateProgress(g, x, y) {
+  return (x - g.x) * cos(g.h) + (y - g.y) * sin(g.h)
+}
+
 function crossGates(w, s) {
   for (const g of w.targets) {
-    if (g.done || g.leg !== w.cleared || s.x < g.x || s.px >= g.x) continue
+    if (g.done || g.leg !== w.cleared) continue
+    const before = gateProgress(g, s.px, s.py)
+    const after = gateProgress(g, s.x, s.y)
+    if (before >= 0 || after < 0) continue
+
+    // Intersect the swept movement with the gate, including diagonal drifts.
+    // A different bend can cross the same infinite line farther up the track.
+    const t = before / (before - after)
+    const x = s.px + (s.x - s.px) * t
+    const y = s.py + (s.y - s.py) * t
+    if (hypot(x - g.roadX, y - middle(g.roadX)) > widthAt(g.roadX)) continue
     g.done = true
-    const y = s.py + ((s.y - s.py) * (g.x - s.px)) / (s.x - s.px)
-    g.won = g.lit && Math.abs(y - g.y) <= GATE_RADIUS
+    g.won = g.lit && hypot(x - g.x, y - g.y) <= GATE_RADIUS + 1e-9
     if (g.won) {
       w.scores[g.leg]++
       s.boost = Math.max(s.boost, 0.48)

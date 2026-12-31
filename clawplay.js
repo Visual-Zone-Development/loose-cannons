@@ -16,6 +16,8 @@ import {
   SECTIONS,
   WEAPONS,
   GATE_BONUS,
+  GATE_RADIUS,
+  gateProgress,
   STUN,
   ESCAPE_DAMAGE,
   disarmed,
@@ -281,7 +283,18 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     for (const p of [...ROCKS, ...REEFS]) if (p.x > start && p.x < end) dot(p, p.r * scale, '#c5a4ba')
     for (const pad of PADS) if (!w.used.has(pad) && pad.x > start && pad.x < end) dot(pad, 4, '#ff9326')
     if (!arena) {
-      for (const g of w.targets) if (!g.done && g.x >= start && g.x <= end) dot(g, 5, g.lit ? green : gold)
+      for (const g of w.targets) {
+        if (g.done || g.x < start || g.x > end) continue
+        ctx.save()
+        ctx.translate(X(g.x), Y(g.y))
+        ctx.rotate(g.h)
+        const half = GATE_RADIUS * scale
+        ctx.fillStyle = ink
+        ctx.fillRect(-3, -half - 1, 6, 2 * half + 2)
+        ctx.fillStyle = g.lit ? green : gold
+        ctx.fillRect(-1.75, -half, 3.5, 2 * half)
+        ctx.restore()
+      }
       for (const x of [COVE - 680, LAGOON - 680, FINISH])
         if (x >= start && x <= end) {
           ctx.fillStyle = white
@@ -515,7 +528,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     else if (boss?.boss && disarmed(boss)) tip = 'Shell exposed • Body ×2 • Rear ×3'
     else if (w.area === LAGOON) tip = 'Left claw grabs • Right claw sweeps'
     else if (w.area) tip = 'Clear the swarm • Shoot incoming coconuts'
-    else if (w.targets.some((g) => !g.done && g.leg === w.cleared && g.x > car.s.x && g.x - car.s.x < 950))
+    else if (w.targets.some((g) => !g.done && g.leg === w.cleared && Math.abs(g.x - car.s.x) < 950 && gateProgress(g, car.s.x, car.s.y) < 0))
       tip = 'Shoot the target • Drive through the flags'
     else if (car.s.x > JUMP - 930 && car.s.x < JUMP) tip = 'Boardwalk jump ahead'
     if (tip) {
