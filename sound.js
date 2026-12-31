@@ -155,6 +155,8 @@ export function createCarSounds(audio) {
       shot: (car, kind) => {
         if (kind === 'harpoon') return (s('gun', .66, {rate:.68}), s('air', .28), t(138,.24,.6,{to:36}))
         if (kind === 'scatter') return (s('blast2', .54), n(1400,.15,.37,{to:380}), t(190,.16,.49,{to:58}))
+        if (kind === 'vulcan') return s('snap', .29, { rate: 1.45 })
+        if (kind === 'flak') return (s('blast2', .49, { rate: .78 }), s('gun', .28))
         if (kind === 'twin') s('gun', .36, {rate:1.27})
         s('snap', 0.42, { rate: 1.12 })
         t(190, 0.09, kind === 'twin' ? .46 : .3, { to: 70, type: 'sine' })

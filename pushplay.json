@@ -3,8 +3,9 @@
   "id": "loose-cannons",
   "name": "Loose Cannons",
   "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Pick your road at every fork, wreck rivals with the twin blasters every car carries, and shoot open the shortcut. Nothing to pick or upgrade: just drive, aim and dodge. Six hilly maps in two cups, with cliffs and waterfalls, each with its own landmark and its own rain, fog or blizzard, a Surprise cup with a different track every race, and a Chaos cup with earthquakes, meteors or flying saucers. Every cup starts gentle and ends wild. Or make your own: any map, by day or night, in any weather. Or battle for the crown in two arenas: keep it to score, wreck the carrier to take it. Race or battle online with up to four players. This is a test build: play it and tell us how it feels.",
-  "version": "0.46.0",
+  "version": "0.47.0",
   "whatsNew": {
+    "0.47.0": "Choose Challenge and start a Full run to see today's weapons. Everyone gets the Twin Blaster and the same two daily picks. Try Vulcan and Flak against King Claw. Retries keep your weapons and skip the draw.",
     "0.46.0": "Most Wanted! Pull three seconds ahead and hunters come after you. Dodge the red warnings, shoot down their attacks or wreck them for a boost. Each track has its own enemy. You can also shoot down saucers and falling meteors.",
     "0.45.0": "Loose Cannons is now a game of its own in your library. Best times and cups start afresh; the ones from Top-Down Racer stay with the old game",
     "0.44.0": "A new name: Top-Down Racer is now Loose Cannons, with new cover art. Your saves and best times are all still here",

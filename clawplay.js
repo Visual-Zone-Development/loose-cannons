@@ -36,6 +36,8 @@ const time = (t) => {
   const hundredths = Math.round(t * 100)
   return Math.floor(hundredths / 6000) + ':' + ((hundredths % 6000) / 100).toFixed(2).padStart(5, '0')
 }
+const revealTime = 3.15
+const lockAt = [0, 0.85, 1.42]
 const label = { run: 'Full run', swarm: 'Swarm practice', boss: 'Boss practice' }
 const tips = {
   run: 'Shoot bullseyes and drive through the posts to earn rapid fire for the next fight.',
@@ -57,12 +59,14 @@ const feedback = {
 export function createChallengeScreen({ fit, ctx, view, input, look, ui, settings, quality, save, sounds, turn, buzz, pauseButton, leave }) {
   let w, page, menu, elapsed, acc, delay, notice, until, cam, frozen
   const { slab, write } = look
-  let weapon = 0,
+  let revealing = false,
+    weapon = 0,
     hits = [],
     chip = 0
   function equip(index) {
-    weapon = (index + WEAPONS.length) % WEAPONS.length
-    w.challenge.gun = WEAPONS[weapon]
+    const guns = w.challenge.loadout
+    weapon = (index + guns.length) % guns.length
+    w.challenge.gun = guns[weapon]
     sounds.event(['loaded', w.cars[0]])
   }
   function buttons(options) {
@@ -74,7 +78,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
               label: 'Weapon',
               type: 'choice',
               value: weapon,
-              options: WEAPONS.map(({ label }, value) => ({ label, value })),
+              options: w.challenge.loadout.map(({ label }, value) => ({ label, value })),
               onChange: equip
             }
           : { id, label }
@@ -83,9 +87,10 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     )
     menu.place({ look: look.rows({ x: 78, from: () => fit.h * 0.45, wide: 493, foot: 90 }) })
   }
-  function reset(mode) {
-    w = newChallenge(mode)
-    w.challenge.gun = WEAPONS[weapon]
+  function reset(mode, retrying = false) {
+    w = newChallenge(mode, retrying ? w.challenge.loadout : undefined)
+    if (!retrying) weapon = 0
+    w.challenge.gun = w.challenge.loadout[weapon]
     chip = types.king.hp
     hits = []
     view.reset(w.cars[0].s)
@@ -101,12 +106,18 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     const crab = w.enemies[0]
     Object.assign(crab, { age: 3, state: 'walk', h: 2.38 })
     cam = { x: crab.x - 162, y: -26, z: 1.64 }
-    buttons([['run', label.run], ['weapon'], ['swarm', label.swarm], ['boss', label.boss], ['back', 'Back to title']])
+    buttons([
+      ['run', label.run],
+      ['swarm', label.swarm],
+      ['boss', label.boss],
+      ['back', 'Back to title']
+    ])
   }
-  function start(mode) {
-    reset(mode)
+  function start(mode, retrying = false) {
+    reset(mode, retrying)
+    revealing = !retrying
     page = 'drive'
-    delay = mode === 'run' ? 1.3 : 0.55
+    delay = revealing ? revealTime : 0.55
     frozen = input.pointer.down
   }
   function pause() {
@@ -121,7 +132,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     ])
   }
   function retry() {
-    if (page !== 'choose') start(w.mode)
+    if (page !== 'choose') start(w.mode, true)
   }
   function update(dt) {
     if (page === 'choose') w.enemies[0].age += dt * 0.48
@@ -150,8 +161,16 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
       else if (input.pressed('rb')) equip(weapon + 1)
     }
     if (delay > 0) {
+      const before = revealTime - delay
       delay -= dt
-      if (delay <= 0) sounds.event(['go'])
+      if (revealing && lockAt.some((at) => before < at && revealTime - delay >= at)) {
+        sounds.event(['loaded', w.cars[0]])
+        buzz(0.1, 0.15, 55)
+      }
+      if (delay <= 0) {
+        revealing = false
+        sounds.event(['go'])
+      }
       return
     }
     if (w.time) {
@@ -191,7 +210,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
           if (hit.multiplier > 1) buzz(0.18, 0.24, 60)
         }
       } else sounds.event(event)
-      if (kind === 'shot' && event[2] !== 'twin') {
+      if (kind === 'shot' && event[2] !== 'twin' && event[2] !== 'vulcan') {
         view.shake(event[2] === 'harpoon' ? 0.18 : 0.11)
         buzz(0.13, 0.2, 54)
       }
@@ -397,10 +416,122 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
       ctx.restore()
     }
   }
+  // The same silhouettes appear on the rolling cards and on the in-race HUD.
+  function gunIcon(gun, x, y, scale) {
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.scale(scale, scale)
+    ctx.rotate(-0.22)
+    ctx.lineJoin = 'round'
+    ctx.strokeStyle = ink
+    ctx.lineWidth = 4
+    const plate = (x, y, w, h, colour) => {
+      ctx.fillStyle = colour
+      ctx.fillRect(x, y, w, h)
+      ctx.strokeRect(x, y, w, h)
+      ctx.fillStyle = '#ffffff75'
+      ctx.fillRect(x + 2, y + 2, w - 4, 3)
+    }
+    const steel = '#96a8c7'
+    const { id, tint } = gun
+    if (id === 'harpoon') {
+      plate(-22, -6, 80, 12, white)
+      ctx.beginPath()
+      ctx.moveTo(78, 0)
+      ctx.lineTo(43, -17)
+      ctx.lineTo(50, 0)
+      ctx.lineTo(43, 17)
+      ctx.closePath()
+      ctx.fillStyle = tint
+      ctx.fill()
+      ctx.stroke()
+    } else if (id === 'flak') {
+      plate(-20, -21, 73, 42, steel)
+      plate(22, -24, 36, 48, tint)
+      plate(49, -20, 15, 40, white)
+    } else {
+      const n = id === 'twin' ? 2 : 3
+      const length = id === 'scatter' ? 57 : 82
+      for (let j = 0; j < n; j++) {
+        const y = (j - (n - 1) / 2) * (n === 2 ? 24 : 15)
+        plate(-25, y - 7, length, 14, steel)
+        plate(length - 39, y - 9, 21, 18, tint)
+      }
+      if (id === 'vulcan') plate(20, -26, 19, 52, white)
+    }
+    plate(-66, -16, 24, 34, steel)
+    plate(-54, -26, 56, 52, tint)
+    plate(-13, -29, 17, 58, white)
+    for (let j = 0; j < 3; j++) {
+      ctx.fillStyle = ink
+      ctx.fillRect(-45 + 9 * j, -12, 5, 24)
+    }
+    ctx.restore()
+  }
+  function drawReveal(t, key) {
+    const { w: width, h, safe } = fit
+    const calm = settings.data.reducedShake
+    const scale = Math.min((width - safe.left - safe.right - 36) / 970, (h - safe.top - safe.bottom - 60) / 430, 1.18)
+    ctx.save()
+    ctx.globalAlpha = clamp(Math.min(t / 0.16, delay / 0.26), 0, 1)
+    ctx.fillStyle = '#19132f9e'
+    ctx.fillRect(0, 0, width, h)
+    ctx.translate((width + safe.left - safe.right) / 2, (h + safe.top - safe.bottom) / 2)
+    ctx.scale(scale, scale)
+    const center = (str, y, size, colour = white, max = 250) => text(str, 0, y, size, colour, 'center', max)
+    center('PALM BAY   /   ' + label[w.mode].toUpperCase(), -186, 18, gold, 600)
+    center('TODAY’S LOADOUT', -139, 51, white, 700)
+    w.challenge.loadout.forEach((gun, i) => {
+      const since = t - lockAt[i]
+      const locked = since >= 0
+      const pop = calm || !locked ? 0 : Math.max(0, 1 - since / 0.26)
+      const accent = locked ? gun.tint : '#766a99'
+      ctx.save()
+      ctx.translate((i - 1) * 289, 12)
+      ctx.scale(1 + 0.05 * pop, 1 + 0.05 * pop)
+      slab(ctx, -163, -104, 276, 231, '#100b24af')
+      slab(ctx, -163, -112, 276, 229, weapon === i ? white : ink)
+      slab(ctx, -158, -107, 267, 219, ink)
+      slab(ctx, -120, -108, 266, 32, accent)
+      text(i === 0 ? 'ALWAYS AVAILABLE' : 'DRAW  0' + i, 15, -91, 16, locked ? ink : white, 'center')
+      // Roll the artwork through a clipped window and ease onto the actual pick.
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(-118, -74, 241, 112)
+      ctx.clip()
+      if (locked) {
+        gunIcon(gun, 4, -17, 1.27)
+      } else if (calm) {
+        center('?', -17, 65)
+      } else {
+        const travel = -since * 3 + since * since * 3
+        const pool = WEAPONS.slice(1)
+        const index = pool.indexOf(gun)
+        for (const n of [Math.floor(travel), Math.ceil(travel)]) {
+          gunIcon(pool[(index + n) % pool.length], 4, -17 + (n - travel) * 114, 1.27)
+        }
+      }
+      ctx.restore()
+      ctx.translate(-14, 0)
+      center(locked ? (i ? gun.label.toUpperCase() : 'TWIN BLASTER') : 'ROLLING', 56, 28, locked ? white : '#c4bcd8', 234)
+      center(locked ? gun.role : '•••', 88, 18, locked ? accent : white)
+      if (pop > 0) slab(ctx, -145, 104, 255, 6, white)
+      ctx.restore()
+    })
+    slab(ctx, -198, 158, 388, 46, gold)
+    center(key + '    SWITCH WEAPON', 182, 21, ink, 355)
+    ctx.restore()
+  }
   function hud() {
     const { w: width, h, safe } = fit,
       mid = width / 2,
       top = safe.top + 24
+    const key = input.mode === 'gamepad' ? input.label('y') : 'Q / E'
+    if (revealing) {
+      drawReveal(revealTime - delay, key)
+      ui.pauseButton(ctx, pauseButton())
+      return
+    }
     const car = w.cars[0],
       at = view.carAt(0)
     minimap(car)
@@ -412,12 +543,17 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     const boss = w.enemies[0]
     slab(ctx, safe.left + 24, top + 78, 142, 29, gold)
     text(input.mode === 'gamepad' ? 'Select to retry' : 'R to retry', safe.left + 40, top + 93, 15, ink)
-    const key = input.mode === 'gamepad' ? input.label('y') : 'Q / E'
     const gx = safe.left + 24,
       gy = h - safe.bottom - 78
     slab(ctx, gx, gy, 226, 52, ink)
     text(key, gx + 18, gy + 27, 16, gold, 'left', 59)
-    text(WEAPONS[weapon].label.toUpperCase(), gx + 88, gy + 27, 22, white, 'left', 127)
+    text(w.challenge.gun.label.toUpperCase(), gx + 88, gy + 27, 22, white, 'left', 127)
+    const strip = gy - (w.overdrive > 0 ? 69 : 37)
+    w.challenge.loadout.forEach((gun, i) => {
+      const x = gx + 12 + i * 74
+      slab(ctx, x, strip, 69, 33, i === weapon ? gun.tint : ink)
+      gunIcon(gun, x + 38, strip + 16, 0.29)
+    })
     if (w.overdrive > 0) {
       slab(ctx, gx + 8, gy - 32, 211, 32, green)
       text('RAPID FIRE  ' + w.overdrive.toFixed(1) + 's', gx + 112, gy - 15, 18, ink, 'center')
@@ -559,20 +695,13 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     if (page === 'choose') {
       text('KING CLAW’S', x, top + 105, 64)
       text('REVENGE', x, top + 173, 72, gold)
-      look.lines(
-        ctx,
-        menu.selected.id === 'weapon' ? WEAPONS[weapon].detail : tips[menu.selected.id] || 'Return to Loose Cannons.',
-        x,
-        top + 225,
-        495,
-        { size: 23, tall: 60 }
-      )
+      look.lines(ctx, tips[menu.selected.id] || 'Return to Loose Cannons.', x, top + 225, 495, { size: 23, tall: 60 })
     } else {
       text(page === 'pause' ? 'PAUSED' : 'CLEARED!', x, top + 97, 58)
       text(time(w.time ?? w.t), x, top + 162, 55, gold)
       if (w.wrecks) text('WRECKS  ' + w.wrecks, x + 290, top + 162, 17, white)
       const times = Object.entries(w.splits).map(([name, t]) => name.toUpperCase() + ' ' + t.toFixed(2) + 's')
-      text(menu.selected.id === 'weapon' ? WEAPONS[weapon].detail : times.join('   /   ') || label[w.mode], x, top + 229, 20, green, 'left', 510)
+      text(menu.selected.id === 'weapon' ? w.challenge.gun.detail : times.join('   /   ') || label[w.mode], x, top + 229, 20, green, 'left', 510)
     }
     menu.draw(ctx, { ui })
     const controls = page === 'choose' ? controlLine(save.data.style, true) : 'R or Select to restart'

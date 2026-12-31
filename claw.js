@@ -2,6 +2,7 @@
 // x always increases towards the finish. Steering and shooting are the race's.
 import { DT, KART, TRACKS, clamp, newSim, noIn, setLocate, setTrack, setDetour, step, wrap } from './sim.js'
 import { GUNS, giveGun, harm, moveArms, moveGun } from './guns.js'
+import { roll } from './race.js'
 import { BODY } from './body.js'
 
 export const COVE = 11400,
@@ -129,13 +130,13 @@ export const SECTIONS = [
   [30700, 'NEEDLE POINT'],
   [FINISH, 'HOME STRETCH']
 ]
-// Everyone starts with the same three infinite weapons. A shot keeps its
-// original profile until impact, even if the player switches guns.
+// Each shot keeps its original profile until impact, even after switching.
 const base = { ...GUNS.twin, continuous: true, carry: 0 }
 export const GUN = {
   ...base,
   id: 'twin',
   label: 'Twin',
+  role: 'Accurate pairs',
   detail: 'Twin Blaster • Fast, accurate fire across the entire arena.',
   speed: 1850,
   life: 1.1,
@@ -148,6 +149,7 @@ export const WEAPONS = [
     ...base,
     id: 'scatter',
     label: 'Scatter',
+    role: 'Wide spread',
     detail: 'Scatter • Five shots in a fan. Get close to land all five.',
     speed: 1640,
     life: 0.46,
@@ -161,6 +163,7 @@ export const WEAPONS = [
     ...base,
     id: 'harpoon',
     label: 'Harpoon',
+    role: 'Pierces shots',
     detail: 'Harpoon • Heavy shots pierce incoming projectiles.',
     speed: 2160,
     life: 1,
@@ -169,8 +172,47 @@ export const WEAPONS = [
     spread: [0],
     tint: '#11deff',
     sizeScale: 1.9
+  },
+  {
+    ...base,
+    id: 'vulcan',
+    label: 'Vulcan',
+    role: 'Rapid stream',
+    detail: 'Vulcan • A fast stream of rounds at medium range.',
+    speed: 1700,
+    life: 0.68,
+    gap: 0.064,
+    harm: 7,
+    spread: [0],
+    tint: '#9bff46',
+    sizeScale: 0.98
+  },
+  {
+    ...base,
+    id: 'flak',
+    label: 'Flak',
+    role: 'Clears volleys',
+    detail: 'Flak • Hit an incoming shot to clear nearby shots too.',
+    speed: 1490,
+    life: 0.92,
+    gap: 0.32,
+    harm: 33,
+    spread: [0],
+    tint: '#c589ff',
+    sizeScale: 1.7
   }
 ]
+
+// The solo time trial has no lobby to coordinate a draw. Use one UTC day
+// as the shared seed, independent of combat randomness and local time zones.
+export function dailyLoadout(now = Date.now()) {
+  const day = Math.floor(now / 86400000)
+  const draw = { seed: ((day * 48271) % 2147483646) + 1 }
+  const pool = WEAPONS.slice(1)
+  const pick = () => pool.splice(Math.floor(roll(draw) * pool.length), 1)[0]
+  return [GUN, pick(), pick()]
+}
+
 export const CLAW_HP = 280
 export const STUN = 3.4
 export const GATE_RADIUS = 76
@@ -326,7 +368,7 @@ function spawn(w) {
   w.ev.push(['surface', w.area, 0])
 }
 
-export function newChallenge(mode = 'run') {
+export function newChallenge(mode = 'run', loadout = dailyLoadout()) {
   if (!Object.hasOwn(TRACKS, 'claw'))
     Object.defineProperty(TRACKS, 'claw', {
       value: {
@@ -365,7 +407,7 @@ export function newChallenge(mode = 'run') {
     cleared: mode === 'boss' ? 1 : 0,
     entered: 0,
     wrecks: 0,
-    challenge: { hit: shootTarget, aim: assist, gun: GUN },
+    challenge: { hit: shootTarget, aim: assist, gun: GUN, loadout },
     targets: TARGETS.map((g) => ({ ...g, lit: false, done: false })),
     scores: [0, 0, 0],
     overdrive: 0,
@@ -429,6 +471,13 @@ function shootTarget(w, shot, power) {
       b.live = false
       w.ev.push(['burst', x, y])
       if (shot.weapon?.id === 'harpoon') continue
+      if (shot.weapon?.id === 'flak') {
+        for (const other of w.fire) {
+          if (!other.live || distance(b, other) > 125) continue
+          other.live = false
+          w.ev.push(['burst', other.x, other.y])
+        }
+      }
       return true
     }
   if ((w.area ? ROCKS : REEFS).some((r) => distance(shot, r) < r.r)) {

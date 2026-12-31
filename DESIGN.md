@@ -2,7 +2,7 @@
 
 > Slide a little racer through bend after bend, let go for a boost, and wreck whoever is in the way. Driving first, shooting second, nothing to pick or upgrade.
 
-*Status: a test build, being shaped by playing it · Version: 0.46.0*
+*Status: a test build, being shaped by playing it · Version: 0.47.0*
 
 There are cups of three races, single races and battles for the crown. The five practice tracks the game grew out of, with their four ways to
 fight, went in 0.41.0 (the owner, 2026-12-28); they are in the git history.
@@ -366,7 +366,8 @@ shut and open). `combat.js` puts a race together out of all these and steps it.
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
-- **0.46.0** adds Most Wanted pursuits and shootable saucers and meteors.
+- **0.47.0** adds a shared daily weapon draw to Palm Bay Challenge. The Twin Blaster stays available alongside two picks from Scatter, Harpoon, Vulcan and Flak.
+- 0.46.0 adds Most Wanted pursuits and shootable saucers and meteors.
 - 0.45.0: The game's id is `loose-cannons`, and so is its repository. Fixed: on a slow machine the sweep into a race stood still in plain red; it now says Get ready until the race shows.
 - 0.44.0: A new name, Loose Cannons, with a new cover and hero.
 - 0.43.0: Rooms among friends take a code to join, shown large to whoever hosts; and a room can play a cup, a race or a battle.

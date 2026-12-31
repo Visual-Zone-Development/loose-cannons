@@ -379,8 +379,8 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
     m.hit = Math.max(0, (m.hit || 0) - dt * 7)
     m.kick = Math.max(0, (m.kick || 0) - dt * 7)
     const weapon = world?.challenge?.gun.id
-    const length = weapon === 'scatter' ? .78 : weapon === 'harpoon' ? 1.22 : 1
-    const width = weapon === 'scatter' ? 1.18 : weapon === 'harpoon' ? .45 : 1
+    const length = weapon === 'scatter' ? .78 : weapon === 'harpoon' ? 1.22 : weapon === 'flak' ? .7 : weapon === 'vulcan' ? 1.1 : 1
+    const width = weapon === 'scatter' ? 1.18 : weapon === 'harpoon' ? .45 : weapon === 'flak' ? 1.28 : weapon === 'vulcan' ? .66 : 1
     m.cannons.scale.set(length, weapon === 'harpoon' ? 1.35 : 1, width)
     m.cannons.position.x = -kick * (weapon ? 8 : 5) - (calm ? 0 : 3 * Math.sin(Math.PI * load))
     m.flash.visible = kick > 0.45

@@ -8,6 +8,7 @@ import {
   FINISH,
   types,
   WEAPONS,
+  dailyLoadout,
   STUN,
   TARGETS,
   REEFS,
@@ -242,7 +243,39 @@ test('A continuous lap with only driving and twin blaster input produces all spl
   assert.ok(Math.abs(w.time - w.splits.boss - w.splits.swarm - w.splits.drive - w.splits.bonus) < DT)
 })
 
-test('Every mode offers identical weapons. Switching preserves active shots and fire delay', () => {
+test('The Palm Bay draw is shared across modes, with two distinct picks and a permanent Twin', () => {
+  const day = 86400000
+  const seen = new Set()
+  for (let i = 0; i < 30; i++) {
+    const now = Date.UTC(2026, 0, 1) + i * day
+    const guns = dailyLoadout(now)
+    assert.equal(guns[0], WEAPONS[0])
+    assert.equal(guns.length, 3)
+    assert.equal(new Set(guns).size, 3)
+    assert.deepEqual(guns, dailyLoadout(now + day - 1))
+    for (const gun of guns) seen.add(gun)
+  }
+  assert.equal(seen.size, WEAPONS.length)
+  for (const mode of ['run', 'swarm', 'boss']) {
+    assert.deepEqual(newChallenge(mode).challenge.loadout, dailyLoadout())
+  }
+})
+
+test('Flak destroys adjacent shots only when it intercepts a projectile', () => {
+  const w = newChallenge('boss')
+  w.fire = [0, 90, 180].map((y) => ({ x: LAGOON, y, live: true }))
+  const gun = WEAPONS.find((g) => g.id === 'flak')
+  const shoot = (x) => w.challenge.hit(w, { x, y: 0, weapon: gun }, gun.harm)
+  assert.equal(shoot(LAGOON - 60), false)
+  assert.ok(w.fire.every((b) => b.live))
+  assert.equal(shoot(LAGOON), true)
+  assert.deepEqual(
+    w.fire.map((b) => b.live),
+    [false, false, true]
+  )
+})
+
+test('Switching preserves active shots and fire delay for every weapon in the pool', () => {
   for (const mode of ['run', 'swarm', 'boss']) {
     for (const [i, gun] of WEAPONS.entries()) {
       const w = newChallenge(mode),
@@ -250,8 +283,8 @@ test('Every mode offers identical weapons. Switching preserves active shots and 
       assert.equal(w.challenge.gun, WEAPONS[0])
       w.challenge.gun = gun
       tickChallenge(w, I)
-      assert.equal(w.shots.length, [2, 5, 1][i])
-      w.challenge.gun = WEAPONS[(i + 1) % 3]
+      assert.equal(w.shots.length, gun.spread?.length ?? 2)
+      w.challenge.gun = WEAPONS[(i + 1) % WEAPONS.length]
       tickChallenge(w, I)
       assert.ok(w.shots.every((b) => b.weapon === gun))
       assert.equal(w.cars[0].gap, gun.gap - DT)

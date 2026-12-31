@@ -5,7 +5,7 @@ against up to three rivals, the computer's or other people online. What it is fo
 
 **Challenge → King Claw’s Revenge** is a solo Palm Bay time trial. Race through Crab Cove, clear three waves, take the boardwalk jump and beat King Claw to open the finish straight. The minimap previews bends, reefs and orange boost strips.
 
-Every driver has the same three weapons with unlimited fire. Choose **Weapon** on the Challenge or pause menu. Cycle while driving with Q/E or the controller’s top face button. Twin is fast and accurate, Scatter fires five close-range shots, and Harpoon pierces incoming coconuts and pearls. Switching keeps the current cooldown.
+The opening draw gives every driver the Twin Blaster plus the same two random weapons each UTC day. Scatter fires five shots in a fan, Harpoon pierces incoming shots, Vulcan fires a rapid stream, and Flak clears nearby projectiles when it hits one. Practice uses the same draw. Retries skip the reveal and keep your weapons. Cycle with Q/E or the controller’s top face button, or choose **Weapon** on the pause menu. All three have unlimited fire and switching keeps the current cooldown.
 
 Shoot a bullseye and drive between its flags to boost. Each of the five gates per leg banks 1.5 seconds of 35% faster fire for the next fight. Final-leg gates deduct 1.5 seconds each from the total time. Practice starts without bonuses.
 
