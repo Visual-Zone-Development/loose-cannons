@@ -4,7 +4,24 @@ A top-down combat racer for Steam Deck through PushPlay. Start with **Boss Chall
 
 In armed races you start with Twin and one extra weapon. You unlock another as you start laps two and three. Every driver gets the same order, chosen once per race. Use **Q/E** or **X** on controller to switch. Scatter rewards close passes, Harpoon hits hard down long straights and Vulcan fires in quick bursts. All four share a clip and firing cooldown. Crown Battle keeps Twin only.
 
-**Boss Challenge → King Claw’s Revenge** is a solo Palm Bay time trial. Race through Crab Cove, clear three waves, take the boardwalk jump and beat King Claw to open the finish straight. The minimap previews bends, reefs and orange boost strips.
+## Boss Challenge
+
+The featured card starts **Pinewood Pass • Icebreaker**. Choose **Palm Bay • King Claw** below it to race the beach. Pause and choose **Practice or full run** on either course to jump straight into a fight. Switch weapons with **Q/E** or the top face button (**Y** on Xbox). Use **R** or release **Select** to retry with the same loadout.
+
+### Pinewood Pass
+
+Build rapid fire through the downhill gates. Cut across blue ice for a shorter line, or follow the grippier outer bend. Clear three waves in Wolf Hollow, take the trestle jump and beat Icebreaker on the frozen lake. The final five gates take time off your run.
+
+- Dodge the red lanes or fire into a wolf as it crouches to interrupt its lunge. Scatter deals double damage to wolves.
+- Line up a crystal pillar between your car and the serpent. Dodge sideways when the red lane locks. The impact exposes its gold throat for 3.4 seconds. Throat shots deal triple damage, or 4.5× with Harpoon.
+- Destroy the moving fin with sustained fire to interrupt a breach and stun the serpent for two seconds. Vulcan deals double damage to the fin.
+- Shoot gaps in the spinning ice shield before the shards fly out. Flak can clear a cluster in one hit. Each new phase calls a wolf. Stay inside the orange lines as the lake breaks apart. Defeating Icebreaker clears its escorts.
+
+For direct practice use `?course=pinewood&challenge=swarm` or `?course=pinewood&challenge=boss`. Use `run` or `menu` for the full sprint or practice menu.
+
+### Palm Bay
+
+**King Claw’s Revenge** is a solo Palm Bay time trial. Race through Crab Cove, clear three waves, take the boardwalk jump and beat King Claw to open the finish straight. The minimap previews bends, reefs and orange boost strips.
 
 Each fresh run deals one shared set of three guns. Everyone gets Twin Blaster, one crowd weapon and one boss weapon. All four pairings appear in shuffled order before repeating. The run counter persists between sessions and includes practice. Choose **New run • Redraw** from pause or results for a new pair. **Retry same weapons** (R or Select) skips the reveal and keeps your guns. Switch with Q/E, the controller’s top face button or **Weapon** in the pause menu. Switching preserves the current cooldown.
 
@@ -22,7 +39,7 @@ King Claw opens with a grab. Dodge across the red lane or hold fire to shoot fre
 
 Destroy the left claw to stop grabs or the right to stop sweeps. Either break disables his guard and opens the damaged side for 1.5× hits. Both claws gone starts his last stand with dives, charges and pearl attacks. All body hits now deal 2× damage and rear hits deal 3×. During a 3.4-second stun, the gold rear target always takes 4× damage. A wreck restarts the current wave or boss fight while the clock keeps running.
 
-Boss Challenge starts the full run immediately. Pause and select **Practice or full run** to start either fight on its own. Press R or release Select to retry. For direct playtesting, append `?challenge=menu`, `?challenge=run`, `?challenge=swarm` or `?challenge=boss` to the game URL. The challenge has its own timer and leaves race records alone.
+For direct Palm Bay playtesting, append `?challenge=menu`, `?challenge=run`, `?challenge=swarm` or `?challenge=boss` to the game URL. The challenge has its own timer and leaves race records alone.
 
 In a race with guns, pull three seconds ahead to trigger **Most Wanted**. Watch for red lane warnings.
 Shoot the attacker or its incoming rounds, or dodge out of the marked lane. Wreck a hunter for a short boost.

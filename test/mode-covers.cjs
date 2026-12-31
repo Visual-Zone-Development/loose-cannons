@@ -1,11 +1,14 @@
-// Regenerate the five title covers with the same meshes as the game.
+// Regenerate the title covers with the same meshes as the game.
 // Run with Node and Playwright. Serve only this checkout to the renderer.
 const { chromium } = require('playwright')
 const fs = require('node:fs')
 const path = require('node:path')
 const root = path.resolve(__dirname, '..')
 ;(async () => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME_BIN,
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+  })
   try {
     const page = await browser.newPage()
     await page.route('**/*', (route) => {
@@ -200,5 +203,28 @@ async function render() {
   car(3, 277, 200, 313, -0.58, -0.2)
   car(2, 689, 246, 367, -2.69, 0.16)
   save('online')
+  const { serpentModel, wolfModel } = await import('/frostmodels.js')
+  base('#32246f', '#28c6ef', 780)
+  disk(386, 198, 144, '#bafffb')
+  for (let i = 0; i < 11; i++) {
+    const x = i * 110 - 60,
+      y = 55 + rnd() * 170
+    polygon('#4f76bd', x - 170, 355, x, y, x + 199, 355)
+    polygon('#cdecfe', x - 62, y + 110, x, y, x + 66, y + 105, x + 18, y + 66, x + 5, y + 90)
+  }
+  polygon('#78e7ff', 0, 336, 1000, 283, 1000, 800, 0, 800)
+  for (let i = 0; i < 100; i++) disk(rnd() * 1000, rnd() * 610, rnd() * 4, '#ffffffba')
+  for (let i = 0; i < 12; i++) {
+    const x = rnd() * 1000
+    polygon('#2687ce', x, 362, x - 133, 438, x - 77, 438, x - 257, 543, x - 39, 421, x - 93, 420)
+  }
+  const dragon = serpentModel()
+  dragon.pose({ x: 0, y: 0, height: 0, h: 2.27, age: 1.1, state: 'howl' }, true)
+  mesh(dragon.root, 634, 280, 760, 461, 0.35, 0.1)
+  const wolf = wolfModel(false)
+  wolf.pose({ x: 0, y: 0, height: 0, h: 0.6, age: 1.2, state: 'lunge' }, true)
+  mesh(wolf.root, 164, 315, 255, 129, 0.4, 0.14)
+  car(0, 330, 500, 412, -0.84, -0.23)
+  save('icebreaker')
   return out
 }

@@ -415,7 +415,8 @@ export function createRaceDay({ ui, fit }) {
           const w = (wide - hero - 2 * gap) / 2
           return { x: x + hero + gap + (n % 2) * (w + gap), y: y + (Math.floor(n / 2) * (h + gap)) / 2, w, h: (h - gap) / 2 }
         }
-        if (it.id === 'play') return { x, y: bottom() - 110, w: 348, h: 70 }
+        if (it.id === 'palm') return { x, y: bottom() - 110, w: 358, h: 70 }
+        if (it.id === 'play') return { x: x + 376, y: bottom() - 110, w: 254, h: 70 }
         const after = items.slice(i + 1).filter(small).length,
           w = 236
         return { x: right() - 52 - w - after * (w + 18), y: bottom() - 110, w, h: 70 }

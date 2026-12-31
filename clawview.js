@@ -170,93 +170,7 @@ export function beachRun(scene, C, sun, hemi) {
     put(stone, r.x, 0, r.y, painted, r.x, r.r / 60)
     put(outline, r.x, 5, r.y, rim, 0, r.r / 60)
   }
-  // Planks follow the same bends and changing road width as the physical rails.
-  const planks = []
-  for (const [a, b] of BRIDGES) {
-    for (let x = a; x < b; x += 26) {
-      const y = middle(x),
-        half = widthAt(x)
-      planks.push([box(26, 4, half * 2, x + 13, 2, y), ((x - a) / 26) % 2 ? '#b56e3d' : '#da905a'])
-      for (const d of both) planks.push([box(26, 6, 14, x + 13, 3, y + d * (half - 6)), (x - a) % 104 < 52 ? red : cream])
-    }
-  }
-  put(geometry(planks), 0, 0, 0)
-  const strip = createStrip(46, 52).geometry
-  const pads = PADS.map((p) => put(strip, p.x, 7, p.y, glow, -p.h))
-  // A bullseye retracts to reveal a green lane. The two posts sit exactly
-  // at the scored edges, with enough clearance to read them on a bridge.
-  const posts = geometry(
-    both.flatMap((d) => [
-      [box(27, 10, 21, 0, 10, d * GATE_RADIUS), dark],
-      [box(14, 56, 12, 0, 35, d * GATE_RADIUS), mint],
-      [box(17, 13, 15, 0, 58, d * GATE_RADIUS), cream],
-      [box(10, 26, 29, 0, 53, d * (GATE_RADIUS + 19)), dark],
-      [box(12, 14, 22, 0, 54, d * (GATE_RADIUS + 19)), mint]
-    ])
-  )
-  const target = geometry(
-    [
-      [45, dark],
-      [39, cream],
-      [32, red],
-      [22, cream],
-      [13, red]
-    ].map(([r, c], i) => [new T.CircleGeometry(r, 32).rotateX(-PI / 2).translate(0, i * 0.8, 0), c])
-  )
-  const lane = geometry([
-    [box(10, 2, GATE_RADIUS * 2, 0, 0, 0), mint],
-    ...both.map((d) => [
-      box(13, 2, 46)
-        .rotateY(-d * 0.72)
-        .translate(-32, 1, d * 15),
-      mint
-    ])
-  ])
-  const checkpoints = TARGETS.map(({ x, y, h }) => ({
-    flags: put(posts, x, 0, y, painted, -h),
-    target: put(target, x, 26, y, glow, -h),
-    lane: put(lane, x, 9, y, glow, -h)
-  }))
-  const deck = []
-  for (let i = 0; i < 17; i++) {
-    const h = i + 1,
-      x = 10 * i - 165
-    deck.push([box(10, h, 422, x, h / 2, 0), i % 2 ? '#bd673c' : '#e89655'])
-    for (const s of both) deck.push([box(10, 2, 21, x, h, s * 200), i % 2 ? cream : red])
-  }
-  put(geometry(deck), JUMP, 0, 0)
-  for (const s of both) put(boats[1], JUMP + 202, 4, s * 148, painted, s * 1.12, 0.72)
-  for (const x of [200, FINISH]) {
-    const squares = []
-    for (let i = 0; i < 16; i++) for (let j = 0; j < 3; j++) squares.push([box(24, 1, 26, j * 24, 1, (i - 7.5) * 26), (i + j) % 2 ? cream : dark])
-    put(geometry(squares), x, 0, 0)
-  }
-  const gates = AREAS.map((x) => {
-    const bar = []
-    for (let i = -16; i <= 16; i++) bar.push([box(16, 34, 22, 0, 17, i * 22), i % 2 ? red : cream])
-    const arms = []
-    for (const s of both) {
-      for (const j of [1, 2]) {
-        const here = x + (j === 1 ? 850 : -850)
-        put(
-          geometry([
-            [cyl(19, 23, 75, 8, 0, 37, 0), dark],
-            [cyl(21, 21, 8, 8, 0, 60, 0), gold]
-          ]),
-          here,
-          0,
-          s * 305
-        )
-      }
-      for (let i = -9; i <= 9; i++) {
-        const z = x + i * 92
-        put(buoy, z, 1, edge(z, s), painted, 0, 1.18)
-      }
-      arms.push(put(createStrip(44, 80).geometry, x + 932, 3, s * 85))
-    }
-    return { out: put(geometry(bar), x + 850, 0, 0), back: put(geometry(bar), x - 850, 0, 0), arms }
-  })
-
+  const updateGates = courseGates(put, buoy, { edge, middle, widthAt, bridges: BRIDGES, targets: TARGETS, pads: PADS }, boats)
   // Lazily allocated actors and warnings. Retrying never rebuilds the course.
   const crabs = new Map(),
     markers = [],
@@ -327,19 +241,7 @@ export function beachRun(scene, C, sun, hemi) {
     }
     const tick = Math.floor(clock * 12) !== Math.floor((clock + dt) * 12)
     clock += dt
-    checkpoints.forEach(({ flags, target, lane }, i) => {
-      const g = w.targets[i]
-      flags.visible = !g.done
-      target.visible = flags.visible && !g.lit
-      target.position.y = 29 + (calm ? 0 : sin(clock * 6) * 5)
-      lane.visible = flags.visible && g.lit
-    })
-    pads.forEach((pad, i) => (pad.visible = !w.used.has(PADS[i])))
-    gates.forEach(({ out, back, arms }, i) => {
-      out.visible = i >= w.cleared
-      back.visible = w.area === AREAS[i] || w.cleared > i
-      for (const m of arms) m.visible = !out.visible
-    })
+    updateGates(w, clock, calm)
     for (const v of crabs.values()) v.root.visible = false
     count = 0
     fan.visible = rimArc.visible = false
@@ -494,5 +396,112 @@ export function beachRun(scene, C, sun, hemi) {
       }
       sun.shadow.map?.dispose()
     }
+  }
+}
+
+// Shared by both sprints so the scored gate and its flags always agree.
+export function courseGates(put, buoy, { edge, middle, widthAt, bridges: BRIDGES, targets: TARGETS, pads: PADS }, boats) {
+  // Planks follow the same bends and changing road width as the physical rails.
+  const planks = []
+  for (const [a, b] of BRIDGES) {
+    for (let x = a; x < b; x += 26) {
+      const y = middle(x),
+        half = widthAt(x)
+      planks.push([box(26, 4, half * 2, x + 13, 2, y), ((x - a) / 26) % 2 ? '#b56e3d' : '#da905a'])
+      for (const d of both) planks.push([box(26, 6, 14, x + 13, 3, y + d * (half - 6)), (x - a) % 104 < 52 ? red : cream])
+    }
+  }
+  put(geometry(planks), 0, 0, 0)
+  const strip = createStrip(46, 52).geometry
+  const pads = PADS.map((p) => put(strip, p.x, 7, p.y, glow, -p.h))
+  // A bullseye retracts to reveal a green lane. The two posts sit exactly
+  // at the scored edges, with enough clearance to read them on a bridge.
+  const posts = geometry(
+    both.flatMap((d) => [
+      [box(27, 10, 21, 0, 10, d * GATE_RADIUS), dark],
+      [box(14, 56, 12, 0, 35, d * GATE_RADIUS), mint],
+      [box(17, 13, 15, 0, 58, d * GATE_RADIUS), cream],
+      [box(10, 26, 29, 0, 53, d * (GATE_RADIUS + 19)), dark],
+      [box(12, 14, 22, 0, 54, d * (GATE_RADIUS + 19)), mint]
+    ])
+  )
+  const target = geometry(
+    [
+      [45, dark],
+      [39, cream],
+      [32, red],
+      [22, cream],
+      [13, red]
+    ].map(([r, c], i) => [new T.CircleGeometry(r, 32).rotateX(-PI / 2).translate(0, i * 0.8, 0), c])
+  )
+  const lane = geometry([
+    [box(10, 2, GATE_RADIUS * 2, 0, 0, 0), mint],
+    ...both.map((d) => [
+      box(13, 2, 46)
+        .rotateY(-d * 0.72)
+        .translate(-32, 1, d * 15),
+      mint
+    ])
+  ])
+  const checkpoints = TARGETS.map(({ x, y, h }) => ({
+    flags: put(posts, x, 0, y, painted, -h),
+    target: put(target, x, 26, y, glow, -h),
+    lane: put(lane, x, 9, y, glow, -h)
+  }))
+  const deck = []
+  for (let i = 0; i < 17; i++) {
+    const h = i + 1,
+      x = 10 * i - 165
+    deck.push([box(10, h, 422, x, h / 2, 0), i % 2 ? '#bd673c' : '#e89655'])
+    for (const s of both) deck.push([box(10, 2, 21, x, h, s * 200), i % 2 ? cream : red])
+  }
+  put(geometry(deck), JUMP, 0, 0)
+  if (boats) for (const s of both) put(boats[1], JUMP + 202, 4, s * 148, painted, s * 1.12, 0.72)
+  for (const x of [200, FINISH]) {
+    const squares = []
+    for (let i = 0; i < 16; i++)
+      for (let j = 0; j < 3; j++) squares.push([box(24, 1, 26, j * 24, 1, (i - 7.5) * 26), (i + j) % 2 ? cream : dark])
+    put(geometry(squares), x, 0, 0)
+  }
+  const gates = AREAS.map((x) => {
+    const bar = []
+    for (let i = -16; i <= 16; i++) bar.push([box(16, 34, 22, 0, 17, i * 22), i % 2 ? red : cream])
+    const arms = []
+    for (const s of both) {
+      for (const j of [1, 2]) {
+        const here = x + (j === 1 ? 850 : -850)
+        put(
+          geometry([
+            [cyl(19, 23, 75, 8, 0, 37, 0), dark],
+            [cyl(21, 21, 8, 8, 0, 60, 0), gold]
+          ]),
+          here,
+          0,
+          s * 305
+        )
+      }
+      for (let i = -9; i <= 9; i++) {
+        const z = x + i * 92
+        put(buoy, z, 1, edge(z, s), painted, 0, 1.18)
+      }
+      arms.push(put(createStrip(44, 80).geometry, x + 932, 3, s * 85))
+    }
+    return { out: put(geometry(bar), x + 850, 0, 0), back: put(geometry(bar), x - 850, 0, 0), arms }
+  })
+
+  return (w, clock, calm) => {
+    checkpoints.forEach(({ flags, target, lane }, i) => {
+      const g = w.targets[i]
+      flags.visible = !g.done
+      target.visible = flags.visible && !g.lit
+      target.position.y = 29 + (calm ? 0 : sin(clock * 6) * 5)
+      lane.visible = flags.visible && g.lit
+    })
+    pads.forEach((pad, i) => (pad.visible = !w.used.has(PADS[i])))
+    gates.forEach(({ out, back, arms }, i) => {
+      out.visible = i >= w.cleared
+      back.visible = w.area === AREAS[i] || w.cleared > i
+      for (const m of arms) m.visible = !out.visible
+    })
   }
 }

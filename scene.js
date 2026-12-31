@@ -1,3 +1,4 @@
+import { iceRun } from './pineview.js'
 import { beachRun } from './clawview.js'
 import { dressCourse, reserved } from './places.js'
 import { coastalOutline, palmIsland } from './island.js'
@@ -145,6 +146,7 @@ export function* layScene() {
   sun.shadow.normalBias = 1.5
   Object.assign(sun.shadow.camera, { left: -900, right: 900, top: 900, bottom: -900, near: 100, far: 3600 })
   scene.add(sun, sun.target)
+  if (trackId === 'icebreaker') return iceRun(scene, C, sun, hemi)
   if (trackId === 'claw') return beachRun(scene, C, sun, hemi)
 
   yield

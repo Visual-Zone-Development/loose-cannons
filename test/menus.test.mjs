@@ -78,7 +78,7 @@ test('setting up a race, a cup or a battle fits every shape and text size, start
   }
 }))
 test('the title fits every shape and text size: Boss Challenge in one press, and everything else a few directions away', () => each((look, fit, name) => {
-  const card = (id) => ({ id, label: id, card: { name: id } }), base = [...['challenge', 'cups', 'single', 'battle', 'online'].map(card), { id: 'play', label: 'Quick Race' }, { id: 'settings', label: 'Settings' }]
+  const card = (id) => ({ id, label: id, card: { name: id } }), base = [...['challenge', 'cups', 'single', 'battle', 'online'].map(card), { id: 'palm', label: 'Palm Bay • King Claw' }, { id: 'play', label: 'Quick Race' }, { id: 'settings', label: 'Settings' }]
   for (const items of [base, [...base, { id: 'quit', label: 'Quit' }]]) {
     const menu = createMenu([...items], { style: 'console', quitToLibrary: false }), seen = new Set(['challenge'])
     menu.place({ look: look.home(() => '') })
@@ -106,6 +106,6 @@ test('every set map has its two pictures, and the Chaos cup its own', () => {
   for (const file of [...MAPS.flatMap((q) => [`${q.id}-mark`, `${q.id}-air`]), 'chaos', 'online', 'car-0', 'car-1', 'car-2', 'car-3']) assert.ok(existsSync(new URL(`../pictures/${file}.webp`, import.meta.url)), file)
 })
 test('each mode has its own cover, independent of saved track choices', () => {
-  const covers = ['challenge', 'cups', 'race', 'battle', 'online'].map((id) => readFileSync(new URL(`../pictures/mode-${id}.webp`, import.meta.url), 'base64'))
+  const covers = ['challenge', 'icebreaker', 'cups', 'race', 'battle', 'online'].map((id) => readFileSync(new URL(`../pictures/mode-${id}.webp`, import.meta.url), 'base64'))
   assert.equal(new Set(covers).size, covers.length)
 })

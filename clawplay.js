@@ -1,4 +1,5 @@
 // A local time trial. Only the draw counter persists across runs.
+import { frostTypes, lakes, lakeSize, throat } from './pinepass.js'
 import { DT, clamp } from './sim.js'
 import { createMenu } from './menu.js'
 import { readKeys, readPad, controlLine } from './controls.js'
@@ -8,12 +9,6 @@ import {
   LAGOON,
   JUMP,
   FINISH,
-  middle,
-  widthAt,
-  PADS,
-  REEFS,
-  ROCKS,
-  SECTIONS,
   WEAPONS,
   runLoadout,
   GATE_BONUS,
@@ -59,6 +54,7 @@ const feedback = {
   jump: 'Boardwalk jump!'
 }
 export function createChallengeScreen({ fit, ctx, view, input, look, ui, settings, quality, save, sounds, turn, buzz, pauseButton, leave, onPage }) {
+  let course = 'palm'
   let w, page, menu, elapsed, acc, delay, notice, until, cam, frozen
   const { slab, write } = look
   let revealing = false,
@@ -94,10 +90,10 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     menu.place({ look: look.rows({ x: 78, from: () => fit.h * 0.45, wide: 493, foot: 90 }) })
   }
   function reset(mode, retrying = false, draw = 0) {
-    w = newChallenge(mode, retrying ? w.challenge.loadout : runLoadout(draw))
+    w = newChallenge(mode, retrying ? w.challenge.loadout : runLoadout(draw), course)
     if (!retrying) weapon = 0
     w.challenge.gun = w.challenge.loadout[weapon]
-    chip = types.king.hp
+    chip = w.ice ? frostTypes.serpent.hp : types.king.hp
     hits = []
     view.reset(w.cars[0].s)
     const s = w.cars[0].s
@@ -105,13 +101,14 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     elapsed = acc = delay = until = 0
     notice = ''
   }
-  function open() {
+  function open(where = course) {
+    course = where
     reset('boss')
     show('choose')
     w.mode = 'preview'
-    const crab = w.enemies[0]
-    Object.assign(crab, { age: 3, state: 'walk', h: 2.38 })
-    cam = { x: crab.x - 162, y: -26, z: 1.64 }
+    const boss = w.enemies[0]
+    Object.assign(boss, { age: 3, state: 'walk', h: 2.38 })
+    cam = { x: boss.x - 162, y: -26, z: 1.64 }
     buttons([
       ['run', label.run],
       ['swarm', label.swarm],
@@ -119,7 +116,8 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
       ['back', 'Back to title']
     ])
   }
-  function start(mode, retrying = false) {
+  function start(mode, retrying = false, where = course) {
+    course = where
     const count = save.data.clawRun
     const draw = Number.isSafeInteger(count) && count >= 0 ? count : 0
     reset(mode, retrying, draw)
@@ -238,6 +236,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
         if (kind === 'frenzy' && event[3] === 2) notice = 'Phase 2 • Double volleys'
         if (kind === 'scoreGate' && event[3] === 2) notice = 'Time bonus −' + GATE_BONUS + 's'
         if (kind === 'reinforce' && event[3] === 'lob') notice = 'Ranged crab incoming!'
+        if (w.ice && kind === 'jump') notice = 'Glacier leap!'
         if (kind === 'missGate') notice = event[3] ? 'Missed the flags' : 'Shoot the bullseye first'
         until = w.t + 1.35
       }
@@ -258,7 +257,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
       const blend = 1 - Math.exp(-dt * 5)
       const arena = w.area || (w.time && w.mode !== 'run')
       const tx = arena ? s.x * 0.55 + (w.area || s.x) * 0.45 : s.x + 188
-      const ty = arena ? s.y * 0.55 : middle(s.x + 240) * 0.5 + s.y * 0.5
+      const ty = arena ? s.y * 0.55 : w.route.middle(s.x + 240) * 0.5 + s.y * 0.5
       cam.x += (tx - cam.x) * blend
       cam.y += (ty - cam.y) * blend
       cam.z += ((arena ? 0.74 : 0.89) - cam.z) * blend
@@ -274,6 +273,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
   // Zoom into the next stretch rather than flattening 3.4 km into a straight line.
   // In an arena the map switches to the entire basin and shows flanking threats.
   function minimap(car) {
+    const { middle, widthAt, pads, rocks, sections } = w.route
     const { w: width, h, safe } = fit
     const s = car.s,
       arena = w.area
@@ -300,10 +300,10 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
       }
     }
     ctx.closePath()
-    ctx.fillStyle = '#795c58'
+    ctx.fillStyle = w.ice ? '#357897' : '#795c58'
     ctx.fill()
     ctx.lineWidth = 1.7
-    ctx.strokeStyle = '#ffcd90'
+    ctx.strokeStyle = w.ice ? '#a7edff' : '#ffcd90'
     ctx.stroke()
     function dot(p, r, colour) {
       ctx.beginPath()
@@ -314,8 +314,13 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
       ctx.strokeStyle = ink
       ctx.stroke()
     }
-    for (const p of [...ROCKS, ...REEFS]) if (p.x > start && p.x < end) dot(p, p.r * scale, '#c5a4ba')
-    for (const pad of PADS) if (!w.used.has(pad) && pad.x > start && pad.x < end) dot(pad, 4, '#ff9326')
+    if (w.fracture) {
+      const limits = lakeSize(w)
+      ctx.strokeStyle = gold
+      ctx.strokeRect(X(arena - limits.x), Y(-limits.y), limits.x * 2 * scale, limits.y * 2 * scale)
+    }
+    for (const p of [...w.pillars, ...rocks]) if (p.x > start && p.x < end) dot(p, p.r * scale, '#c5a4ba')
+    for (const pad of pads) if (!w.used.has(pad) && pad.x > start && pad.x < end) dot(pad, 4, '#ff9326')
     if (!arena) {
       for (const g of w.targets) {
         if (g.done || g.x < start || g.x > end) continue
@@ -351,7 +356,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     ctx.stroke()
     ctx.restore()
     if (!arena) {
-      const name = SECTIONS.find(([x]) => x >= s.x)?.[1] ?? 'FINISH'
+      const name = sections.find(([x]) => x >= s.x)?.[1] ?? 'FINISH'
       slab(ctx, left + 8, top - 21, wide - 16, 26, ink)
       text(name, left + wide / 2, top - 8, 15, white, 'center')
       ctx.fillStyle = '#655677'
@@ -364,9 +369,9 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     if (q.state === 'rise') return
     const stun = q.state === 'stunned'
     const calm = settings.data.reducedShake
-    const rear = partAt(q, 0)
-    const p = view.towards(rear.x, rear.y, 43 + (q.height || 0))
-    const r = (stun ? 34 : 21) + (calm ? 0 : 2 * Math.sin(w.t * 9) + q.weak * 27)
+    const rear = w.ice ? throat(q) : partAt(q, 0)
+    const p = view.towards(rear.x, rear.y, (w.ice ? 78 : 43) + (q.height || 0))
+    const r = (stun ? 34 : 21) + (calm ? 0 : 2 * Math.sin(w.t * 9) + (q.weak ?? 0) * 27)
     ctx.save()
     ctx.translate(p.x, p.y)
     ctx.rotate(calm ? 0 : 0.26 * Math.sin(w.t * 4))
@@ -382,6 +387,11 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
       ctx.stroke()
     }
     ctx.restore()
+    if (w.ice) {
+      slab(ctx, p.x - 38, p.y - 67, 76, 24, gold)
+      text(w.challenge.gun.id === 'harpoon' ? '×4.5' : '×3', p.x, p.y - 55, 19, ink, 'center')
+      return
+    }
     if (!stun && q.weak) {
       slab(ctx, p.x - 24, p.y - 50, 48, 24, ink)
       text(disarmed(q) ? '×3' : '×2', p.x, p.y - 38, 18, gold, 'center')
@@ -494,7 +504,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     ctx.translate((width + safe.left - safe.right) / 2, (h + safe.top - safe.bottom) / 2)
     ctx.scale(scale, scale)
     const center = (str, y, size, colour = white, max = 250) => text(str, 0, y, size, colour, 'center', max)
-    center('PALM BAY   /   ' + label[w.mode].toUpperCase(), -186, 18, gold, 600)
+    center((w.ice ? 'PINEWOOD PASS   /   ' : 'PALM BAY   /   ') + label[w.mode].toUpperCase(), -186, 18, gold, 600)
     center('YOUR LOADOUT', -139, 51, white, 700)
     w.challenge.loadout.forEach((gun, i) => {
       const since = t - lockAt[i]
@@ -521,7 +531,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
       } else {
         const travel = -since * 3 + since * since * 3
         const pool = WEAPONS.slice(1)
-        const index = pool.indexOf(gun)
+        const index = pool.findIndex((g) => g.id === gun.id)
         for (const n of [Math.floor(travel), Math.ceil(travel)]) {
           gunIcon(pool[(index + n) % pool.length], 4, -17 + (n - travel) * 114, 1.27)
         }
@@ -577,7 +587,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
       if (boss?.boss && boss.state === 'stunned') hint = precision.id === 'harpoon' ? precision : w.challenge.loadout[0]
       else if (boss?.boss && boss.state === 'grip') hint = precision.id === 'vulcan' ? precision : w.challenge.loadout[0]
       else if ((crowd.id === 'flak' && w.fire.length >= 4) || (crowd.id === 'scatter' && threats)) hint = crowd
-      else if (boss?.boss && !disarmed(boss) && precision.id === 'vulcan') hint = precision
+      else if (boss?.boss && (w.ice ? boss.state === 'burrow' : !disarmed(boss)) && precision.id === 'vulcan') hint = precision
       const line = hint === w.challenge.gun ? hint.role : hint.label + ' • ' + hint.role
       const wide = line === hint.role ? 215 : 310
       slab(ctx, gx + 20, strip - 32, wide, 30, ink)
@@ -588,7 +598,32 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
       text('RAPID FIRE  ' + w.overdrive.toFixed(1) + 's', gx + 112, gy - 15, 18, ink, 'center')
       bar(gx + 11, gy - 3, 202, 5, w.overdrive / (5 * GATE_BONUS), green)
     }
-    if (w.area === LAGOON && boss) {
+    if (w.ice && boss?.boss) {
+      const stunned = boss.state === 'stunned'
+      if (stunned) aimMarker(boss)
+      const pack = w.enemies.length - 1
+      if (pack) {
+        const x = width - safe.right - 196
+        slab(ctx, x, h - safe.bottom - 193, 165, 31, ink)
+        text('WOLVES  ×' + pack, x + 84, h - safe.bottom - 176, 17, gold, 'center')
+      }
+      slab(ctx, mid - 201, top, 402, 67, ink)
+      text('ICEBREAKER   /   ' + ['', 'I', 'II', 'III'][boss.phase], mid, top + 22, 24, gold, 'center')
+      bar(mid - 176, top + 40, 352, 13, chip / frostTypes.serpent.hp, gold)
+      slab(ctx, mid - 176, top + 40, (352 * boss.hp) / frostTypes.serpent.hp, 13, '#ff4351')
+      if (stunned || boss.state === 'burrow') {
+        slab(ctx, mid - 179, top + 68, 358, 42, stunned ? gold : '#ff475e')
+        text(
+          stunned ? 'GOLD THROAT    ' + boss.left.toFixed(1) + 's' : 'BREACH    ' + boss.left.toFixed(1) + 's',
+          mid,
+          top + 88,
+          21,
+          stunned ? ink : white,
+          'center'
+        )
+        bar(mid - 173, top + 104, 346, 5, boss.left / boss.duration, white)
+      }
+    } else if (w.area === LAGOON && boss) {
       const helpers = w.enemies.length - 1
       if (helpers && !car.spin) {
         const x = width - safe.right - 197
@@ -627,7 +662,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     } else if (w.area === COVE) {
       slab(ctx, mid - 198, top, 380, 61, ink)
       text('WAVE ' + (w.wave + 1) + '/3', mid - 156, top + 32, 23, gold)
-      text(w.kills + ' / 12 CRABS', mid + 9, top + 32, 22)
+      text(w.kills + (w.ice ? ' / 12 WOLVES' : ' / 12 CRABS'), mid + 9, top + 32, 22)
     } else {
       const x = [COVE - 680, LAGOON - 680, FINISH][w.cleared]
       slab(ctx, mid - 175, top, 339, 78, ink)
@@ -644,7 +679,12 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
         'center'
       )
       text(
-        w.time ? 'FINISHED' : ['CRAB COVE', 'KING CLAW', 'FINISH'][w.cleared] + '   ›   ' + Math.ceil(Math.max(0, x - car.s.x) / 10) + ' m',
+        w.time
+          ? 'FINISHED'
+          : (w.ice ? ['WOLF HOLLOW', 'ICEBREAKER', 'FINISH'] : ['CRAB COVE', 'KING CLAW', 'FINISH'])[w.cleared] +
+              '   ›   ' +
+              Math.ceil(Math.max(0, x - car.s.x) / 10) +
+              ' m',
         mid,
         top + 27,
         21,
@@ -671,7 +711,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
         ctx.fillStyle = gold
         ctx.fill()
         ctx.restore()
-      } else if (!q.boss && q.state !== 'rise') bar(x - 25, y - 46, 50, 5, q.hp / types[q.kind].hp, '#ff5236')
+      } else if (!q.boss && q.state !== 'rise') bar(x - 25, y - 46, 50, 5, q.hp / (w.ice ? frostTypes : types)[q.kind].hp, '#ff5236')
     }
     damageNumbers()
     const warning =
@@ -689,9 +729,28 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
         charge: 'Charge! Dodge sideways'
       }[boss.attack]
     let tip = ''
-    if (car.spin) tip = w.area === COVE ? 'Wrecked • Restarting wave ' + (w.wave + 1) : 'Wrecked • Restarting King Claw'
+    if (car.spin)
+      tip =
+        w.area === COVE
+          ? 'Wrecked • Restarting wave ' + (w.wave + 1)
+          : w.ice
+            ? 'Wrecked • Restarting Icebreaker'
+            : 'Wrecked • Restarting King Claw'
     else if (w.time) tip = 'Clear!  ' + time(w.time)
     else if (delay > 0) tip = 'Get ready!'
+    else if (w.ice && boss?.boss) {
+      tip = {
+        track: 'Draw the charge into a crystal pillar',
+        warn: 'Charge locked • Dodge sideways!',
+        charge: 'Stay clear of the head!',
+        stunned: 'Stunned! Shoot the gold throat',
+        howl: 'Ice volley • Shoot a gap',
+        burrow: 'Shoot the fin or escape the red circle',
+        breach: 'Keep moving!'
+      }[boss.state]
+      if (w.fire.some((b) => b.orbit !== undefined)) tip = 'Shoot through the ice shield before it bursts!'
+      if (boss.phase === 3 && w.fracture < 2 && w.crackAt - w.t < 1.5) tip = 'Cracking ice! Get inside the orange lines'
+    } else if (w.ice && w.area) tip = 'Dodge the red lanes • Shoot to stop lunges'
     else if (boss?.boss && boss.state === 'stunned')
       tip = until > w.t && notice.includes('disabled') ? notice : 'Get behind him • Shoot the gold target!'
     else if (warning) tip = warning
@@ -699,9 +758,12 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     else if (boss?.boss && disarmed(boss)) tip = 'Shell exposed • Body ×2 • Rear ×3'
     else if (w.area === LAGOON) tip = 'Left claw grabs • Right claw sweeps'
     else if (w.area) tip = 'Clear the swarm • Shoot incoming coconuts'
-    else if (w.targets.some((g) => !g.done && g.leg === w.cleared && Math.abs(g.x - car.s.x) < 950 && gateProgress(g, car.s.x, car.s.y) < 0))
+    else if (
+      w.targets.some((g) => !g.done && g.leg === w.cleared && Math.abs(g.x - car.s.x) < 950 && gateProgress(g, car.s.x, car.s.y) < 0)
+    )
       tip = 'Shoot the target • Drive through the flags'
-    else if (car.s.x > JUMP - 930 && car.s.x < JUMP) tip = 'Boardwalk jump ahead'
+    else if (car.s.x > JUMP - 930 && car.s.x < JUMP) tip = w.ice ? 'Glacier leap ahead' : 'Boardwalk jump ahead'
+    else if (w.ice && lakes.some(([a,b])=>car.s.x>a-620 && car.s.x<b-180)) tip = 'Blue ice • Shorter but slippery'
     if (tip) {
       const wide = Math.min(width - 2 * safe.right - (w.area ? 440 : 630), Math.max(226, tip.length * 13 + 54))
       slab(ctx, mid - wide / 2, h - 76 - safe.bottom, wide, 49, ink + 'ea')
@@ -726,11 +788,18 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     ctx.fillRect(0, 0, width, h)
     const top = Math.max(10, h * 0.45 - 290)
     slab(ctx, x, top, 314, 43, '#f0324b')
-    text('PALM BAY   /   CHALLENGE', x + 19, top + 23, 18)
+    text(w.ice ? 'PINEWOOD   /   CHALLENGE' : 'PALM BAY   /   CHALLENGE', x + 19, top + 23, 18)
     if (page === 'choose') {
-      text('KING CLAW’S', x, top + 105, 64)
-      text('REVENGE', x, top + 173, 72, gold)
-      look.lines(ctx, tips[menu.selected.id] || 'Return to Loose Cannons.', x, top + 225, 495, { size: 23, tall: 60 })
+      text(w.ice ? 'PINEWOOD' : 'KING CLAW’S', x, top + 105, 64)
+      text(w.ice ? 'ICEBREAKER' : 'REVENGE', x, top + 173, 72, gold)
+      const guide = w.ice
+        ? {
+            run: tips.run,
+            swarm: 'Stop the pack’s lunges and shoot down ice shards.',
+            boss: 'Bait a charge into a crystal. Shoot the exposed gold throat.'
+          }
+        : tips
+      look.lines(ctx, guide[menu.selected.id] || 'Return to Loose Cannons.', x, top + 225, 495, { size: 23, tall: 60 })
     } else {
       text(page === 'pause' ? 'PAUSED' : 'CLEARED!', x, top + 97, 58)
       text(time(w.time ?? w.t), x, top + 162, 55, gold)

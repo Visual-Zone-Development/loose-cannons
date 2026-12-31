@@ -125,3 +125,21 @@ test('The full run pauses during the draw, with access to practice and resume', 
   assert.deepEqual(pages, ['drive', 'pause', 'drive', 'pause', 'choose', 'drive'])
   assert.equal(screen.world.mode, 'boss')
 })
+
+test('Pinewood practice and retry stay on the selected course and preserve the draw', () => {
+  const { screen, advance } = trial()
+  screen.start('run', false, 'pinewood')
+  assert.equal(screen.world.track, 'icebreaker')
+  advance(1, 'menu')
+  advance(1, 'choose')
+  advance(1, 'swarm')
+  const draw = screen.world.challenge.loadout
+  advance(1, 'rb')
+  screen.retry()
+  assert.deepEqual(screen.world.challenge.loadout, draw)
+  assert.equal(screen.world.challenge.gun.id, draw[1].id)
+  assert.ok(screen.world.enemies.every((q) => q.kind === 'wolf'))
+  screen.start('run', false, 'palm')
+  assert.equal(screen.world.track, 'claw')
+  assert.equal(screen.world.ice, false)
+})

@@ -3,6 +3,7 @@
 import { DT, KART, TRACKS, clamp, newSim, noIn, setLocate, setTrack, setDetour, step, wrap } from './sim.js'
 import { GUNS, giveGun, harm, moveArms, moveGun } from './guns.js'
 import { roll } from './race.js'
+import { pineRoute, frostLoadout, spawnFrost, frostHit, frostStep, spinShard, handling, lakeSize, throat } from './pinepass.js'
 import { BODY } from './body.js'
 
 export const COVE = 11400,
@@ -250,6 +251,7 @@ export function gateProgress(g, x, y) {
 }
 
 function crossGates(w, s) {
+  const { middle, widthAt } = w.route
   for (const g of w.targets) {
     if (g.done || g.leg !== w.cleared) continue
     const before = gateProgress(g, s.px, s.py)
@@ -273,9 +275,9 @@ function crossGates(w, s) {
   }
 }
 export const edge = (x, sign) => middle(x) + sign * widthAt(x)
-function bound(p, r, lo, hi) {
+function bound(p, r, lo, hi, boundary = edge) {
   const x = clamp(p.x, lo + r, hi - r)
-  const y = clamp(p.y, edge(x, -1) + r, edge(x, 1) - r)
+  const y = clamp(p.y, boundary(x, -1) + r, boundary(x, 1) - r)
   const hit = x !== p.x || y !== p.y
   p.x = x
   p.y = y
@@ -376,6 +378,7 @@ function makeCrab(w, kind, i, x, y) {
 
 function spawn(w) {
   if (!w.wave) w.overdrive = w.scores[w.cleared] * GATE_BONUS
+  if (w.ice) return spawnFrost(w)
   if (w.area === LAGOON) {
     const king = makeCrab(w, 'king', 0, 86, 0)
     king.called = 0
@@ -424,26 +427,35 @@ function callBackup(w, king) {
   }
 }
 
-export function newChallenge(mode = 'run', loadout = runLoadout(0)) {
-  if (!Object.hasOwn(TRACKS, 'claw'))
-    Object.defineProperty(TRACKS, 'claw', {
+const palmRoute = { middle, widthAt, edge, targets: TARGETS, pads: PADS, rocks: REEFS, sections: SECTIONS }
+export function newChallenge(mode = 'run', loadout = runLoadout(0), course = 'palm') {
+  const ice = course === 'pinewood'
+  const route = ice ? pineRoute : palmRoute,
+    track = ice ? 'icebreaker' : 'claw'
+  if (ice) loadout = frostLoadout(loadout)
+  if (!Object.hasOwn(TRACKS, track))
+    Object.defineProperty(TRACKS, track, {
       value: {
-        name: 'Palm Bay',
-        setting: 'seaside',
+        name: ice ? 'Pinewood Pass' : 'Palm Bay',
+        setting: ice ? 'forest' : 'seaside',
         W: FINISH + 1200,
         H: 3000,
         ponds: [],
-        S: Array.from({ length: FINISH / 10 + 100 }, (_, i) => [10 * i, middle(i * 10)])
+        S: Array.from({ length: FINISH / 10 + 100 }, (_, i) => [10 * i, route.middle(i * 10)])
       }
     })
-  setTrack('claw')
+  setTrack(track)
   setLocate((s) => [Math.round(s.x / 10), 0])
   setDetour(null)
   const s = newSim(),
     car = { id: 0, s, health: BODY.health, spin: 0, safe: 0, turn: 0, calm: 9, height: 0, air: 0, gap: 0 }
   giveGun(car)
   const w = {
-    track: 'claw',
+    track,
+    route,
+    ice,
+    pillars: ice ? [] : ROCKS,
+    fracture: 0,
     mode,
     guns: true,
     t: 0,
@@ -463,8 +475,8 @@ export function newChallenge(mode = 'run', loadout = runLoadout(0)) {
     cleared: mode === 'boss' ? 1 : 0,
     entered: 0,
     wrecks: 0,
-    challenge: { hit: shootTarget, aim: assist, gun: GUN, loadout },
-    targets: TARGETS.map((g) => ({ ...g, lit: false, done: false })),
+    challenge: { hit: shootTarget, aim: assist, gun: loadout[0], loadout },
+    targets: route.targets.map((g) => ({ ...g, lit: false, done: false })),
     scores: [0, 0, 0],
     overdrive: 0,
     used: new Set(),
@@ -488,6 +500,10 @@ function clear(w) {
   w.splits[w.area === COVE ? 'swarm' : 'boss'] = w.t - w.entered
   w.ev.push(['unlocked', w.area + 845, 0])
   w.overdrive = 0
+  if (w.ice) {
+    w.pillars = []
+    w.fracture = 0
+  }
   w.cleared++
   w.area = 0
   w.fire = []
@@ -511,7 +527,13 @@ function assist(w, look) {
   for (const b of w.fire) look(b.x, b.y, b.vx, b.vy, 0.13)
   for (const q of w.enemies) {
     if (q.state === 'rise' || !q.hp) continue
+    if (w.ice && q.boss && q.state === 'stunned') {
+      const p = throat(q)
+      look(p.x, p.y, 0, 0, 0.22)
+      continue
+    }
     look(q.x, q.y, 0, 0, 0.13)
+    if (w.ice) continue
     if (q.boss)
       for (const d of [-1, 0, 1]) {
         if (d && !q.parts[d < 0 ? 0 : 1]) continue
@@ -541,7 +563,7 @@ function shootTarget(w, shot, power) {
       if (gun === 'harpoon') continue
       return true
     }
-  if ((w.area ? ROCKS : REEFS).some((r) => distance(shot, r) < r.r)) {
+  if ((w.area ? w.pillars : w.route.rocks).some((r) => distance(shot, r) < r.r)) {
     w.ev.push(['dent', x, y])
     return true
   }
@@ -553,6 +575,11 @@ function shootTarget(w, shot, power) {
         return true
       }
     }
+  if (w.ice) {
+    const hit = frostHit(w, shot, power)
+    if (hit && gun === 'flak') clearVolley(w, shot)
+    return hit
+  }
   for (const q of w.enemies) {
     if (!q.hp || q.state === 'rise') continue
     let damage,
@@ -879,20 +906,24 @@ function fight(w) {
   if (w.area === LAGOON) {
     const king = w.enemies[0]
     if (!king.hp) return clear(w)
-    callBackup(w, king)
+    if (!w.ice) callBackup(w, king)
   }
   for (const q of w.enemies) {
     // Let the driver shoot free before the other crabs resume their attacks.
-    if (q.hp && (q.boss || q.state === 'rise' || w.enemies[0].state !== 'grip')) updateEnemy(w, q)
+    if (w.ice && q.hp) frostStep(w, q, hurt)
+    else if (q.hp && (q.boss || q.state === 'rise' || w.enemies[0].state !== 'grip')) updateEnemy(w, q)
     if (car.spin) return
   }
   for (const b of w.fire) {
     if (!b.live) continue
-    b.x += b.vx * DT
-    b.y += b.vy * DT
+    if (b.orbit !== undefined) spinShard(b)
+    else {
+      b.x += b.vx * DT
+      b.y += b.vy * DT
+    }
     b.t += DT
-    const blocked = ROCKS.some((r) => distance(b, r) < r.r + 10) || bound(b, 8, w.area - 850, w.area + 850)
-    const impact = !blocked && distance(b, car.s) < 40
+    const blocked = w.pillars.some((r) => distance(b, r) < r.r + 10) || bound(b, 8, w.area - 850, w.area + 850, w.route.edge)
+    const impact = !blocked && (b.orbit === undefined || b.t > 0.45) && distance(b, car.s) < 40
     if (impact || blocked || b.t >= b.span) {
       if (impact && (b.source.boss || w.enemies[0]?.state !== 'grip')) hurt(w, b.source.boss ? 35 : 32)
       if (car.spin) return
@@ -912,12 +943,18 @@ function fight(w) {
 }
 
 function rail(w, s) {
+  const { edge } = w.route
   const lo = w.area ? w.area - 850 : w.cleared ? AREAS[w.cleared - 1] - 850 : 0
   const hi = w.area ? w.area + 850 : FINISH + 400
   const x = s.x,
     y = s.y
-  bound(s, 24, lo, hi)
-  for (const rock of w.area ? ROCKS : REEFS) separate(s, rock, rock.r + 22)
+  bound(s, 24, lo, hi, edge)
+  if (w.fracture) {
+    const limits = lakeSize(w)
+    s.x = clamp(s.x, w.area - limits.x + 24, w.area + limits.x - 24)
+    s.y = clamp(s.y, -limits.y + 24, limits.y - 24)
+  }
+  for (const rock of w.area ? w.pillars : w.route.rocks) separate(s, rock, rock.r + 22)
   const dx = x - s.x,
     dy = y - s.y,
     d = hypot(dx, dy)
@@ -978,7 +1015,7 @@ export function tickChallenge(w, input, style = 'go') {
       s.x += s.vx * DT
       s.y += s.vy * DT
       if (hypot(input.ax, input.ay) > 0.3) s.aim = atan2(input.ay, input.ax)
-    } else step(s, input, style, KART)
+    } else step(s, input, style, w.ice ? handling(s) : KART)
     if (car.air) {
       s.vx = launchSpeed
       s.x = s.px + s.vx * DT
@@ -1001,7 +1038,7 @@ export function tickChallenge(w, input, style = 'go') {
   if (w.area) fight(w)
   rail(w, s)
   if (!w.area) crossGates(w, s)
-  for (const pad of PADS)
+  for (const pad of w.route.pads)
     if (!w.used.has(pad) && !car.air && distance(pad, s) < 54) {
       w.used.add(pad)
       s.boost = 0.72
