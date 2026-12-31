@@ -564,7 +564,7 @@ test('King calls two snappers and a lobber once. They are shootable and cannot k
   Object.assign(king, { state: 'rest', left: 30 })
   car.safe = 30
   const calls = []
-  for (let n = 0; n < 12 / DT; n++) {
+  for (let n = 0; n < 9.5 / DT; n++) {
     tickChallenge(w, noIn())
     for (const [kind, x, y, enemy] of w.ev.splice(0)) {
       if (kind !== 'reinforce') continue

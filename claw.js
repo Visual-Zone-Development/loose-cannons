@@ -410,8 +410,8 @@ const shores = [
 function callBackup(w, king) {
   const i = king.called
   if (i >= reinforcements.length || king.age < king.nextCall || king.state === 'grip') return
-  if (i === 1 && king.parts.every(Boolean) && king.hp > types.king.hp * 0.76 && king.age < 7) return
-  if (i === 2 && !disarmed(king) && king.hp > types.king.hp * 0.54 && king.age < 10) return
+  if (i === 1 && king.parts.every(Boolean) && king.hp > types.king.hp * 0.76 && king.age < 5.1) return
+  if (i === 2 && !disarmed(king) && king.hp > types.king.hp * 0.54 && king.age < 6.7) return
   for (let n = 0; n < shores.length; n++) {
     const [x, y] = shores[(i + n) % shores.length]
     const q = makeCrab(w, reinforcements[i], i + 1, x, y)
