@@ -6,7 +6,7 @@ globalThis.addEventListener = () => {}
 globalThis.document = { addEventListener }
 const { createChallengeScreen } = await import('../clawplay.js')
 
-function trial() {
+function trial(save = { data: { style: 'go' }, save() {} }) {
   let button
   const events = []
   const input = {
@@ -21,7 +21,7 @@ function trial() {
     view: { reset() {}, toTrack: () => [0, 0], event() {} },
     sounds: { event: ([kind]) => events.push(kind) },
     buzz() {},
-    save: { data: { style: 'go' } },
+    save,
     settings: { data: {} },
     pauseButton: () => ({ x: 100, y: 0, w: 40, h: 40 }),
     fit: { w: 1280, h: 800 },
@@ -84,4 +84,31 @@ test('Keyboard, controller and pause offer the same three choices and retries re
     advance(42)
     assert.ok(screen.world.t > 0)
   }
+})
+
+test('Previews and retries keep the draw. New runs, including after relaunch, advance it', () => {
+  const save = { data: { style: 'go' }, save() {} }
+  const { screen, advance } = trial(save)
+  screen.open()
+  assert.equal(save.data.clawRun, undefined)
+  screen.start('run')
+  const first = screen.world.challenge.loadout
+  screen.retry()
+  assert.deepEqual(screen.world.challenge.loadout, first)
+  assert.equal(save.data.clawRun, 1)
+  screen.pause()
+  advance(1, 'run')
+  const second = screen.world.challenge.loadout
+  assert.notDeepEqual(second, first)
+  advance(200)
+  screen.world.time = 10
+  advance(85)
+  assert.equal(screen.page, 'result')
+  assert.equal(screen.menu.items[0].id, 'run')
+  advance(1, 'run')
+  const third = screen.world.challenge.loadout
+  const other = trial(save).screen
+  other.start('boss')
+  assert.equal(new Set([first, second, third, other.world.challenge.loadout].map((guns) => guns.map((g) => g.id).join(','))).size, 4)
+  assert.equal(save.data.clawRun, 4)
 })

@@ -5,9 +5,17 @@ against up to three rivals, the computer's or other people online. What it is fo
 
 **Challenge → King Claw’s Revenge** is a solo Palm Bay time trial. Race through Crab Cove, clear three waves, take the boardwalk jump and beat King Claw to open the finish straight. The minimap previews bends, reefs and orange boost strips.
 
-The opening draw gives every driver the Twin Blaster plus the same two random weapons each UTC day. Scatter fires five shots in a fan, Harpoon pierces incoming shots, Vulcan fires a rapid stream, and Flak clears nearby projectiles when it hits one. Practice uses the same draw. Retries skip the reveal and keep your weapons. Cycle with Q/E or the controller’s top face button, or choose **Weapon** on the pause menu. All three have unlimited fire and switching keeps the current cooldown.
+Each fresh run deals one shared set of three guns. Everyone gets Twin Blaster, one crowd weapon and one boss weapon. All four pairings appear in shuffled order before repeating. The run counter persists between sessions and includes practice. Choose **New run • Redraw** from pause or results for a new pair. **Retry same weapons** (R or Select) skips the reveal and keeps your guns. Switch with Q/E, the controller’s top face button or **Weapon** in the pause menu. Switching preserves the current cooldown.
+
+- Twin Blaster fires accurate pairs at long range.
+- Scatter deals double damage to smaller crabs. Get close to land all five shots.
+- Flak clears nearby projectiles when a round hits an enemy or incoming shot.
+- Harpoon pierces incoming shots and adds 50% damage to King Claw’s gold rear target.
+- Vulcan deals 60% extra damage to the claws. Use it to stop a pound or escape a grab.
 
 Shoot a bullseye and drive between its flags to boost. Each of the five gates per leg banks 1.5 seconds of 35% faster fire for the next fight. Final-leg gates deduct 1.5 seconds each from the total time. Practice starts without bonuses.
+
+King Claw calls in two charging crabs, then a ranged crab. Damaging the boss and breaking claws bring them in sooner. Each stays down once killed for that attempt. Beating King Claw immediately clears the arena.
 
 King Claw opens with a grab. Dodge across the red lane or hold fire to shoot free before he throws you. Stay outside the red sweep or drive behind him. Shoot the raised claw to interrupt a ground pound, or shoot through the expanding wave. His two-claw guard redirects frontal hits to the pincers.
 

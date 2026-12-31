@@ -1,4 +1,4 @@
-// A local time trial. The main race and its save remain untouched.
+// A local time trial. Only the draw counter persists across runs.
 import { DT, clamp } from './sim.js'
 import { createMenu } from './menu.js'
 import { readKeys, readPad, controlLine } from './controls.js'
@@ -15,6 +15,7 @@ import {
   ROCKS,
   SECTIONS,
   WEAPONS,
+  runLoadout,
   GATE_BONUS,
   GATE_RADIUS,
   gateProgress,
@@ -42,7 +43,7 @@ const label = { run: 'Full run', swarm: 'Swarm practice', boss: 'Boss practice' 
 const tips = {
   run: 'Shoot bullseyes and drive through the posts to earn rapid fire for the next fight.',
   swarm: 'Clear three waves. Shoot down coconuts and dodge charges.',
-  boss: 'Break the left claw to stop grabs or the right to stop sweeps. Either break ends his guard.'
+  boss: 'King Claw calls in three crabs. Shoot them or take down the King to end the fight.'
 }
 const feedback = {
   breakClaw: 'Claw broken!',
@@ -54,6 +55,7 @@ const feedback = {
   dodge: 'Close call!',
   frenzy: 'Phase 3 • Frenzy!',
   unlocked: 'Clear! Boost through the gate',
+  reinforce: 'Snapping crab incoming!',
   jump: 'Boardwalk jump!'
 }
 export function createChallengeScreen({ fit, ctx, view, input, look, ui, settings, quality, save, sounds, turn, buzz, pauseButton, leave }) {
@@ -87,8 +89,8 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     )
     menu.place({ look: look.rows({ x: 78, from: () => fit.h * 0.45, wide: 493, foot: 90 }) })
   }
-  function reset(mode, retrying = false) {
-    w = newChallenge(mode, retrying ? w.challenge.loadout : undefined)
+  function reset(mode, retrying = false, draw = 0) {
+    w = newChallenge(mode, retrying ? w.challenge.loadout : runLoadout(draw))
     if (!retrying) weapon = 0
     w.challenge.gun = w.challenge.loadout[weapon]
     chip = types.king.hp
@@ -114,7 +116,13 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     ])
   }
   function start(mode, retrying = false) {
-    reset(mode, retrying)
+    const count = save.data.clawRun
+    const draw = Number.isSafeInteger(count) && count >= 0 ? count : 0
+    reset(mode, retrying, draw)
+    if (!retrying) {
+      save.data.clawRun = draw + 1
+      save.save()
+    }
     revealing = !retrying
     page = 'drive'
     delay = revealing ? revealTime : 0.55
@@ -126,7 +134,8 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     buttons([
       ['resume', 'Resume'],
       ['weapon'],
-      ['retry', 'Restart ' + label[w.mode].toLowerCase()],
+      ['retry', 'Retry same weapons'],
+      [w.mode, 'New run • Redraw'],
       ['choose', 'Choose a run'],
       ['title', 'Back to title']
     ])
@@ -178,7 +187,8 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
       if (elapsed > 1.35) {
         page = 'result'
         buttons([
-          ['retry', 'Try again'],
+          [w.mode, 'New run • Redraw'],
+          ['retry', 'Retry same weapons'],
           ['choose', 'Choose a run'],
           ['title', 'Back to title']
         ])
@@ -223,6 +233,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
         if (kind === 'breakClaw') notice = event[4] < 0 ? 'Grab disabled • Left side open' : 'Sweep disabled • Right side open'
         if (kind === 'frenzy' && event[3] === 2) notice = 'Phase 2 • Double volleys'
         if (kind === 'scoreGate' && event[3] === 2) notice = 'Time bonus −' + GATE_BONUS + 's'
+        if (kind === 'reinforce' && event[3] === 'lob') notice = 'Ranged crab incoming!'
         if (kind === 'missGate') notice = event[3] ? 'Missed the flags' : 'Shoot the bullseye first'
         until = w.t + 1.35
       }
@@ -480,7 +491,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
     ctx.scale(scale, scale)
     const center = (str, y, size, colour = white, max = 250) => text(str, 0, y, size, colour, 'center', max)
     center('PALM BAY   /   ' + label[w.mode].toUpperCase(), -186, 18, gold, 600)
-    center('TODAY’S LOADOUT', -139, 51, white, 700)
+    center('YOUR LOADOUT', -139, 51, white, 700)
     w.challenge.loadout.forEach((gun, i) => {
       const since = t - lockAt[i]
       const locked = since >= 0
@@ -493,7 +504,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
       slab(ctx, -163, -112, 276, 229, weapon === i ? white : ink)
       slab(ctx, -158, -107, 267, 219, ink)
       slab(ctx, -120, -108, 266, 32, accent)
-      text(i === 0 ? 'ALWAYS AVAILABLE' : 'DRAW  0' + i, 15, -91, 16, locked ? ink : white, 'center')
+      text(['ALWAYS AVAILABLE', 'CROWD CONTROL', 'BOSS WEAPON'][i], 15, -91, 16, locked ? ink : white, 'center')
       // Roll the artwork through a clipped window and ease onto the actual pick.
       ctx.save()
       ctx.beginPath()
@@ -554,12 +565,32 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
       slab(ctx, x, strip, 69, 33, i === weapon ? gun.tint : ink)
       gunIcon(gun, x + 38, strip + 16, 0.29)
     })
+    // Keep the best use for a weapon visible without covering attack warnings.
+    if (w.area) {
+      const [, crowd, precision] = w.challenge.loadout
+      const threats = w.enemies.some((q) => !q.boss && q.state !== 'rise')
+      let hint = w.challenge.gun
+      if (boss?.boss && boss.state === 'stunned') hint = precision.id === 'harpoon' ? precision : w.challenge.loadout[0]
+      else if (boss?.boss && boss.state === 'grip') hint = precision.id === 'vulcan' ? precision : w.challenge.loadout[0]
+      else if ((crowd.id === 'flak' && w.fire.length >= 4) || (crowd.id === 'scatter' && threats)) hint = crowd
+      else if (boss?.boss && !disarmed(boss) && precision.id === 'vulcan') hint = precision
+      const line = hint === w.challenge.gun ? hint.role : hint.label + ' • ' + hint.role
+      const wide = line === hint.role ? 215 : 310
+      slab(ctx, gx + 20, strip - 32, wide, 30, ink)
+      text(line.toUpperCase(), gx + 23 + wide / 2, strip - 16, 15, hint.tint, 'center', wide - 12)
+    }
     if (w.overdrive > 0) {
       slab(ctx, gx + 8, gy - 32, 211, 32, green)
       text('RAPID FIRE  ' + w.overdrive.toFixed(1) + 's', gx + 112, gy - 15, 18, ink, 'center')
       bar(gx + 11, gy - 3, 202, 5, w.overdrive / (5 * GATE_BONUS), green)
     }
     if (w.area === LAGOON && boss) {
+      const helpers = w.enemies.length - 1
+      if (helpers && !car.spin) {
+        const x = width - safe.right - 197
+        slab(ctx, x, h - safe.bottom - 193, 165, 31, ink)
+        text('CRABS  ×' + helpers, x + 84, h - safe.bottom - 176, 17, gold, 'center')
+      }
       aimMarker(boss)
       slab(ctx, mid - 213, top, 410, 82, ink)
       text(disarmed(boss) ? 'KING CLAW   /   LAST STAND' : 'KING CLAW   /   ' + ['', 'I', 'II', 'III'][boss.phase], mid, top + 20, 24, gold, 'center')
@@ -636,7 +667,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
         ctx.fillStyle = gold
         ctx.fill()
         ctx.restore()
-      } else if (!q.boss && q.age >= 0) bar(x - 25, y - 46, 50, 5, q.hp / types[q.kind].hp, '#ff5236')
+      } else if (!q.boss && q.state !== 'rise') bar(x - 25, y - 46, 50, 5, q.hp / types[q.kind].hp, '#ff5236')
     }
     damageNumbers()
     const warning =
@@ -704,7 +735,7 @@ export function createChallengeScreen({ fit, ctx, view, input, look, ui, setting
       text(menu.selected.id === 'weapon' ? w.challenge.gun.detail : times.join('   /   ') || label[w.mode], x, top + 229, 20, green, 'left', 510)
     }
     menu.draw(ctx, { ui })
-    const controls = page === 'choose' ? controlLine(save.data.style, true) : 'R or Select to restart'
+    const controls = page === 'choose' ? controlLine(save.data.style, true) : 'R or Select to retry with the same weapons'
     slab(ctx, x - 12, h - safe.bottom - 62, Math.min(width - 2 * x, controls.length * 11 + 36), 44, ink + 'df')
     text(controls, x, h - safe.bottom - 40, 18, white, 'left', width - 2 * x)
   }

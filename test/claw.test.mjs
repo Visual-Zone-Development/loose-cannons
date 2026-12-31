@@ -8,7 +8,7 @@ import {
   FINISH,
   types,
   WEAPONS,
-  dailyLoadout,
+  runLoadout,
   STUN,
   TARGETS,
   REEFS,
@@ -243,21 +243,23 @@ test('A continuous lap with only driving and twin blaster input produces all spl
   assert.ok(Math.abs(w.time - w.splits.boss - w.splits.swarm - w.splits.drive - w.splits.bonus) < DT)
 })
 
-test('The Palm Bay draw is shared across modes, with two distinct picks and a permanent Twin', () => {
-  const day = 86400000
-  const seen = new Set()
-  for (let i = 0; i < 30; i++) {
-    const now = Date.UTC(2026, 0, 1) + i * day
-    const guns = dailyLoadout(now)
-    assert.equal(guns[0], WEAPONS[0])
-    assert.equal(guns.length, 3)
-    assert.equal(new Set(guns).size, 3)
-    assert.deepEqual(guns, dailyLoadout(now + day - 1))
-    for (const gun of guns) seen.add(gun)
-  }
-  assert.equal(seen.size, WEAPONS.length)
-  for (const mode of ['run', 'swarm', 'boss']) {
-    assert.deepEqual(newChallenge(mode).challenge.loadout, dailyLoadout())
+test('Every driver gets the same balanced picks per run, cycling all four before a repeat', () => {
+  let previous
+  for (let block = 0; block < 64; block++) {
+    const seen = new Set()
+    for (let turn = 0; turn < 4; turn++) {
+      const n = block * 4 + turn
+      const guns = runLoadout(n)
+      assert.equal(guns[0], WEAPONS[0])
+      assert.ok(['scatter', 'flak'].includes(guns[1].id))
+      assert.ok(['harpoon', 'vulcan'].includes(guns[2].id))
+      assert.deepEqual(guns, runLoadout(n))
+      const key = guns.map((g) => g.id).join(',')
+      assert.notEqual(key, previous)
+      previous = key
+      seen.add(key)
+    }
+    assert.equal(seen.size, 4)
   }
 })
 
@@ -553,4 +555,74 @@ test('Losing both claws at high health forces the last stand and exposes all sid
   assert.equal(w.ev.at(-1)[3].multiplier, 2)
   hit(w, partAt(q, 0))
   assert.equal(w.ev.at(-1)[3].multiplier, 3)
+})
+
+test('King calls two snappers and a lobber once. They are shootable and cannot keep the gate closed', () => {
+  const w = newChallenge('boss')
+  const king = w.enemies[0]
+  const car = w.cars[0]
+  Object.assign(king, { state: 'rest', left: 30 })
+  car.safe = 30
+  const calls = []
+  for (let n = 0; n < 12 / DT; n++) {
+    tickChallenge(w, noIn())
+    for (const [kind, x, y, enemy] of w.ev.splice(0)) {
+      if (kind !== 'reinforce') continue
+      calls.push(enemy)
+      assert.ok(Math.hypot(car.s.x - x, car.s.y - y) >= 310)
+      assert.equal(w.enemies.at(-1).state, 'rise')
+    }
+  }
+  assert.deepEqual(calls, ['snap', 'snap', 'lob'])
+  assert.equal(w.enemies.length, 4)
+  assert.ok(w.enemies.slice(1).every((q) => q.turn > 0))
+  const snap = w.enemies[1]
+  Object.assign(snap, { x: LAGOON - 200, y: 350 })
+  w.fire = []
+  for (let i = 0; i < 15 && snap.hp; i++) hit(w, snap)
+  tickChallenge(w, noIn())
+  assert.equal(w.kills, 0)
+  assert.equal(w.enemies.length, 3)
+  w.fire = []
+  king.hp = 1
+  hit(w, partAt(king, 0))
+  tickChallenge(w, noIn())
+  assert.ok(w.time)
+  assert.equal(w.enemies.length, 0)
+  assert.equal(w.fire.length, 0)
+})
+
+test('A wreck resets the entire backup roster, including its spawn timers', () => {
+  const w = newChallenge('boss')
+  const king = w.enemies[0]
+  Object.assign(king, { state: 'rest', left: 30 })
+  wait(w, 4.1)
+  assert.equal(w.enemies.length, 2)
+  const car = w.cars[0]
+  car.health = 1
+  Object.assign(king, { state: 'warn', attack: 'slam', radius: 146, target: { ...car.s }, left: DT })
+  wait(w, 2.1)
+  assert.equal(w.wrecks, 1)
+  assert.equal(w.enemies.length, 1)
+  assert.equal(w.enemies[0].called, 0)
+  wait(w, 3.4)
+  assert.equal(w.enemies.length, 2)
+})
+
+test('Bonuses follow the fired weapon even after switching back to Twin', () => {
+  function damage(kind, target) {
+    const w = newChallenge(target === 'snap' ? 'swarm' : 'boss')
+    const gun = WEAPONS.find((g) => g.id === kind)
+    const q = w.enemies[0]
+    q.state = 'rest'
+    const p = target === 'snap' ? q : partAt(q, target === 'hand' ? 1 : 0)
+    const before = target === 'hand' ? q.parts[1] : q.hp
+    assert.ok(w.challenge.hit(w, { x: p.x, y: p.y, a: 0, weapon: gun }, 10))
+    return before - (target === 'hand' ? q.parts[1] : q.hp)
+  }
+  assert.equal(damage('scatter', 'snap'), 2 * damage('twin', 'snap'))
+  assert.equal(damage('harpoon', 'rear'), 1.5 * damage('twin', 'rear'))
+  assert.equal(damage('vulcan', 'hand'), 1.6 * damage('twin', 'hand'))
+  assert.equal(damage('scatter', 'hand'), damage('twin', 'hand'))
+  assert.equal(damage('vulcan', 'rear'), damage('twin', 'rear'))
 })

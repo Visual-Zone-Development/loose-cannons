@@ -136,7 +136,7 @@ export const GUN = {
   ...base,
   id: 'twin',
   label: 'Twin',
-  role: 'Accurate pairs',
+  role: 'Long-range pairs',
   detail: 'Twin Blaster • Fast, accurate fire across the entire arena.',
   speed: 1850,
   life: 1.1,
@@ -149,8 +149,8 @@ export const WEAPONS = [
     ...base,
     id: 'scatter',
     label: 'Scatter',
-    role: 'Wide spread',
-    detail: 'Scatter • Five shots in a fan. Get close to land all five.',
+    role: 'Small crabs ×2',
+    detail: 'Scatter • Double damage to small crabs. Get close.',
     speed: 1640,
     life: 0.46,
     gap: 0.34,
@@ -163,8 +163,8 @@ export const WEAPONS = [
     ...base,
     id: 'harpoon',
     label: 'Harpoon',
-    role: 'Pierces shots',
-    detail: 'Harpoon • Heavy shots pierce incoming projectiles.',
+    role: 'Rear hits +50%',
+    detail: 'Harpoon • Pierces shots. +50% on the gold spot.',
     speed: 2160,
     life: 1,
     gap: 0.43,
@@ -177,8 +177,8 @@ export const WEAPONS = [
     ...base,
     id: 'vulcan',
     label: 'Vulcan',
-    role: 'Rapid stream',
-    detail: 'Vulcan • A fast stream of rounds at medium range.',
+    role: 'Claws +60%',
+    detail: 'Vulcan • +60% to claws. Interrupt a raised claw.',
     speed: 1700,
     life: 0.68,
     gap: 0.064,
@@ -191,8 +191,8 @@ export const WEAPONS = [
     ...base,
     id: 'flak',
     label: 'Flak',
-    role: 'Clears volleys',
-    detail: 'Flak • Hit an incoming shot to clear nearby shots too.',
+    role: 'Blasts volleys',
+    detail: 'Flak • Impacts clear clusters of incoming shots.',
     speed: 1490,
     life: 0.92,
     gap: 0.32,
@@ -203,14 +203,27 @@ export const WEAPONS = [
   }
 ]
 
-// The solo time trial has no lobby to coordinate a draw. Use one UTC day
-// as the shared seed, independent of combat randomness and local time zones.
-export function dailyLoadout(now = Date.now()) {
-  const day = Math.floor(now / 86400000)
-  const draw = { seed: ((day * 48271) % 2147483646) + 1 }
-  const pool = WEAPONS.slice(1)
-  const pick = () => pool.splice(Math.floor(roll(draw) * pool.length), 1)[0]
-  return [GUN, pick(), pick()]
+// Generate one shared draw per run, never per driver. Each block deals every
+// pairing of a crowd weapon with a precision weapon once. The run number
+// is saved so reopening the game doesn't restart the sequence.
+const pairs = ['scatter', 'flak'].flatMap((crowd) =>
+  ['harpoon', 'vulcan'].map((boss) => [GUN, ...[crowd, boss].map((id) => WEAPONS.find((g) => g.id === id))])
+)
+function shuffledPairs(block) {
+  const draw = { seed: (((block + 1) * 48271) % 2147483646) + 1 }
+  const deck = [...pairs]
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(roll(draw) * (i + 1))
+    ;[deck[i], deck[j]] = [deck[j], deck[i]]
+  }
+  return deck
+}
+export function runLoadout(run) {
+  const block = Math.floor(run / pairs.length)
+  const deck = shuffledPairs(block)
+  // Only swap the first two so the last card of the previous block is stable.
+  if (block && deck[0] === shuffledPairs(block - 1).at(-1)) [deck[0], deck[1]] = [deck[1], deck[0]]
+  return deck[run % pairs.length]
 }
 
 export const CLAW_HP = 280
@@ -338,37 +351,80 @@ export function partAt(q, side) {
   return { x: q.x + cos(q.h) * x - sin(q.h) * z, y: q.y + sin(q.h) * x + cos(q.h) * z }
 }
 export const disarmed = (q) => !q.parts[0] && !q.parts[1]
+function makeCrab(w, kind, i, x, y) {
+  const boss = kind === 'king'
+  const q = {
+    ...types[kind],
+    kind,
+    boss,
+    x: w.area + x,
+    y,
+    i,
+    turn: 0,
+    age: 0,
+    state: 'rise',
+    left: boss ? 2 : 0.52,
+    hit: 0,
+    parts: boss ? [CLAW_HP, CLAW_HP] : [],
+    phase: 1,
+    weak: 0,
+    stagger: 0
+  }
+  q.h = angle(q, w.cars[0].s)
+  return q
+}
+
 function spawn(w) {
-  const boss = w.area === LAGOON
   if (!w.wave) w.overdrive = w.scores[w.cleared] * GATE_BONUS
-  w.enemies = (boss ? ['king'] : waves[w.wave]).map((kind, i) => {
-    const [x, y] = boss ? [86, 0] : spawns[(i + w.wave) % 4]
-    const q = {
-      ...types[kind],
-      kind,
-      boss,
-      x: w.area + x,
-      y,
-      h: PI,
-      i,
-      turn: 0,
-      age: -i * 0.14,
-      state: 'rise',
-      left: boss ? 2 : 0.52,
-      hit: 0,
-      parts: boss ? [CLAW_HP, CLAW_HP] : [],
-      phase: 1,
-      weak: 0,
-      stagger: 0
-    }
-    if (!boss && distance(q, w.cars[0].s) < 180) q.y = -q.y
-    q.h = angle(q, w.cars[0].s)
-    return q
-  })
+  if (w.area === LAGOON) {
+    const king = makeCrab(w, 'king', 0, 86, 0)
+    king.called = 0
+    king.nextCall = 3.35
+    w.enemies = [king]
+  } else {
+    w.enemies = waves[w.wave].map((kind, i) => {
+      const [x, y] = spawns[(i + w.wave) % 4]
+      const q = makeCrab(w, kind, i, x, y)
+      q.age = -i * 0.14
+      if (distance(q, w.cars[0].s) < 180) {
+        q.y = -q.y
+        q.h = angle(q, w.cars[0].s)
+      }
+      return q
+    })
+  }
   w.ev.push(['surface', w.area, 0])
 }
 
-export function newChallenge(mode = 'run', loadout = dailyLoadout()) {
+// Stagger the calls even when a single burst skips a phase. Each reinforcement
+// can be killed permanently for this attempt. Keep the arena exit tied to King.
+const reinforcements = ['snap', 'snap', 'lob']
+const shores = [
+  [-170, -415],
+  [170, 415],
+  [555, -165],
+  [-555, 165],
+  [0, -435],
+  [0, 435]
+]
+function callBackup(w, king) {
+  const i = king.called
+  if (i >= reinforcements.length || king.age < king.nextCall || king.state === 'grip') return
+  if (i === 1 && king.parts.every(Boolean) && king.hp > types.king.hp * 0.76 && king.age < 7) return
+  if (i === 2 && !disarmed(king) && king.hp > types.king.hp * 0.54 && king.age < 10) return
+  for (let n = 0; n < shores.length; n++) {
+    const [x, y] = shores[(i + n) % shores.length]
+    const q = makeCrab(w, reinforcements[i], i + 1, x, y)
+    if (distance(q, w.cars[0].s) < 310 || w.enemies.some((other) => distance(q, other) < other.r + 105)) continue
+    w.enemies.push(q)
+    king.called++
+    king.nextCall = king.age + 1.45
+    w.ev.push(['reinforce', q.x, q.y, q.kind])
+    return
+  }
+}
+
+export function newChallenge(mode = 'run', loadout = runLoadout(0)) {
   if (!Object.hasOwn(TRACKS, 'claw'))
     Object.defineProperty(TRACKS, 'claw', {
       value: {
@@ -464,20 +520,25 @@ function assist(w, look) {
       }
   }
 }
+function clearVolley(w, origin) {
+  for (const b of w.fire) {
+    if (!b.live || distance(origin, b) > 150) continue
+    b.live = false
+    w.ev.push(['burst', b.x, b.y])
+  }
+}
 function shootTarget(w, shot, power) {
   const { x, y } = shot
+  const gun = shot.weapon?.id
   for (const b of w.fire)
     if (b.live && distance(shot, b) < 33) {
+      if (gun === 'flak') {
+        clearVolley(w, b)
+        return true
+      }
       b.live = false
       w.ev.push(['burst', x, y])
-      if (shot.weapon?.id === 'harpoon') continue
-      if (shot.weapon?.id === 'flak') {
-        for (const other of w.fire) {
-          if (!other.live || distance(b, other) > 125) continue
-          other.live = false
-          w.ev.push(['burst', other.x, other.y])
-        }
-      }
+      if (gun === 'harpoon') continue
       return true
     }
   if ((w.area ? ROCKS : REEFS).some((r) => distance(shot, r) < r.r)) {
@@ -504,7 +565,7 @@ function shootTarget(w, shot, power) {
     if (hand >= 0) {
       const side = hand ? 1 : -1
       const claw = partAt(q, side)
-      const dealt = Math.min(q.parts[hand], power)
+      const dealt = Math.min(q.parts[hand], gun === 'vulcan' ? power * 1.6 : power)
       q.parts[hand] -= dealt
       damage = dealt * 0.5
       impact = 'armour'
@@ -524,20 +585,23 @@ function shootTarget(w, shot, power) {
       const armour = (q.kind === 'shell' || q.boss) && cos(bearing) > -0.15 && !stunned && !open
       if (weak) {
         multiplier = stunned ? 4 : disarmed(q) ? 3 : 2
+        if (gun === 'harpoon') power *= 1.5
         q.weak = 0.22
       } else if (open) multiplier = disarmed(q) ? 2 : 1.5
       // The boss's frontal shell absorbs 20% of a body hit. Ordinary
       // shell crabs retain their original armour.
+      if (!q.boss && gun === 'scatter') power *= 2
       damage = q.boss ? power * (armour ? 1 : 1.25 * multiplier) : power * (armour ? 0.5 : 1)
       impact = weak ? 'critical' : open ? 'exposed' : armour ? 'armour' : 'ping'
       q.ping = 0
       if (q.state === 'spin' && (q.stagger += damage) >= 240) stumble(w, q)
     }
+    if (gun === 'flak') clearVolley(w, shot)
     q.hp = Math.max(0, q.hp - damage)
     q.hit = 0.12
     w.ev.push([impact, x, y, q.boss ? { damage, multiplier, pull: shot.pull, side: x < q.x ? -1 : 1 } : null])
     if (q.hp <= 0) {
-      if (!q.boss) w.kills++
+      if (w.area === COVE) w.kills++
       w.ev.push([q.boss ? 'collapse' : 'pop', q.x, q.y, q])
       for (const b of w.fire) if (b.source === q) b.live = false
     } else {
@@ -812,8 +876,14 @@ function updateEnemy(w, q) {
 function fight(w) {
   const car = w.cars[0]
   if (car.spin) return
+  if (w.area === LAGOON) {
+    const king = w.enemies[0]
+    if (!king.hp) return clear(w)
+    callBackup(w, king)
+  }
   for (const q of w.enemies) {
-    if (q.hp) updateEnemy(w, q)
+    // Let the driver shoot free before the other crabs resume their attacks.
+    if (q.hp && (q.boss || q.state === 'rise' || w.enemies[0].state !== 'grip')) updateEnemy(w, q)
     if (car.spin) return
   }
   for (const b of w.fire) {
@@ -824,7 +894,7 @@ function fight(w) {
     const blocked = ROCKS.some((r) => distance(b, r) < r.r + 10) || bound(b, 8, w.area - 850, w.area + 850)
     const impact = !blocked && distance(b, car.s) < 40
     if (impact || blocked || b.t >= b.span) {
-      if (impact) hurt(w, b.source.boss ? 35 : 32)
+      if (impact && (b.source.boss || w.enemies[0]?.state !== 'grip')) hurt(w, b.source.boss ? 35 : 32)
       if (car.spin) return
       b.live = false
       w.ev.push(['burst', b.x, b.y])
@@ -833,7 +903,7 @@ function fight(w) {
   w.fire = w.fire.filter((b) => b.live)
   w.enemies = w.enemies.filter((q) => q.hp)
   if (!w.enemies.length) {
-    if (w.area === LAGOON || w.wave === 2) clear(w)
+    if (w.wave === 2) clear(w)
     else {
       w.wave++
       spawn(w)

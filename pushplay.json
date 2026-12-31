@@ -3,8 +3,9 @@
   "id": "loose-cannons",
   "name": "Loose Cannons",
   "description": "Slide a little red racer through bend after bend, let go for a boost, and chain them all the way to the line against three rivals. Pick your road at every fork, wreck rivals with the twin blasters every car carries, and shoot open the shortcut. Nothing to pick or upgrade: just drive, aim and dodge. Six hilly maps in two cups, with cliffs and waterfalls, each with its own landmark and its own rain, fog or blizzard, a Surprise cup with a different track every race, and a Chaos cup with earthquakes, meteors or flying saucers. Every cup starts gentle and ends wild. Or make your own: any map, by day or night, in any weather. Or battle for the crown in two arenas: keep it to score, wreck the carrier to take it. Race or battle online with up to four players. This is a test build: play it and tell us how it feels.",
-  "version": "0.47.0",
+  "version": "0.48.0",
   "whatsNew": {
+    "0.48.0": "King Claw calls in two chargers and a ranged crab. Each new Challenge run deals a fresh crowd weapon and boss weapon alongside Twin Blaster. Choose New run to redraw or Retry to keep your guns.",
     "0.47.0": "Choose Challenge and start a Full run to see today's weapons. Everyone gets the Twin Blaster and the same two daily picks. Try Vulcan and Flak against King Claw. Retries keep your weapons and skip the draw.",
     "0.46.0": "Most Wanted! Pull three seconds ahead and hunters come after you. Dodge the red warnings, shoot down their attacks or wreck them for a boost. Each track has its own enemy. You can also shoot down saucers and falling meteors.",
     "0.45.0": "Loose Cannons is now a game of its own in your library. Best times and cups start afresh; the ones from Top-Down Racer stay with the old game",
@@ -23,8 +24,7 @@
     "0.33.0": "Single race: pick any map, day or night, and any weather, disaster or clear skies, and see it before you start. Press Surprise me to leave it to chance, or make your own cup of three races",
     "0.32.0": "Night racing: any cup can now fall at night, with headlights on, in a blizzard, a sandstorm or under falling meteors",
     "0.31.0": "Five new parts you can feel at once. Hold for nitro and refill it by drifting, sling yourself out from behind a car, leap over everyone on jump jets, fire twin guns, or make the last shot of every clip a big one that throws cars into the air. What the old parts did is now built into every car",
-    "0.30.0": "Every cup now has one storm or disaster from start to finish: gentle in the first race, stronger in the second and at its worst in the last. Hay and the repairs on the road are gone, so there is less to think about while you race. Crashing hard into a barrier can be heard again and no longer makes the picture skip",
-    "0.29.0": "A new garage: your own car on a turntable and just three parts to choose from. Point at one to see it on the car, pick it and it bolts on. Your weapon now grows during the race as you hit people, and you can see what parts your rivals have"
+    "0.30.0": "Every cup now has one storm or disaster from start to finish: gentle in the first race, stronger in the second and at its worst in the last. Hay and the repairs on the road are gone, so there is less to think about while you race. Crashing hard into a barrier can be heard again and no longer makes the picture skip"
   },
   "entry": {
     "web": "index.html"
