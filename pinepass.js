@@ -9,10 +9,10 @@ const smooth = (t) => t * t * (3 - 2 * t)
 const bends = [
   [0, 0],
   [590, 0],
-  [1510, 490],
-  [2480, -470],
-  [3500, 485],
-  [4430, -350],
+  [1410, 115],
+  [2270, -170],
+  [3130, 155],
+  [4010, -205],
   [5050, 0],
   [5950, 0],
   [7100, 490],
@@ -20,9 +20,10 @@ const bends = [
   [8920, -480],
   [10060, 0],
   [12600, 0],
-  [13580, -535],
-  [14540, 420],
-  [15460, -470],
+  [13400, -515],
+  [14120, -515],
+  [15180, 490],
+  [15760, 490],
   [16430, 0],
   [18340, 0],
   [19240, 440],
@@ -37,8 +38,8 @@ const bends = [
   [29600, 0],
   [30640, 505],
   [31680, 0],
-  [32480, -435],
-  [33420, 410],
+  [32590, -440],
+  [33270, -440],
   [34380, 0],
   [34600, 0]
 ]
@@ -53,7 +54,7 @@ export const bridges = [
   [28620, 29580]
 ]
 export const sections = [
-  [4430, 'SUMMIT SWITCHBACKS'],
+  [4430, 'SUMMIT SLALOM'],
   [5950, 'TRESTLE BRIDGE'],
   [8180, 'MIRROR LAKE'],
   [11400, 'WOLF HOLLOW'],
@@ -98,30 +99,73 @@ function marker([roadX, offset = 0]) {
   return { x: roadX - sin(h) * offset, y: line(roadX) + cos(h) * offset, h, roadX }
 }
 const targets = [
-  [[1010, -65], [2640, 86], [4070, -80], [5490], [7100, 50]],
-  [[13120, 80], [14980, -60], [17070], [19040, -85], [21320, -60]],
-  [[27140, -72], [29040], [30640, 60], [32340, 76], [33740, -65]]
-].flatMap((list, leg) => list.map((p) => ({ ...marker(p), leg })))
+  [
+    [1410, 76],
+    [2270, -72],
+    [3130, 84],
+    [4010, -72],
+    [7100, 50]
+  ],
+  [
+    [13620, -84],
+    [14080, 77],
+    [15460, -88],
+    [19100, 76],
+    [21320, -60]
+  ],
+  [[27560, 70], [29040], [30640, 60], [32600, -72], [33240, 82]]
+].flatMap((list, leg) => list.map((p, i) => ({ ...marker(p), leg, colour: i % 2 ? '#2461ff' : '#ff344c' })))
 const pads = [[1850, 62], [3620, -77], [7880], [9520, -67], [13990, -70], [16460], [19720], [22800, -55], [28000, 70], [31400], [33000, 78]].map(
   marker
 )
 const rocks = [
-  [2190, -95],
-  [3240, 100],
   [4650, 80],
   [8590, -90],
-  [13790, 95],
   [15860, -88],
   [18720, 100],
   [23470, 90],
   [27810, -94],
-  [32010, -98],
-  [33400, 100]
+  [32010, -98]
 ].map((p) => ({ ...marker(p), r: 54 }))
-// Ice floes stagger the fast line. The longer outer lane stays clear.
-for (const [a, b] of lakes) rocks.push({ x: a + 710, y: -82, r: 54 }, { x: b - 620, y: 87, r: 54 })
+// Every block has its own collision and damage. A single opening fits a car.
+export const blockHP = 24
+export const cutBonus = 1
+const wallPositions = lakes.map(([a]) => a + 820)
+export const walls = wallPositions.flatMap((x) => [-2, -1, 0, 1, 2].map((i) => ({ x, y: i * 92, r: 46 })))
+export function breakIce(w, block, power) {
+  block.hp = Math.max(0, block.hp - power)
+  w.ev.push([block.hp ? 'dent' : 'shatter', block.x, block.y])
+}
+// A clean pass requires a shot opening and the car crossing through it.
+// Count the first crossing of each wall, even if the driver turns back.
+export function crossIce(w, s) {
+  for (const p of w.blocks) {
+    if (p.hp && range(s, p) < p.r + 22) {
+      breakIce(w, p, p.hp)
+      p.rammed = true
+      s.boost = 0
+      s.vx *= 0.26
+      s.vy *= 0.26
+      w.ev.push(['wall', 260, s.x, s.y])
+    }
+  }
+  const wallX = wallPositions[w.cleared]
+  if (s.px >= wallX || s.x < wallX || w.used.has(wallX)) return
+  w.used.add(wallX)
+  const y = s.py + ((s.y - s.py) * (wallX - s.px)) / (s.x - s.px)
+  const wall = w.blocks.filter((p) => p.x === wallX)
+  if (wall.some((p) => p.rammed) || !wall.some((p) => !p.hp && abs(y - p.y) <= p.r)) return
+  w.cutTime += cutBonus
+  w.ev.push(['cut', s.x, s.y])
+}
+for (const [a] of lakes) pads.push({ x: a + 1070, y: 0, h: 0 })
 export const pineRoute = { middle, widthAt, edge, targets, pads, rocks, sections }
-export const frostTypes = { wolf: { hp: 120, r: 39 }, alpha: { hp: 165, r: 46 }, serpent: { hp: 1560, r: 93 } }
+export const huntRadius = 306
+export const huntPath = (a) => ({ x: 601 * sin(a), y: 337 * sin(2 * a) })
+export const inRing = (s, q) => range(s, q) <= huntRadius
+const fanStep = 0.24
+export const fan = [-3, -2, -1, 0, 1, 2, 3].map((i) => i * fanStep)
+export const frostTypes = { leader: { hp: 980, r: 67 }, wolf: { hp: 120, r: 39 }, alpha: { hp: 165, r: 46 }, serpent: { hp: 1560, r: 93 } }
 const roles = {
   scatter: ['Wolves ×2', 'Double damage against wolves at close range.'],
   harpoon: ['Gold hits +50%', 'Pierce ice shards. Hit the exposed gold throat for +50%.'],
@@ -151,16 +195,9 @@ export function spawnFrost(w) {
     w.pillars = pillars(w)
     w.enemies = [act(enemy('serpent', 0, w.area + 320, 0), 'track', 1.55)]
   } else {
-    w.enemies = [
-      [570, -245],
-      [35, 400],
-      [540, 215],
-      [-100, -400]
-    ].map(([x, y], i) => {
-      const q = enemy(i < w.wave ? 'alpha' : 'wolf', i, w.area + x, y)
-      if (range(q, w.cars[0].s) < 210) q.y *= -1
-      return act(q, 'circle', 0.55 + i * 0.36)
-    })
+    const leader = act(enemy('leader', 0, w.area, 0), 'run', 3.2)
+    leader.path = 0
+    w.enemies = [leader, act(enemy('wolf', 1, w.area + 260, -295), 'circle', 0.9), act(enemy('wolf', 2, w.area + 260, 295), 'circle', 1.6)]
   }
   w.ev.push(['surface', w.area, 0])
 }
@@ -181,16 +218,19 @@ export function frostHit(w, b, power) {
     else if (q.state === 'burrow') multiplier = gun === 'vulcan' ? 2 : 1
     else if (q.boss) multiplier = 0.48
     else if (gun === 'scatter') multiplier = 2
+    const close = q.kind === 'leader' && inRing(w.cars[0].s, q)
+    if (close) multiplier *= 2
     const damage = Math.min(q.hp, Math.round(power * multiplier))
     q.hp -= damage
     q.hit = 0.1
     const info = { damage, multiplier, pull: b.pull, side: b.x < q.x ? -1 : 1 }
-    w.ev.push([weak ? 'critical' : multiplier < 1 ? 'armour' : 'ping', b.x, b.y, info])
+    w.ev.push([weak || close ? 'critical' : multiplier < 1 ? 'armour' : 'ping', b.x, b.y, info])
     if (!q.hp) {
       if (!w.cleared) w.kills++
       w.ev.push([q.boss ? 'collapse' : 'pop', q.x, q.y, q])
       for (const f of w.fire) if (f.source === q) f.live = false
-    } else if (q.state === 'burrow' && (q.stagger += damage) >= 132) stun(w, q, 2)
+    } else if (q.kind === 'leader' && q.state === 'howl' && (q.stagger += damage) >= 85) stun(w, q, 1.45)
+    else if (q.state === 'burrow' && (q.stagger += damage) >= 132) stun(w, q, 2)
     else if (!q.boss && q.state === 'warn' && (q.stagger += damage) >= 52) stun(w, q, 0.72)
     return true
   }
@@ -209,6 +249,32 @@ function rush(w, q, speed, hurt) {
   if (range(q, w.cars[0].s) < q.r + 20 && !q.bit) {
     q.bit = true
     hurt(w, q.boss ? 48 : 31)
+  }
+}
+// The Alpha crosses the centre twice per circuit. Cut across a loop to
+// intercept it, or chase inside its ring to interrupt the next volley.
+function hunt(w, q, s) {
+  if (q.state === 'run') {
+    const speed = q.hp < frostTypes.leader.hp / 2 ? 475 : 399
+    const tangent = hypot(601 * cos(q.path), 674 * cos(2 * q.path))
+    q.path += (DT * speed) / tangent
+    const pos = huntPath(q.path),
+      x = w.area + pos.x,
+      y = pos.y
+    q.vx = (x - q.x) / DT
+    q.vy = (y - q.y) / DT
+    q.h = atan2(q.vy, q.vx)
+    q.x = x
+    q.y = y
+    if (q.left <= 0) {
+      q.vx = q.vy = 0
+      q.h = angle(q, s)
+      act(q, 'howl', 1.08)
+      w.ev.push(['windup', q.x, q.y])
+    }
+  } else if (q.left <= 0) {
+    if (q.state === 'howl') spray(w, q, fan.length, 535, fanStep)
+    act(q, 'run', 2.8)
   }
 }
 function wolf(w, q, s, hurt) {
@@ -341,6 +407,7 @@ export function frostStep(w, q, hurt) {
   q.age += DT
   q.left -= DT
   q.hit = Math.max(0, q.hit - DT)
+  if (q.kind === 'leader') return hunt(w, q, w.cars[0].s)
   if (q.boss) serpent(w, q, w.cars[0].s, hurt)
   else wolf(w, q, w.cars[0].s, hurt)
   keepInside(w, q)

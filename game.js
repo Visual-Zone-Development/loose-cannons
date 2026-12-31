@@ -243,12 +243,11 @@ const styleItem = { id: 'style', label: 'Steering', type: 'choice', value: save.
 /** Boss Challenge leads the mode grid. Quick Race still uses the last setup. */
 const titleMenu = createMenu(
   [
-    { id: 'challenge', label: 'Boss Challenge', card: { picture: 'mode-icebreaker', line: 'Pinewood Pass  /  Outrun the pack. Defeat Icebreaker.' } },
+    { id: 'challenge', label: 'Boss Challenge', card: { picture: 'mode-icebreaker', line: 'Choose your boss  /  Icebreaker or King Claw' } },
     { id: 'cups', label: 'Cup Series', card: { picture: 'mode-cups' } },
     { id: 'single', label: 'Single Race', card: { picture: 'mode-race' } },
     { id: 'battle', label: 'Crown Battle', card: { picture: 'mode-battle' } },
     { id: 'online', label: 'Online', card: { picture: 'mode-online' } },
-    { id: 'palm', label: 'Palm Bay • King Claw' },
     { id: 'play', get label() { return save.data.track === 'battle' ? 'Quick Battle' : 'Quick Race' } },
     { id: 'settings', label: 'Settings' }
   ],
@@ -912,8 +911,7 @@ function update(dt) {
       if (choice === 'cups') state.screen = 'cups'
       if (choice === 'single') openSingle()
       if (choice === 'battle') openSingle('battle')
-      if (choice === 'challenge') enterChallenge('run', 'pinewood')
-      if (choice === 'palm') enterChallenge()
+      if (choice === 'challenge') enterChallenge('pick')
       if (choice === 'settings') openSettings('title')
       return
     }
@@ -1391,14 +1389,15 @@ function drawDebug() {
 const challenge = createChallengeScreen({
   fit, ctx, view, input, look, ui, settings, quality, save, sounds, turn, buzz, pauseButton,
   onPage(page) {
-    state.screen = { drive: 'playing', pause: 'paused', choose: 'challenge', result: 'gameover' }[page]
+    state.screen = { pick: 'lobby', drive: 'playing', pause: 'paused', choose: 'challenge', result: 'gameover' }[page]
   },
-  leave: () => toTitle(challenge.world.ice ? 'challenge' : 'palm')
+  leave: () => toTitle('challenge')
 })
 function enterChallenge(mode = 'run', course = 'palm') {
   laying = null
   state.challenge = true
-  if (mode === 'menu') challenge.open(course)
+  if (mode === 'pick') challenge.pick()
+  else if (mode === 'menu') challenge.open(course)
   else challenge.start(mode, false, course)
 }
 const trial = new URLSearchParams(location.search).get('challenge')

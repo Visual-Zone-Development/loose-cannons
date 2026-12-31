@@ -1,7 +1,7 @@
 import { THREE as T, box, cyl, lumpy, painted, glow, solid, toGeometry, rnd } from './models.js'
 import { courseGates } from './clawview.js'
-import { LAGOON, FINISH, JUMP } from './claw.js'
-import { pineRoute, bridges, iceAt, lakeSize, throat } from './pinepass.js'
+import { COVE, LAGOON, FINISH, JUMP, GATE_RADIUS } from './claw.js'
+import { walls, blockHP, huntRadius, huntPath, inRing, fan, pineRoute, bridges, iceAt, lakeSize, throat } from './pinepass.js'
 import { serpentModel, wolfModel } from './frostmodels.js'
 
 const { sin, cos, PI, abs } = Math
@@ -113,7 +113,53 @@ export function iceRun(scene, C, sun, hemi) {
     [cyl(10, 10, 15, 6, 0, 39, 0), '#ff4936'],
     [cyl(10, 11, 8, 6, 0, 51, 0), snow]
   ])
-  const furniture = courseGates(put, post, { ...pineRoute, bridges })
+  const furniture = courseGates(put, post, { ...pineRoute, bridges, targets: [] })
+  const slalom = pineRoute.targets.map(({ x, y, h, colour }) => {
+    const parts = [
+      [box(18, 2, GATE_RADIUS * 2, 0, 7, 0), navy],
+      [box(10, 2, GATE_RADIUS * 2, 0, 9, 0), colour]
+    ]
+    for (const d of both) {
+      const z = d * GATE_RADIUS
+      parts.push(
+        [cyl(8, 11, 11, 6, 0, 10, z), navy],
+        [cyl(3, 4, 94, 7, 0, 51, z), snow],
+        [cyl(4, 4, 41, 7, 0, 57, z), colour],
+        [box(56, 34, 5, -25, 79, z), navy],
+        [box(51, 28, 7, -25, 79, z), colour],
+        [box(9, 28, 8, -14, 79, z), snow]
+      )
+      for (const dx of [-44, -85])
+        parts.push(
+          [
+            box(21, 2, 53)
+              .rotateY(-d * 0.68)
+              .translate(dx, 7, d * 17),
+            navy
+          ],
+          [
+            box(13, 2, 47)
+              .rotateY(-d * 0.68)
+              .translate(dx, 9, d * 17),
+            colour
+          ]
+        )
+    }
+    return put(geo(parts), x, 0, y, glow, -h)
+  })
+  const block = geo([
+    [cyl(44, 50, 22, 8, 0, 11, 0), navy],
+    [cyl(38, 44, 46, 6, 0, 40, 0), '#1777ce'],
+    [cyl(27, 38, 18, 6, 0, 72, 0), cyan],
+    [cyl(23, 27, 6, 6, 0, 84, 0), snow],
+    ...both.map((d) => [
+      box(8, 3, 39)
+        .rotateY((d * PI) / 4)
+        .translate(0, 89, 0),
+      hot
+    ])
+  ])
+  const barricades = walls.map((p) => put(block, p.x, 0, p.y, glow))
   const pine = geo([
     [cyl(7, 12, 51, 7, 0, 25, 0), '#38294c'],
     ...[0, 1, 2].flatMap((i) => [
@@ -159,7 +205,7 @@ export function iceRun(scene, C, sun, hemi) {
         put(shadow, a - 13, 1, b + 17, lee, 0, 57 * size)
       }
     }
-    if ((x + 650) % 384 === 0 && !iceAt(x, 0) && pineRoute.widthAt(x) < 300) {
+    if ((x + 650) % 384 === 0 && abs(x - FINISH) > 100 && !iceAt(x, 0) && pineRoute.widthAt(x) < 300) {
       const h = Math.atan2(pineRoute.middle(x + 1) - pineRoute.middle(x - 1), 2)
       for (const i of [-1, 0, 1]) put(chevron, x + i * cos(h) * 24, 5, pineRoute.middle(x) + i * sin(h) * 24, glow, -h)
     }
@@ -182,7 +228,21 @@ export function iceRun(scene, C, sun, hemi) {
     for (const d of both) put(board, x, 22, pineRoute.edge(x, d) + d * 49, glow, -a)
   }
   const paint = flat('#c9f5ff', 0.27)
-  for (const radius of [300, 315, 474]) put(new T.RingGeometry(radius - 5, radius, 96).rotateX(-PI / 2), 11400, 2, 0, paint)
+  // The tracks in the snow show where to cut across the Alpha's loop.
+  const tracks = []
+  for (let i = 0; i < 112; i++) {
+    const a = huntPath((2 * PI * i) / 112),
+      b = huntPath((2 * PI * (i + 1)) / 112)
+    const h = Math.atan2(b.y - a.y, b.x - a.x)
+    for (const d of both)
+      tracks.push([
+        box(17, 1, 9)
+          .rotateY(-h)
+          .translate(a.x - d * sin(h) * 19, 2, a.y + d * cos(h) * 19),
+        snow
+      ])
+  }
+  put(geo(tracks), COVE, 0, 0, paint)
 
   const crystal = geo([
     [cyl(48, 62, 25, 7, 0, 13, 0), navy],
@@ -282,6 +342,11 @@ export function iceRun(scene, C, sun, hemi) {
     }
     clock += dt
     furniture(w, clock, calm)
+    slalom.forEach((m, i) => (m.visible = !w.targets[i].done))
+    barricades.forEach((m, i) => {
+      m.visible = !!w.blocks[i].hp
+      m.scale.y = 0.45 + (0.55 * w.blocks[i].hp) / blockHP
+    })
     const s = w.cars[0].s
     snowflakes.visible = !calm
     snowflakes.position.set(s.x - 1100, 0, s.y - 1100)
@@ -339,7 +404,7 @@ export function iceRun(scene, C, sun, hemi) {
     for (const q of w.enemies) {
       const id = q.kind + q.i
       if (!actors.has(id)) {
-        const m = q.boss ? serpentModel() : wolfModel(q.kind === 'alpha')
+        const m = q.boss ? serpentModel() : wolfModel(q.kind === 'alpha', q.kind === 'leader')
         scene.add(m.root)
         actors.set(id, m)
       }
@@ -349,7 +414,20 @@ export function iceRun(scene, C, sun, hemi) {
       const k = 1 - q.left / q.duration
       mark(shadow, q.x, q.y, navy, 0.36, q.r * 1.23, q.r * 0.93, 0, 3)
       if (q.hit > 0) mark(outline, q.x, q.y, snow, q.hit * 9, q.r + 9, q.r + 9)
-      if (q.state === 'warn' || q.state === 'track') {
+      if (q.kind === 'leader') {
+        const tint = inRing(s, q) ? '#39ffc8' : gold
+        mark(shadow, q.x, q.y, tint, 0.12, huntRadius, huntRadius)
+        mark(outline, q.x, q.y, tint, 0.79, huntRadius, huntRadius)
+        mark(outline, q.x, q.y, navy, 0.9, 80, 80)
+        if (q.state === 'howl') {
+          for (const off of fan) {
+            const a = q.h + off
+            mark(line, q.x + cos(a) * 600, q.y + sin(a) * 600, hot, 0.46 + 0.42 * k, 1200, 14, a, 7)
+          }
+          mark(outline, q.x, q.y, hot, 1, 91 + 65 * (1 - k), 91 + 65 * (1 - k))
+        }
+        if (q.state === 'run' && dt && !calm) puff(q.x, q.y, -q.vx * 0.1, -q.vy * 0.1, 0.3, 12, snow, 10, 10)
+      } else if (q.state === 'warn' || q.state === 'track') {
         const alpha = q.state === 'track' ? 0.17 : 0.52
         const length = q.boss ? 1710 : q.spit ? 890 : 520
         for (const d of q.spit ? [-1, -0.5, 0, 0.5, 1] : [0]) {
@@ -385,8 +463,8 @@ export function iceRun(scene, C, sun, hemi) {
   function effect([kind, x, y, source], burst) {
     if (kind === 'collapse') defeat = { ...source, state: 'howl', fall: 0, burst }
     if (!Number.isFinite(x) || !Number.isFinite(y)) return
-    if (['lightGate', 'scoreGate', 'critical', 'stagger'].includes(kind)) burst(19, x, y, 300, 0.45, 9, [gold, snow, '#33ffbe'], 45)
-    if (['pop', 'breach', 'slam', 'surface', 'collapse', 'frenzy'].includes(kind))
+    if (['cut', 'scoreGate', 'critical', 'stagger'].includes(kind)) burst(19, x, y, 300, 0.45, 9, [gold, snow, '#33ffbe'], 45)
+    if (['shatter', 'pop', 'breach', 'slam', 'surface', 'collapse', 'frenzy'].includes(kind))
       burst(kind === 'collapse' ? 80 : 26, x, y, 385, 0.66, 13, [snow, cyan, '#448eff'], 42)
     if (['ping', 'armour', 'burst'].includes(kind)) burst(6, x, y, 175, 0.22, 7, [snow, cyan], 35)
   }

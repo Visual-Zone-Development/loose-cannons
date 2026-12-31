@@ -6,11 +6,15 @@ In armed races you start with Twin and one extra weapon. You unlock another as y
 
 ## Boss Challenge
 
-The featured card starts **Pinewood Pass • Icebreaker**. Choose **Palm Bay • King Claw** below it to race the beach. Pause and choose **Practice or full run** on either course to jump straight into a fight. Switch weapons with **Q/E** or the top face button (**Y** on Xbox). Use **R** or release **Select** to retry with the same loadout.
+Choose **Boss Challenge** and pick **Icebreaker** at Pinewood Pass or **King Claw** at Palm Bay. The weapon draw holds all three guns on screen for 3.5 seconds before the clock starts. Your time locks as you cross the finish and your car coasts past the line. Pause and choose **Practice or full run** on either course to jump straight into a fight. Switch weapons with **Q/E** or the top face button (**Y** on Xbox). Use **R** or release **Select** to retry with the same loadout.
 
 ### Pinewood Pass
 
-Build rapid fire through the downhill gates. Cut across blue ice for a shorter line, or follow the grippier outer bend. Clear three waves in Wolf Hollow, take the trestle jump and beat Icebreaker on the frozen lake. The final five gates take time off your run.
+Weave between the red and blue flags to earn 1.5 seconds of rapid fire per pair. You can score without shooting. On the final leg, each pair takes 1.5 seconds off your time.
+
+At each lake, follow the grippier bend to collect a flag pair or shoot through the ice blocks marked with red crosses. Driving through a gap you opened takes one second off your time, once per lake. Ramming the blocks slows you down and costs you the bonus.
+
+- In Wolf Hollow, take down the white Alpha to open the exit. You can leave its two guards alive. Cut across the figure-eight tracks to intercept the Alpha. Inside its ring, shots do double damage. Fire during the howl to stun it and cancel the volley, or shoot the incoming shards.
 
 - Dodge the red lanes or fire into a wolf as it crouches to interrupt its lunge. Scatter deals double damage to wolves.
 - Line up a crystal pillar between your car and the serpent. Dodge sideways when the red lane locks. The impact exposes its gold throat for 3.4 seconds. Throat shots deal triple damage, or 4.5× with Harpoon.

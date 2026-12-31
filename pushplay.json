@@ -2,9 +2,10 @@
   "$schema": "https://raw.githubusercontent.com/Visual-Zone-Development/pushplay-kit/v1/schema/manifest.schema.json",
   "id": "loose-cannons",
   "name": "Loose Cannons",
-  "description": "In Boss Challenge, race down Pinewood Pass, fight frost wolves and face Icebreaker on a cracking lake. Or hit the beach at Palm Bay and take down King Claw. In Cup Series and Single Race, drift for boosts, open shortcuts and unlock a new weapon every lap. Everyone gets the same lineup. Try six tracks across two cups, race surprise courses, brave the Chaos cup or build a cup of your own. Take the crown in two battle arenas. Race or battle online with up to four players.",
-  "version": "0.50.0",
+  "description": "In Boss Challenge, slalom down Pinewood Pass, hunt the Alpha and face Icebreaker on a cracking lake. Or hit the beach at Palm Bay and take down King Claw. In Cup Series and Single Race, drift for boosts, open shortcuts and unlock a new weapon every lap. Everyone gets the same lineup. Try six tracks across two cups, race surprise courses, brave the Chaos cup or build a cup of your own. Take the crown in two battle arenas. Race or battle online with up to four players.",
+  "version": "0.51.0",
   "whatsNew": {
+    "0.51.0": "Choose Icebreaker or King Claw. Weave between flags, shoot through ice and hunt the Alpha on Pinewood Pass. Weapon picks stay visible longer. Drive past the finish as your time locks in.",
     "0.50.0": "Race Pinewood Pass in Boss Challenge. Beat the wolves, dodge ice shards and bait Icebreaker into a crystal pillar. Shoot the gold throat while stunned. Palm Bay is below the featured cover.",
     "0.49.0": "Boss Challenge leads the new menu. In cups and races, keep Twin and unlock a new gun each lap. Everyone gets the same order. Switch with X on controller or Q/E on keyboard.",
     "0.48.1": "King Claw calls in the second charger and the ranged crab earlier. Try Scatter on small crabs, Flak on incoming volleys, Vulcan on claws and Harpoon on the gold spot. New run redraws your weapons.",
@@ -23,8 +24,7 @@
     "0.37.0": "Calmer menus: three pictures to play from, one weapon at a time, and Surprise me on its own button. The garage options are now in Settings",
     "0.36.0": "Battles are now one quick game: everyone starts with twin blasters, and rockets, mines, boomerangs and more lie about the arena to pick up",
     "0.35.0": "Battles are simpler and hit harder: guns never need reloading, a few good shots wreck a car, and there are no parts to pick between rounds",
-    "0.34.0": "Battle: keep the crown for 60 seconds in all to win, and wreck whoever has it to take it. Two new arenas, three rounds, any weather, day or night. Also fixed: cars had lost their bodies on the start line, and turned with your aim",
-    "0.33.0": "Single race: pick any map, day or night, and any weather, disaster or clear skies, and see it before you start. Press Surprise me to leave it to chance, or make your own cup of three races"
+    "0.34.0": "Battle: keep the crown for 60 seconds in all to win, and wreck whoever has it to take it. Two new arenas, three rounds, any weather, day or night. Also fixed: cars had lost their bodies on the start line, and turned with your aim"
   },
   "entry": {
     "web": "index.html"

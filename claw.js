@@ -3,7 +3,21 @@
 import { DT, KART, TRACKS, clamp, newSim, noIn, setLocate, setTrack, setDetour, step, wrap } from './sim.js'
 import { GUNS, giveGun, harm, moveArms, moveGun } from './guns.js'
 import { roll } from './race.js'
-import { pineRoute, frostLoadout, spawnFrost, frostHit, frostStep, spinShard, handling, lakeSize, throat } from './pinepass.js'
+import {
+  walls,
+  breakIce,
+  crossIce,
+  blockHP,
+  pineRoute,
+  frostLoadout,
+  spawnFrost,
+  frostHit,
+  frostStep,
+  spinShard,
+  handling,
+  lakeSize,
+  throat
+} from './pinepass.js'
 import { BODY } from './body.js'
 
 export const COVE = 11400,
@@ -236,9 +250,27 @@ export const GATE_BONUS = 1.5
 // Each pair gives a centerline anchor and a signed distance across the road.
 // Slide both posts along the normal, keeping the heading at the anchor.
 export const TARGETS = [
-  [[960, 86], [3130, -94], [4510, 82], [5590, -58], [8260, 82]],
-  [[13040, -88], [15050, 82], [16890, 0], [19030, 94], [21680, -90]],
-  [[27100, 90], [28420, -86], [29900, 0], [31980, 92], [33050, -88]]
+  [
+    [960, 86],
+    [3130, -94],
+    [4510, 82],
+    [5590, -58],
+    [8260, 82]
+  ],
+  [
+    [13040, -88],
+    [15050, 82],
+    [16890, 0],
+    [19030, 94],
+    [21680, -90]
+  ],
+  [
+    [27100, 90],
+    [28420, -86],
+    [29900, 0],
+    [31980, 92],
+    [33050, -88]
+  ]
 ].flatMap((gates, leg) =>
   gates.map(([roadX, offset]) => {
     const h = atan2(centerline(roadX, true), 1)
@@ -456,6 +488,8 @@ export function newChallenge(mode = 'run', loadout = runLoadout(0), course = 'pa
     ice,
     pillars: ice ? [] : ROCKS,
     fracture: 0,
+    cutTime: 0,
+    blocks: ice ? walls.map((p) => ({ ...p, hp: blockHP })) : [],
     mode,
     guns: true,
     t: 0,
@@ -476,7 +510,7 @@ export function newChallenge(mode = 'run', loadout = runLoadout(0), course = 'pa
     entered: 0,
     wrecks: 0,
     challenge: { hit: shootTarget, aim: assist, gun: loadout[0], loadout },
-    targets: route.targets.map((g) => ({ ...g, lit: false, done: false })),
+    targets: route.targets.map((g) => ({ ...g, lit: ice, done: false })),
     scores: [0, 0, 0],
     overdrive: 0,
     used: new Set(),
@@ -524,6 +558,7 @@ function stumble(w, q, seconds) {
 }
 function assist(w, look) {
   if (!w.area) for (const g of w.targets) if (!g.done && !g.lit && g.leg === w.cleared) look(g.x, g.y, 0, 0, 0.17)
+  if (!w.area) for (const p of w.blocks) if (p.hp) look(p.x, p.y, 0, 0, 0.095)
   for (const b of w.fire) look(b.x, b.y, b.vx, b.vy, 0.13)
   for (const q of w.enemies) {
     if (q.state === 'rise' || !q.hp) continue
@@ -532,7 +567,7 @@ function assist(w, look) {
       look(p.x, p.y, 0, 0, 0.22)
       continue
     }
-    look(q.x, q.y, 0, 0, 0.13)
+    look(q.x, q.y, q.vx ?? 0, q.vy ?? 0, q.kind === 'leader' ? 0.24 : 0.13)
     if (w.ice) continue
     if (q.boss)
       for (const d of [-1, 0, 1]) {
@@ -563,6 +598,13 @@ function shootTarget(w, shot, power) {
       if (gun === 'harpoon') continue
       return true
     }
+  if (!w.area) {
+    const block = w.blocks.find((p) => p.hp && distance(shot, p) < p.r + 5)
+    if (block) {
+      breakIce(w, block, power)
+      return true
+    }
+  }
   if ((w.area ? w.pillars : w.route.rocks).some((r) => distance(shot, r) < r.r)) {
     w.ev.push(['dent', x, y])
     return true
@@ -903,6 +945,7 @@ function updateEnemy(w, q) {
 function fight(w) {
   const car = w.cars[0]
   if (car.spin) return
+  if (w.enemies[0]?.kind === 'leader' && !w.enemies[0].hp) return clear(w)
   if (w.area === LAGOON) {
     const king = w.enemies[0]
     if (!king.hp) return clear(w)
@@ -992,6 +1035,25 @@ function rail(w, s) {
   }
 }
 
+// After the clock stops, carry the car through the stripe. Exponential
+// drag gives the same run-out distance at different display rates.
+export function coastFinish(w, dt) {
+  const s = w.cars[0].s
+  const drag = Math.exp(-2.6 * dt)
+  const turn = Math.exp(-4 * dt)
+  s.px = s.x
+  s.py = s.y
+  s.ph = s.h
+  s.x += (s.vx * (1 - drag)) / 2.6
+  s.y = clamp(s.y + (s.vy * (1 - turn)) / 4, w.route.edge(s.x, -1) + 24, w.route.edge(s.x, 1) - 24)
+  s.h -= wrap(s.h) * (1 - turn)
+  s.vx *= drag
+  s.vy *= turn
+  s.boost = Math.max(0, s.boost - dt)
+  s.drift = false
+  s.charge = 0
+}
+
 export function tickChallenge(w, input, style = 'go') {
   if (w.time) return
   const car = w.cars[0],
@@ -1037,7 +1099,10 @@ export function tickChallenge(w, input, style = 'go') {
   if (!w.area && s.x >= AREAS[w.cleared] - 680) enterArea(w)
   if (w.area) fight(w)
   rail(w, s)
-  if (!w.area) crossGates(w, s)
+  if (!w.area) {
+    if (w.ice) crossIce(w, s)
+    crossGates(w, s)
+  }
   for (const pad of w.route.pads)
     if (!w.used.has(pad) && !car.air && distance(pad, s) < 54) {
       w.used.add(pad)
@@ -1071,7 +1136,9 @@ export function tickChallenge(w, input, style = 'go') {
     }
   if (s.x >= FINISH && w.cleared === 2) {
     w.splits.drive = w.t - w.splits.swarm - w.splits.boss
-    w.splits.bonus = -w.scores[2] * GATE_BONUS
+    w.splits.bonus = -w.scores[2] * GATE_BONUS - w.cutTime
     w.time = w.t + w.splits.bonus
+    s.vx = clamp(s.vx, 380, 930)
+    w.shots = []
   }
 }

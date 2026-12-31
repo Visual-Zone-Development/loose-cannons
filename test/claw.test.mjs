@@ -19,7 +19,8 @@ import {
   middle,
   partAt,
   newChallenge,
-  tickChallenge
+  tickChallenge,
+  coastFinish
 } from '../claw.js'
 import { createCrab } from '../crabmodels.js'
 import { newWorld, stepWorld } from '../combat.js'
@@ -625,4 +626,33 @@ test('Bonuses follow the fired weapon even after switching back to Twin', () => 
   assert.equal(damage('vulcan', 'hand'), 1.6 * damage('twin', 'hand'))
   assert.equal(damage('scatter', 'hand'), damage('twin', 'hand'))
   assert.equal(damage('vulcan', 'rear'), damage('twin', 'rear'))
+})
+
+test('Both sprints carry the car beyond the stripe at any frame rate with frozen times and bonuses', () => {
+  for (const course of ['palm', 'pinewood']) {
+    for (const speed of [60, 840]) {
+      const distances = []
+      for (const fps of [30, 120]) {
+        const w = newChallenge('run', runLoadout(0), course),
+          s = w.cars[0].s
+        Object.assign(w, { t: 115, cleared: 2, splits: { swarm: 10, boss: 21 } })
+        w.scores[2] = 3
+        Object.assign(s, { x: FINISH - 0.1, y: 10, vx: speed, vy: 110, h: 0.4 })
+        tickChallenge(w, noIn())
+        const time = w.time
+        assert.equal(time, w.t - GATE_BONUS * 3)
+        for (let i = 0; i < fps; i++) {
+          tickChallenge(w, { ...noIn(), fire: true, mx: 1 })
+          coastFinish(w, 1 / fps)
+        }
+        assert.equal(w.time, time)
+        assert.equal(w.t, 115 + DT)
+        assert.equal(w.shots.length, 0)
+        assert.ok(s.x > FINISH + 120 && s.x < FINISH + 400)
+        assert.ok(Math.abs(s.h) < 0.02)
+        distances.push(s.x)
+      }
+      assert.ok(Math.abs(distances[0] - distances[1]) < 1e-6)
+    }
+  }
 })

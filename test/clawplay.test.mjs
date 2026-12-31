@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { FINISH } from '../claw.js'
 
 // The input runtime installs browser listeners when controls.js loads.
 globalThis.addEventListener = () => {}
@@ -8,7 +9,8 @@ const { createChallengeScreen } = await import('../clawplay.js')
 
 function trial(save = { data: { style: 'go' }, save() {} }) {
   let button
-  const events = [], pages = []
+  const events = [],
+    pages = []
   const input = {
     pads: [],
     pointer: { x: 0, y: 0, down: false },
@@ -18,7 +20,7 @@ function trial(save = { data: { style: 'go' }, save() {} }) {
   const screen = createChallengeScreen({
     input,
     onPage: (page) => pages.push(page),
-    look: { rows: () => ({}) },
+    look: { rows: () => ({}), cards: () => ({}) },
     view: { reset() {}, toTrack: () => [0, 0], event() {} },
     sounds: { event: ([kind]) => events.push(kind) },
     buzz() {},
@@ -50,7 +52,8 @@ test('Both draws lock before the timer starts and pause freezes the reveal', () 
   assert.deepEqual(events, ['loaded', 'loaded'])
   advance(1, 'rb')
   assert.equal(challenge.gun, challenge.loadout[1])
-  advance(70)
+  // Almost 3.5 seconds after the last lock the full hand is still visible.
+  advance(183)
   assert.equal(screen.world.t, 0)
   advance(20)
   assert.ok(screen.world.t > 0)
@@ -101,7 +104,7 @@ test('Previews and retries keep the draw. New runs, including after relaunch, ad
   advance(1, 'run')
   const second = screen.world.challenge.loadout
   assert.notDeepEqual(second, first)
-  advance(200)
+  advance(310)
   screen.world.time = 10
   advance(85)
   assert.equal(screen.page, 'result')
@@ -138,8 +141,69 @@ test('Pinewood practice and retry stay on the selected course and preserve the d
   screen.retry()
   assert.deepEqual(screen.world.challenge.loadout, draw)
   assert.equal(screen.world.challenge.gun.id, draw[1].id)
-  assert.ok(screen.world.enemies.every((q) => q.kind === 'wolf'))
+  assert.deepEqual(
+    screen.world.enemies.map((q) => q.kind),
+    ['leader', 'wolf', 'wolf']
+  )
   screen.start('run', false, 'palm')
   assert.equal(screen.world.track, 'claw')
   assert.equal(screen.world.ice, false)
+})
+
+test('Boss cards start either full run without drawing during selection, pause or switching', () => {
+  const save = { data: { style: 'go' }, save() {} }
+  const { screen, advance } = trial(save)
+  screen.pick()
+  assert.deepEqual(
+    screen.menu.items.map((q) => q.id),
+    ['pinewood', 'palm', 'back']
+  )
+  screen.menu.select('palm')
+  screen.retry()
+  advance(1, 'menu')
+  advance(1, 'resume')
+  assert.equal(screen.menu.selected.id, 'palm')
+  assert.equal(save.data.clawRun, undefined)
+  advance(1, 'palm')
+  assert.equal(screen.world.track, 'claw')
+  assert.equal(screen.world.mode, 'run')
+  advance(1, 'menu')
+  advance(1, 'choose')
+  advance(1, 'pick')
+  assert.equal(save.data.clawRun, 1)
+  advance(1, 'pinewood')
+  assert.equal(save.data.clawRun, 2)
+  assert.equal(screen.world.track, 'icebreaker')
+  assert.equal(screen.world.mode, 'run')
+})
+
+test('The car moves past the finish before results, while practice clears stay in the arena', () => {
+  for (const course of ['palm', 'pinewood']) {
+    const { screen, advance } = trial()
+    screen.start('run', false, course)
+    screen.retry()
+    const w = screen.world,
+      s = w.cars[0].s
+    Object.assign(w, { cleared: 2, t: 90, splits: { swarm: 12, boss: 24 } })
+    Object.assign(s, { x: FINISH - 1, vx: 580 })
+    advance(36)
+    const time = w.time
+    assert.ok(time > 90)
+    advance(45)
+    assert.equal(screen.page, 'drive')
+    assert.ok(s.x > FINISH + 150)
+    assert.equal(w.time, time)
+    advance(40)
+    assert.equal(screen.page, 'result')
+    assert.equal(w.time, time)
+    screen.start('boss')
+    screen.retry()
+    const practice = screen.world
+    practice.time = 10
+    practice.cars[0].s.vx = 400
+    const x = practice.cars[0].s.x
+    advance(120)
+    assert.equal(screen.page, 'result')
+    assert.equal(practice.cars[0].s.x, x)
+  }
 })

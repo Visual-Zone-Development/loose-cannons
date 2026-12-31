@@ -2,7 +2,7 @@
 
 > Slide a little racer through bend after bend, let go for a boost, and wreck whoever is in the way. In Boss Challenge, every second on the road and in both fights counts.
 
-*Status: a test build, being shaped by playing it · Version: 0.50.0*
+*Status: a test build, being shaped by playing it · Version: 0.51.0*
 
 The featured mode is Boss Challenge. There are also cups of three races, single races and battles for the crown. The five practice tracks the game grew out of, with their four ways to
 fight, went in 0.41.0 (the owner, 2026-12-28); they are in the git history.
@@ -268,7 +268,7 @@ violet, and pictures from the game. `menus.js` draws them; every one is still a 
 
 - **Calm** (the owner, 2026-12-26: the menus had become crowded and overwhelming). A screen asks one thing; what isn't needed to answer it isn't there. Before adding a row or a
   line to a screen, look for where it could go instead.
-- **Title.** Boss Challenge opens on Pinewood Pass. Palm Bay remains available on the button under the featured cover. Cup Series, Single Race, Crown Battle and Online each have fixed artwork. Quick Race starts the last setup. Settings and Quit sit along the bottom.
+- **Title.** Boss Challenge opens a choice between Icebreaker at Pinewood Pass and King Claw at Palm Bay. Cup Series, Single Race, Crown Battle and Online each have fixed artwork. Quick Race starts the last setup. Settings and Quit sit along the bottom.
 - **Settings → Driving** holds difficulty, steering, guns, storms and rivals. They are the game's own saves, so the
   screen is made afresh whenever it opens.
 - **Cups → a cup's races → the map → the race.** A cup opens on *Race the cup*; its three maps beside it can be raced alone. The Surprise cup goes
@@ -366,7 +366,8 @@ shut and open). `combat.js` puts a race together out of all these and steps it.
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
-- **0.50.0** adds Pinewood Pass to Boss Challenge. Cross frozen lakes, break up a wolf pack and bait Icebreaker into crystal pillars.
+- **0.51.0** adds the boss picker, a longer look at the weapon draw and a rolling finish. Pinewood Pass trades bullseyes for downhill slalom flags and shootable lake shortcuts. In Wolf Hollow, intercept the Alpha and interrupt its howl to stop a volley. The exit opens as soon as it falls.
+- 0.50.0 adds Pinewood Pass to Boss Challenge. Cross frozen lakes, break up a wolf pack and bait Icebreaker into crystal pillars.
 - 0.49.0 features Boss Challenge, gives each mode its own cover and adds shared lap weapons to armed races and cups.
 - 0.48.1 brings the second charger and the ranged crab into the fight earlier, keeping the opening grab readable.
 - 0.48.0 adds King Claw’s reinforcements and deals a fresh pair of specialist weapons alongside Twin Blaster each run.

@@ -135,6 +135,8 @@ export function createCarSounds(audio) {
       scoreGate: () => (s('air', .48), s('bell2', .48, {rate: 1.4})),
       missGate: () => s('dry', .27, {rate: .67}),
       breach: () => (s('swish', .6, {rate:.58}), s('splash1', .5)),
+      cut: () => s('bell2', .52, {rate: 1.7}),
+      shatter: () => (s('snap', .6, {rate: 1.4}), s('debris', .43, {rate: 1.65})),
       iceShield: () => (s('snap', .5, { rate: .55 }), s('bell2', .28, { rate: 1.73, at: .12 }), t(230, .52, .16, { to: 930 })),
       tunnel: () => (s('thunder', .38, { rate: 1.9 }), s('swish', .45, { rate: .48 })),
       surface: () => s('splash1', .41, {rate:.69}),

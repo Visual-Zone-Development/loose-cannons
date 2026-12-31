@@ -118,15 +118,15 @@ test('The last phase telegraphs two contractions. Defeating the serpent releases
   assert.equal(w.enemies.length + w.fire.length + w.fracture, 0)
 })
 test('Every enemy pose has finite transforms, including the exposed belly, diving fin and pack leader', () => {
-  for (const model of [serpentModel(), wolfModel(false), wolfModel(true)]) {
-    for (const state of ['lunge', 'warn', 'stunned', 'breach', 'burrow', 'circle', 'charge']) {
+  for (const model of [serpentModel(), wolfModel(false), wolfModel(true), wolfModel(false, true)]) {
+    for (const state of ['run', 'howl', 'lunge', 'warn', 'stunned', 'breach', 'burrow', 'circle', 'charge']) {
       model.pose({ state, x: 0, y: 0, h: 0.2, height: 10, age: 2, hit: 0.08 }, false)
       model.root.updateMatrixWorld(true)
       model.root.traverse((n) => assert.ok(n.matrixWorld.elements.every(Number.isFinite)))
     }
   }
 })
-test('Driving and firing Twin alone clears the connected course, including all waves and both splits', () => {
+test('Driving and firing Twin alone clears the connected course, including the hunt and both splits', () => {
   const w = pine(),
     s = w.cars[0].s,
     seen = new Set()
@@ -154,7 +154,117 @@ test('Driving and firing Twin alone clears the connected course, including all w
   }
   for (const k of [COVE, 'jump', 'land', LAGOON, 'critical', 'frenzy', 'iceShield', 'collapse']) assert.ok(seen.has(k), String(k))
   assert.ok(w.time > 0 && s.x >= FINISH)
-  assert.equal(w.kills, 12)
+  assert.ok(w.kills >= 1 && w.kills <= 3)
+  assert.equal(w.wave, 0)
   assert.equal(w.cleared, 2)
   assert.ok(Math.abs(w.time - w.splits.drive - w.splits.swarm - w.splits.boss - w.splits.bonus) < DT)
+})
+
+test('Slalom flags score without firing, and only the shot block opens a gap on the ice', () => {
+  const w = pine(),
+    s = w.cars[0].s
+  const g = w.targets[0]
+  Object.assign(s, { x: g.x - 1, y: g.y, vx: 390 })
+  tickChallenge(w, noIn())
+  assert.equal(w.scores[0], 1)
+  assert.equal(w.shots.length, 0)
+  const block = w.blocks[2]
+  for (let i = 0; i < 3; i++) assert.ok(hit(w, block))
+  assert.equal(block.hp, 0)
+  assert.equal(w.blocks.filter((p) => !p.hp).length, 1)
+  Object.assign(s, { x: block.x - 15, y: block.y, vx: 520 })
+  tickChallenge(w, noIn())
+  assert.ok(s.vx > 500)
+  wait(w, 0.05)
+  assert.equal(w.cutTime, 1)
+  Object.assign(s, { x: block.x - 15, y: w.blocks[1].y, vx: 520 })
+  tickChallenge(w, noIn())
+  assert.ok(s.vx < 150)
+  assert.equal(w.blocks[1].hp, 0)
+  wait(w, 0.3)
+  assert.equal(w.cutTime, 1)
+  assert.ok(pine().blocks.every((p) => p.hp > 0))
+})
+test('Intercept the Alpha for double damage, stop its howl and clear with both guards alive', () => {
+  const w = pine('swarm'),
+    q = w.enemies[0],
+    car = w.cars[0]
+  assert.equal(q.kind, 'leader')
+  car.safe = 10
+  hit(w, q)
+  assert.equal(frostTypes.leader.hp - q.hp, 8)
+  wait(w, 3.32)
+  assert.equal(q.state, 'howl')
+  Object.assign(car.s, { x: q.x - 160, y: q.y })
+  const hp = q.hp
+  hit(w, q)
+  assert.equal(hp - q.hp, 16)
+  for (let i = 0; i < 5; i++) hit(w, q)
+  assert.equal(q.state, 'stunned')
+  wait(w, 1.1)
+  assert.equal(w.fire.length, 0)
+  for (let i = 0; i < 12 && q.hp; i++) hit(w, q, 'harpoon')
+  assert.equal(w.kills, 1)
+  tickChallenge(w, noIn())
+  assert.equal(w.enemies.length, 0)
+  assert.equal(w.time, w.splits.swarm)
+})
+test('An uninterrupted howl releases a shootable fan in the locked direction', () => {
+  const w = pine('swarm'),
+    q = w.enemies[0]
+  w.cars[0].safe = 10
+  wait(w, 3.4)
+  const h = q.h
+  wait(w, 0.94)
+  assert.equal(w.fire.length, 7)
+  const mid = w.fire[3]
+  assert.ok(Math.abs(Math.atan2(mid.vy, mid.vx) - h) < 1e-6)
+  hit(w, mid, 'flak')
+  assert.ok(w.fire.every((b) => !b.live))
+})
+
+test('Each lake awards a clean cut only once, and ramming earns no time credit', () => {
+  for (const shoot of [true, false]) {
+    const w = pine(),
+      s = w.cars[0].s
+    for (let leg = 0; leg < 3; leg++) {
+      w.cleared = leg
+      const block = w.blocks[leg * 5 + 2]
+      if (shoot) hit(w, block, 'harpoon')
+      for (let repeat = 0; repeat < 2; repeat++) {
+        Object.assign(s, { x: block.x - 0.1, y: 0, vx: 450 })
+        tickChallenge(w, noIn())
+      }
+      assert.equal(w.cutTime, shoot ? leg + 1 : 0)
+    }
+    Object.assign(w, { t: 90, splits: { swarm: 10, boss: 19 } })
+    Object.assign(s, { x: FINISH - 1, y: 0, vx: 400 })
+    tickChallenge(w, noIn())
+    assert.equal(w.time, w.t - (shoot ? 3 : 0))
+  }
+})
+
+test('A driver can earn every flag on the snow route without touching the gun', () => {
+  for (let leg = 0; leg < 3; leg++) {
+    const w = pine(),
+      s = w.cars[0].s
+    Object.assign(w, { cleared: leg, splits: { swarm: 0, boss: 0 } })
+    s.x = [200, COVE + 800, LAGOON + 800][leg]
+    const flags = w.targets.filter((g) => g.leg === leg)
+    while (!w.area && !w.time && w.t < 40) {
+      const x = s.x + 210
+      let y = w.route.middle(x)
+      for (const g of flags) {
+        const weight = Math.max(0, 1 - Math.abs(g.x - x) / 440)
+        y += weight * (g.y - w.route.middle(g.x))
+      }
+      const d = Math.hypot(x - s.x, y - s.y)
+      tickChallenge(w, { ...noIn(), mx: (x - s.x) / d, my: (y - s.y) / d })
+    }
+    assert.equal(w.scores[leg], 5)
+    assert.ok(w.blocks.every((p) => p.hp > 0))
+    assert.equal(w.cutTime, 0)
+    if (leg < 2) assert.equal(w.overdrive, 7.5)
+    else assert.equal(w.splits.bonus, -7.5)
+  }
 })

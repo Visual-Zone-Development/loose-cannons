@@ -23,18 +23,18 @@ function node(parent, x = 0, y = 0, z = 0) {
   parent.add(n)
   return n
 }
-export function wolfModel(alpha) {
+export function wolfModel(alpha, leader = false) {
   const root = new T.Group(),
     body = node(root),
     head = node(body, 23, 28),
     tail = node(body, -26, 23)
-  const coat = alpha ? '#672977' : fur,
-    mane = alpha ? '#d64272' : '#8b9fcd'
+  const coat = leader ? '#f2fdff' : alpha ? '#672977' : fur,
+    mane = leader ? '#fa701f' : alpha ? '#d64272' : '#8b9fcd'
   part(body, [
     [oval(-2, 22, 0, 32, 15, 14), coat],
     [oval(15, 27, 0, 19, 19, 17), mane],
     [oval(18, 21, 0, 15, 15, 13), cream],
-    ...[0, 1, 2].map((i) => [spike(13 - i * 9, 42 - i * 4, 0, 10, 24, 1), i === 0 ? ice : mane])
+    ...[0, 1, 2].map((i) => [spike(13 - i * 9, 42 - i * 4, 0, 10, 24, 1), leader ? gold : i === 0 ? ice : mane])
   ])
   part(tail, [
     [oval(-15, 2, 0, 21, 9, 8, -0.28), coat],
@@ -64,13 +64,22 @@ export function wolfModel(alpha) {
       ])
       legs.push({ leg, d, j })
     }
-  const scale = alpha ? 1.22 : 1
+  if (leader)
+    part(
+      head,
+      sides.flatMap((d) => [
+        [spike(-9, 24, d * 12, 7, 39, 0.88, d * 0.57), gold],
+        [spike(-15, 27, d * 15, 5, 23, 0.27, d * 0.42), gold]
+      ]),
+      glow
+    )
+  const scale = leader ? 1.76 : alpha ? 1.22 : 1
   const aura = part(body, [[oval(16, 45, 0, 7, 3, 6), red]], glow)
   return {
     root,
     pose(q, calm) {
-      const warn = q.state === 'warn',
-        run = q.state === 'circle',
+      const warn = q.state === 'warn' || q.state === 'howl',
+        run = q.state === 'circle' || q.state === 'run',
         leap = q.state === 'lunge'
       const beat = q.age * 18
       root.position.set(q.x, 4 + q.height, q.y)
