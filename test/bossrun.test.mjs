@@ -1,7 +1,7 @@
 // Boss Challenge side by side: the computer's runs, what is told of a run, and everyone else's ghosts. Run: node --test test/bossrun.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BOSSES, createGhosts, createRunner, newRun, ranked, read, runnersFor, stage, tell } from '../bossrun.js'
+import { BOSSES, beaten, createGhosts, createRunner, newRun, ranked, read, runnersFor, stage, tell } from '../bossrun.js'
 import { FINISH, runLoadout } from '../claw.js'
 
 const COURSES = Object.keys(BOSSES), SEEDS = [1, 2, 3, 4, 5, 6]
@@ -79,4 +79,22 @@ test('a ghost glides between two pieces of news rather than jump', () => {
   }
   assert.ok(far < 20, `a step of ${far}`)
   assert.ok(Math.abs(last - r.world.cars[0].s.x) < 40)
+})
+
+test('each thing a run beats is told once, by its name on that course, also when a word was missed', () => {
+  for (const [course, all] of [['palm', ['Crabs cleared', 'King Claw down', 'Finished']], ['pinewood', ['Alpha down', 'Icebreaker down', 'Finished']]]) {
+    const r = createRunner({ course, draw: 1, level: 'hard', seed: 3 }), told = []
+    let was = read(r.tell())
+    while (!r.done) {
+      r.go(6)
+      const q = read(r.tell()), what = beaten(was, q, course)
+      if (what) told.push(what)
+      was = q
+    }
+    assert.deepEqual(told, all)
+    assert.equal(beaten({ leg: 1 }, { leg: 3, time: 0 }, course), all[0])
+    assert.equal(beaten({ leg: 2 }, { leg: 4, time: 0 }, course), all[1])
+    assert.equal(beaten({ leg: 2 }, { leg: 1, time: 0 }, course), null)
+    assert.equal(beaten(undefined, { leg: 4, time: 0 }, course), null)
+  }
 })

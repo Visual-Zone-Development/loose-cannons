@@ -3,8 +3,9 @@
   "id": "loose-cannons",
   "name": "Loose Cannons",
   "description": "In Boss Challenge, slalom down Pinewood Pass, hunt the Alpha and face Icebreaker on a cracking lake. Or hit the beach at Palm Bay and take down King Claw. Rivals run it beside you as ghosts. In Cup Series and Single Race, drift for boosts, open shortcuts and unlock a new weapon every lap. Everyone gets the same lineup. Try six tracks across two cups, race surprise courses, brave the Chaos cup or build a cup of your own. Take the crown in two battle arenas. Race, battle or take on the bosses online with up to four players.",
-  "version": "0.53.0",
+  "version": "0.53.1",
   "whatsNew": {
+    "0.53.1": "See how every rival is doing for the whole run in Boss Challenge, not just in the fights. A strip over your car tells you when one of them beats the swarm, beats the boss or finishes.",
     "0.53.0": "Race rivals through Boss Challenge. See them as glass cars on the road and follow their progress in the fights. Play it online from a friends room, or end a cup there with a boss. Alone, set rivals and difficulty before a run.",
     "0.52.0": "Beat the countdown for a boost. Collect every flag on either route and see rewards over your car. Dodge Alpha bites, jump the rapids and face a faster Icebreaker with feints and double dives.",
     "0.51.0": "Choose Icebreaker or King Claw. Weave between flags, shoot through ice and hunt the Alpha on Pinewood Pass. Weapon picks stay visible longer. Drive past the finish as your time locks in.",
@@ -23,8 +24,7 @@
     "0.40.0": "The gun in a battle now works just as it does in a race: 14 shots, then a quick reload. Fixed: the start line was partly missing on some maps",
     "0.39.0": "Simpler: no weapons or parts to pick. Every car has twin blasters that fire faster, hit harder and hold 14 shots. The windy storms are gone, and the blizzard now hides the road",
     "0.38.0": "Fixed: battles froze as they started. The old way of setting up a race or battle is back, and a battle always has the sky you picked",
-    "0.37.0": "Calmer menus: three pictures to play from, one weapon at a time, and Surprise me on its own button. The garage options are now in Settings",
-    "0.36.0": "Battles are now one quick game: everyone starts with twin blasters, and rockets, mines, boomerangs and more lie about the arena to pick up"
+    "0.37.0": "Calmer menus: three pictures to play from, one weapon at a time, and Surprise me on its own button. The garage options are now in Settings"
   },
   "entry": {
     "web": "index.html"

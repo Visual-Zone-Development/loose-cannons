@@ -2,7 +2,7 @@
 // line, as ghosts on the road and as cards in a fight: see bossrun.js. Only the draw counter persists across runs.
 import { throatMultiplier, finThreshold, cutBonus, inRing, frostTypes, lakes, lakeSize, throat } from './pinepass.js'
 import { DT, clamp, noIn } from './sim.js'
-import { BEAT as beat, LEAD, LOCKS as lockAt, REVEAL as revealTime, createGhosts, driving, newRun, ranked, read, runnersFor, stage, tell } from './bossrun.js'
+import { beaten, BEAT as beat, LEAD, LOCKS as lockAt, REVEAL as revealTime, createGhosts, driving, newRun, ranked, read, runnersFor, stage, tell } from './bossrun.js'
 import { LEVELS } from './race.js'
 import { PAINT } from './models.js'
 import { COLOURS } from './rooms.js'
@@ -60,6 +60,9 @@ const feedback = {
   reinforce: 'Snapping crab incoming!',
   jump: 'Boardwalk jump!'
 }
+/** Seconds word of a rival stays up. */
+const NEWS = 1.6
+
 export function createChallengeScreen({
   fit,
   ctx,
@@ -97,7 +100,8 @@ export function createChallengeScreen({
     runs = {},
     beside = {},
     said = null,
-    sayIn = 0
+    sayIn = 0,
+    news = []
   const ghosts = createGhosts()
   const others = () => Object.keys(runs).map(Number).filter((car) => car !== seat)
   const nameOf = (car) => (car === seat ? 'You' : COLOURS[car])
@@ -154,6 +158,7 @@ export function createChallengeScreen({
     runners = new Map()
     runs = {}
     beside = {}
+    news = []
     said = null
     sayIn = 0
     ghosts.clear()
@@ -270,9 +275,20 @@ export function createChallengeScreen({
   /** Where every run stands now, your own with them. */
   function survey() {
     const all = team ? team.runs() : Object.fromEntries([...runners].map(([car, r]) => [car, r.tell()]))
+    const was = runs
     runs = {}
     for (const [car, q] of Object.entries(all)) if (read(q)) runs[car] = read(q)
     runs[seat] = read(tell(w))
+    for (const car of others()) {
+      const what = beaten(was[car], runs[car], course)
+      if (what) news.push({ car, what, t: 0 })
+    }
+  }
+  /** Word of who beat what goes over your car one at a time, each long enough to read, and sooner gone when more wait. */
+  function tellNews(dt) {
+    if (!news.length || page !== 'drive') return
+    news[0].t += dt
+    if (news[0].t >= (news.length > 1 ? 1 : NEWS)) news.shift()
   }
   /** What the others are told of your run, twenty times a second. */
   function report() {
@@ -337,6 +353,7 @@ export function createChallengeScreen({
     drive(dt, idle, gone > 0.35 ? gone : 0)
   }
   function update(dt) {
+    tellNews(dt)
     beside = ghosts.update(page === 'pause' && !team ? 0 : dt, Object.fromEntries(others().map((car) => [car, runs[car]])), w?.time ? null : w?.t)
     if (team) return together(dt)
     if (page === 'pick') {
@@ -661,10 +678,26 @@ export function createChallengeScreen({
       text(name, at.x - 1, at.y + 1, 14, white, 'center', 60)
     }
   }
-  /**
-   * How the others are doing, small, down the right: everyone in a fight of your own or once you are in, and on the road whoever is in one of theirs, since
-   * their car isn't there to be seen.
-   */
+  /** A rival beat something: who and what, just over your car so your eyes can stay there. Under it where your car is near the top of the screen. */
+  function newsTag(at) {
+    const q = news[0]
+    if (!q) return
+    const name = COLOURS[q.car].toUpperCase(), what = q.what.toUpperCase(), calm = settings.data.reducedShake
+    ctx.font = '15px "Race Black", system-ui, sans-serif'
+    const first = ctx.measureText(name).width, wide = Math.ceil(first + ctx.measureText(what).width + 46)
+    const above = at.y - 1.35 * at.k - 52
+    q.under ??= above < fit.safe.top + 118 + (rewards.length ? 100 : 0)
+    const x = clamp(at.x, fit.safe.left + wide / 2 + 16, fit.w - fit.safe.right - wide / 2 - 16) - wide / 2
+    const y = (q.under ? at.y + 0.95 * at.k : above) + (calm ? 0 : 10 * (1 - clamp(q.t / 0.12, 0, 1)) * (q.under ? -1 : 1))
+    ctx.save()
+    ctx.globalAlpha = clamp(q.t / 0.12, 0, 1) * clamp((NEWS - q.t) * 4, 0, 1)
+    slab(ctx, x, y, wide, 32, ink + 'e6')
+    slab(ctx, x - 7, y, 7, 32, PAINT[q.car][0])
+    text(name, x + 16, y + 17, 15, white)
+    text(what, x + 26 + first, y + 17, 15, green)
+    ctx.restore()
+  }
+  /** How the others are doing, small, down the right, from the line to the finish: on the road how far along it, in a fight how much is left of it. */
   function cards() {
     const wide = 178,
       high = 34,
@@ -672,7 +705,7 @@ export function createChallengeScreen({
     let y = fit.safe.top + 92
     for (const car of ranked(runs)) {
       const q = runs[car]
-      if (car === seat || !(w.area || w.time || q.leg % 2)) continue
+      if (car === seat) continue
       const fighting = !driving(q) && !q.time
       const from = [0, COVE - 680, COVE + 680, LAGOON - 680, LAGOON + 680, FINISH][q.leg] ?? 0
       const to = [COVE - 680, 0, LAGOON - 680, 0, FINISH][q.leg] ?? 1
@@ -680,8 +713,8 @@ export function createChallengeScreen({
       slab(ctx, x, y, wide, high, ink + 'e6')
       slab(ctx, x - 6, y, 6, high, PAINT[car][0])
       text(ordinal(ranked(runs).indexOf(car) + 1), x + 14, y + 13, 15, gold, 'left', 30)
-      text(COLOURS[car], x + 54, y + 13, 15, white, 'left', 56)
-      text(q.time ? time(q.time) : stage(q, course), x + wide - 2, y + 13, 14, q.time ? green : '#d9d0ee', 'right', 60)
+      text(COLOURS[car], x + 53, y + 13, 14, white, 'left', 56)
+      text(q.time ? time(q.time) : stage(q, course), x + wide - 2, y + 13, 13, q.time ? green : '#d9d0ee', 'right', 60)
       ctx.fillStyle = '#544568'
       ctx.fillRect(x + 14, y + 24, wide - 24, 5)
       ctx.fillStyle = fighting ? '#ff4351' : green
@@ -964,7 +997,9 @@ export function createChallengeScreen({
     nameTags()
     minimap(car)
     drawHealth(ctx, car, at)
-    rewards.forEach((reward, i) => perk(at, reward, i))
+    newsTag(at)
+    // What you earned yourself goes over the news.
+    rewards.forEach((reward, i) => perk(at, reward, i + (news[0] && !news[0].under ? 0.75 : 0)))
     if (w.mode === 'run' && (countdown > 0 || w.t < 0.65)) startLights()
     ui.pauseButton(ctx, pauseButton())
     slab(ctx, safe.left + 24, top, 218, 78, ink)
@@ -1307,6 +1342,10 @@ export function createChallengeScreen({
     },
     get runs() {
       return runs
+    },
+    /** What is said over your car now: { car, what }, or nothing. */
+    get news() {
+      return news[0]
     },
     update,
     draw,

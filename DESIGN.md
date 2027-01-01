@@ -2,7 +2,7 @@
 
 > Slide a little racer through bend after bend, let go for a boost, and wreck whoever is in the way. In Boss Challenge, every second on the road and in both fights counts.
 
-*Status: a test build, being shaped by playing it · Version: 0.53.0*
+*Status: a test build, being shaped by playing it · Version: 0.53.1*
 
 The featured mode is Boss Challenge. There are also cups of three races, single races and battles for the crown. The five practice tracks the game grew out of, with their four ways to
 fight, went in 0.41.0 (the owner, 2026-12-28); they are in the git history.
@@ -241,8 +241,11 @@ Asked for by the owner on PushPlay's dedicated server (2026-12-23), on the title
   computer. Nobody can come in once a room has started its first game: neither server lets them.
 - **Boss Challenge together** (the owner, 2027-01-01; picked from mock-ups: glass ghosts, small cards, a game of its own in the room and a finale for a cup). It is opt-in: nothing else in online play changes.
   - Everyone starts at the same moment with the same three weapons, each against bosses of their own. Nobody can touch or help anybody. Quickest time wins.
-  - On the road the others are **glass cars** with a name tag, fainter the closer they are to yours, and dots on the small map. In a fight there is only a **card** each: place, name, stage and a bar. The cards are small
-    and sit under the pause button (the owner: the first ones took too much of the screen). On the road only whoever is in a fight has one.
+  - On the road the others are **glass cars** with a name tag, fainter the closer they are to yours, and dots on the small map. In a fight they are not there.
+  - Down the right is a small **card** each, all the way from the line to the finish: place, name, stage and a bar. They sit under the pause button (the owner: the first ones took too much of the screen; then, 2027-01-01: always
+    there, on the road too).
+  - When a rival beats something a **strip over your own car** says who and what for 1.6 seconds, so you need not look at the cards (the owner picked it from four, 2027-01-01). One at a time; it goes under the car where the car is
+    near the top, and what you earned yourself goes above it.
   - **Boss finale** is a row of a cup in a room: None (what it starts on), Icebreaker or King Claw. It is a fourth round for the same points. Cups played alone have none.
   - Pausing does not stop the clock with other people. A copy that was hidden or slow makes up what it missed with nobody at the wheel.
   - It ends when every person is in, or 90 s after the first. Whoever leaves has their run finished by the computer, from where it was. A lost connection keeps the run for a minute first, as in a race.
@@ -377,7 +380,8 @@ shut and open). `combat.js` puts a race together out of all these and steps it.
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
-- **0.53.0** adds rivals to Boss Challenge, alone and online: glass cars on the road, small progress cards in the fights. Rooms get Boss Challenge as a game, and cups there can end with a boss.
+- **0.53.1** keeps the rival cards up for the whole run, and says over your car when a rival beats something.
+- 0.53.0 adds rivals to Boss Challenge, alone and online: glass cars on the road, small progress cards in the fights. Rooms get Boss Challenge as a game, and cups there can end with a boss.
 - 0.52.0 adds a three-light start and rewards over the car. Both lake routes can collect every flag. The Alpha bites, and Icebreaker feints, dives faster and needs a direct pillar impact to expose its throat. Breaking the fin earns a longer stun.
 - 0.51.0 adds the boss picker, a longer look at the weapon draw and a rolling finish. Pinewood Pass trades bullseyes for downhill slalom flags and shootable lake shortcuts. In Wolf Hollow, intercept the Alpha and interrupt its howl to stop a volley. The exit opens as soon as it falls.
 - 0.50.0 adds Pinewood Pass to Boss Challenge. Cross frozen lakes, break up a wolf pack and bait Icebreaker into crystal pillars.

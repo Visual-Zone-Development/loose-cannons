@@ -10,7 +10,7 @@ Choose **Boss Challenge** and pick **Icebreaker** at Pinewood Pass or **King Cla
 
 ### Rivals
 
-Up to three computer rivals run the same course at the same time. On the road they are see-through cars you can't touch; in a fight a small card shows how far each one is. Set **Rivals** and **Difficulty** on the boss's screen. Practice has none.
+Up to three computer rivals run the same course at the same time. On the road they are see-through cars you can't touch; small cards on the right always show how far each one is, and a strip over your car says when one of them beats a fight or finishes. Set **Rivals** and **Difficulty** on the boss's screen. Practice has none.
 
 To play it with friends, open **Online → With friends**, host a room and set **Game** to **Boss Challenge**. A cup in a room can also end with a boss: set **Boss finale**, which starts on **None**.
 

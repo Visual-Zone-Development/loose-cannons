@@ -291,3 +291,27 @@ test('A pause stops the rivals of a run alone, but never the clock of one with o
   go(1 / 60, 'leave')
   assert.equal(left, 1)
 })
+
+test('When rivals beat something it is said one at a time, soon gone, and never of yourself', () => {
+  const { screen, advance } = trial(), told = (leg, x, time = 0) => Object.assign(tell(newRun('palm', { crowd: 'vulcan', boss: 'harpoon' }, 0)), { 0: x, 7: leg, 11: time })
+  let clock = LEAD, all = { 0: told(1, 11400), 2: told(3, 25400) }
+  screen.join({ course: 'palm', draw: 3, seat: 1, cup: false, phase: () => 'race', clock: () => clock, runs: () => all, table: () => null, points: () => null, again() {}, leave() {} })
+  const go = (secs) => {
+    for (let i = 0; i < secs * 60; i++) {
+      clock += 1 / 60
+      advance(1)
+    }
+  }
+  go(0.5)
+  assert.equal(screen.news, undefined)
+  all = { 0: told(2, 12100), 2: told(4, 26100), 1: told(4, 26100) }
+  go(0.1)
+  assert.deepEqual([screen.news.car, screen.news.what], [0, 'Crabs cleared'])
+  go(1.1)
+  assert.deepEqual([screen.news.car, screen.news.what], [2, 'King Claw down'])
+  go(2)
+  assert.equal(screen.news, undefined)
+  all = { ...all, 2: told(5, FINISH, 80) }
+  go(0.1)
+  assert.equal(screen.news.what, 'Finished')
+})

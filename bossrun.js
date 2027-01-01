@@ -52,6 +52,15 @@ export function stage(q, course) {
   return [() => 'Road 1', () => (ice ? 'Alpha' : `Wave ${q.part}`), () => 'Road 2', () => `Boss ${['I', 'I', 'II', 'III'][q.part]}`, () => 'Road 3', () => 'Finished'][q.leg]()
 }
 
+/** What was just beaten, from one word of a run to the next: null while nothing was. A word can be missed, so only the last of it counts. */
+export function beaten(was, q, course) {
+  if (!was || q.leg <= was.leg) return null
+  const ice = course === 'pinewood'
+  if (q.time) return 'Finished'
+  if (q.leg >= 4 && was.leg < 4) return `${BOSSES[course].name} down`
+  return q.leg >= 2 && was.leg < 2 ? (ice ? 'Alpha down' : 'Crabs cleared') : null
+}
+
 /** One of the computer's runs. from: what read() gave of somebody's, to drive on from there. */
 export function createRunner({ course, draw = 0, level, seed = 1, i = 0, car = 0, from = null }) {
   const guns = runLoadout(draw), w = from ? resumeChallenge(from, guns, course) : newRun(course, guns, car), driver = createBossDriver({ level, seed, i })
