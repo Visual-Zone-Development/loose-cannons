@@ -2,7 +2,7 @@
 
 > Slide a little racer through bend after bend, let go for a boost, and wreck whoever is in the way. In Boss Challenge, every second on the road and in both fights counts.
 
-*Status: a test build, being shaped by playing it · Version: 0.52.0*
+*Status: a test build, being shaped by playing it · Version: 0.53.0*
 
 The featured mode is Boss Challenge. There are also cups of three races, single races and battles for the crown. The five practice tracks the game grew out of, with their four ways to
 fight, went in 0.41.0 (the owner, 2026-12-28); they are in the git history.
@@ -233,12 +233,21 @@ Chosen by the owner on 2026-12-25 from several modes, then two arenas from a pag
 Asked for by the owner on PushPlay's dedicated server (2026-12-23), on the title since 0.42.0. The owner picked the screens on 2026-12-29: a fourth picture on the title, two pictures to get into a room, and in the room "the rows you know".
 - **Screens** (`rooms.js`; all of them are `state.screen` `lobby`): *Quick race* takes any open room or opens one. *With friends* hosts a room or asks for its code
   (the owner, 2026-12-29: joining friends takes the code, and the host's has to be easy to share): four letters turned with up and down, or typed on a keyboard. The code is on a gold card in the room until the first game starts.
-  In the room the first row is *Game*: a cup, a race or a battle, and the rows of that one follow, with who drives what beside them. Whoever opened it chooses and starts, once there are two; the others see the same rows without
+  In the room the first row is *Game*: a cup, a race, a battle or a boss challenge, and the rows of that one follow, with who drives what beside them. Whoever opened it chooses and starts, once there are two; the others see the same rows without
   arrows. After the result everyone goes back to the room. If whoever chose leaves, the next takes over on a game server; on the relay the room closes, and the screen says so.
 - **Private** (`line.js`): the servers have no word for it, but the relay's quick match only takes rooms of the size it asks for. So a room among friends asks for five places, and the fifth to come is turned away
   by their own copy. **PushPlay's game server does not look at the size**: before this game moves there, its quick match has to, or strangers land among friends.
 - **A cup together** is three races with the same people in the same cars; the server keeps the points (`state.cup`). The leader starts the next race from the result. Whoever leaves keeps their place in the table, driven by the
   computer. Nobody can come in once a room has started its first game: neither server lets them.
+- **Boss Challenge together** (the owner, 2027-01-01; picked from mock-ups: glass ghosts, small cards, a game of its own in the room and a finale for a cup). It is opt-in: nothing else in online play changes.
+  - Everyone starts at the same moment with the same three weapons, each against bosses of their own. Nobody can touch or help anybody. Quickest time wins.
+  - On the road the others are **glass cars** with a name tag, fainter the closer they are to yours, and dots on the small map. In a fight there is only a **card** each: place, name, stage and a bar. The cards are small
+    and sit under the pause button (the owner: the first ones took too much of the screen). On the road only whoever is in a fight has one.
+  - **Boss finale** is a row of a cup in a room: None (what it starts on), Icebreaker or King Claw. It is a fourth round for the same points. Cups played alone have none.
+  - Pausing does not stop the clock with other people. A copy that was hidden or slow makes up what it missed with nobody at the wheel.
+  - It ends when every person is in, or 90 s after the first. Whoever leaves has their run finished by the computer, from where it was. A lost connection keeps the run for a minute first, as in a race.
+  - **Each copy drives its own run and says how it stands** (`bossrun.js`, thirteen numbers, 20 times a second); everything else online is decided in one place, but two worlds that never meet need no referee.
+    `server-rules.js` runs the computer's drivers, keeps the clock and refuses what cannot be: going back a stretch, or a time the clock does not allow.
 - **What was raced last** in a room of the player's own is kept in `save.data.room`. Difficulty there is the room's, not the player's own.
 - **Where it runs:** the relay, until the game server has this game: then the same version goes there, with nothing to change here.
 - **One decides:** `server-rules.js` runs the very rules of a race alone (`combat.js`) and takes only presses from the players, each with the step it belongs to. PushPlay's game server runs
@@ -260,7 +269,9 @@ The owner beat the rivals every time (2026-12-24). Measured, a scripted driver w
   comes second or third on average on Hard, and third on Brutal (`test/levels.test.mjs` holds the order).
 - **What changes:** the rivals' speed, how far they wait, how well they drift and shoot, how often they go for the leader, what your car suffers, how long a wreck takes, and how
   often an event strikes. From Hard on, running into a barrier hurts.
-- **What never changes:** how your car drives.
+- **Rivals in Boss Challenge** (`bossbot.js`) drive the real course and fight the real bosses with the same controls you have; no time is made up. The level sets their pace, aim, how many flags they go for and how well they dodge,
+  never the boss or your car. Each wreck in a fight makes them more careful, so everyone gets there. Measured, King Claw then Icebreaker: Easy 127 to 198 s and 100 to 201 s, Hard 101 to 152 s and 69 to 113 s, Brutal 90 to 134 s and 63 to 96 s.
+  *Rivals* (none to three) and *Difficulty* are on the boss's own screen, and are the same as in Settings. Practice has no rivals.
 
 ## Menus
 The owner picked "Race day" from four looks, with "cards side by side" for the cups (2026-12-23): slanted panels, big italic Archivo, red, gold and dark
@@ -366,7 +377,8 @@ shut and open). `combat.js` puts a race together out of all these and steps it.
   for a wreck or an explosion, and stops in a pause, going on from the same place.
 
 ## Changelog
-- **0.52.0** adds a three-light start and rewards over the car. Both lake routes can collect every flag. The Alpha bites, and Icebreaker feints, dives faster and needs a direct pillar impact to expose its throat. Breaking the fin earns a longer stun.
+- **0.53.0** adds rivals to Boss Challenge, alone and online: glass cars on the road, small progress cards in the fights. Rooms get Boss Challenge as a game, and cups there can end with a boss.
+- 0.52.0 adds a three-light start and rewards over the car. Both lake routes can collect every flag. The Alpha bites, and Icebreaker feints, dives faster and needs a direct pillar impact to expose its throat. Breaking the fin earns a longer stun.
 - 0.51.0 adds the boss picker, a longer look at the weapon draw and a rolling finish. Pinewood Pass trades bullseyes for downhill slalom flags and shootable lake shortcuts. In Wolf Hollow, intercept the Alpha and interrupt its howl to stop a volley. The exit opens as soon as it falls.
 - 0.50.0 adds Pinewood Pass to Boss Challenge. Cross frozen lakes, break up a wolf pack and bait Icebreaker into crystal pillars.
 - 0.49.0 features Boss Challenge, gives each mode its own cover and adds shared lap weapons to armed races and cups.

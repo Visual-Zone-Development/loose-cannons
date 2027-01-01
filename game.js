@@ -35,6 +35,7 @@ import { createLine } from './line.js'
 import { createNet } from './net.js'
 import { COLOURS, createRooms } from './rooms.js'
 import { packInput } from './wire.js'
+import { BOSSES } from './bossrun.js'
 import { STYLES, controlLine, raceLine, readPad, readKeys, rumble } from './controls.js'
 
 /** The id in pushplay.json: saves are kept under it, so changing it starts everyone afresh. It was top-down-racer until 0.45.0. */
@@ -90,6 +91,8 @@ if (!save.data.calm) {
 }
 /** A cup in progress: three races, on its own maps or on made-up tracks. Points by car id. */
 const CUP_RACES = 3
+/** How many the cup in hand has: one more with a boss to end it, which only a room's can have. */
+const rounds = () => cup?.rounds ?? CUP_RACES
 let cup = null
 let lastTrack = -1
 function newTrack() {
@@ -474,7 +477,8 @@ const brings = (i = cup.race) => {
 const MUCH = ['gentle', 'stronger', 'at its worst']
 const strength = (i = cup.race) => (brings(i).kind ? `${brings(i).name}, ${MUCH[i]}` : brings(i).name)
 /** The three races of the cup in hand, `next` being the one to come: what each is, or how it went. */
-const cupRaces = (next = cup.race) => Array.from({ length: CUP_RACES }, (_, i) => {
+const cupRaces = (next = cup.race) => Array.from({ length: rounds() }, (_, i) => {
+  if (i === CUP_RACES) return { name: BOSSES[cup.finale].name, picture: BOSSES[cup.finale].picture, now: i === next, done: false, line: 'Boss finale' }
   const id = cup.maps?.[i], map = MAPS.find((q) => q.id === id), done = i < next
   return { name: map ? map.name : done ? 'Track raced' : i === cup.race && coming() ? trackName() : 'Somewhere new', picture: map ? `${id}-mark` : null, now: i === next, done, line: done ? `You came ${ordinal(cup.came[i])}` : cup.skies ? brings(i).name : brings().kind ? ['Gentle', 'Stronger', 'At its worst'][i] : 'Dry' }
 })
@@ -521,19 +525,40 @@ if (CHECKED) titleMenu.select('online')
 const meeting = createMeeting(net, {
   begun(next, game) {
     cup = sharedCup()
+    sweep = { t: SWEEP, act: () => meeting.built(), wait: 0, hold: 2 }
+    state.challenge = Boolean(game.boss)
+    if (game.boss) {
+      challenge.join(team(game))
+      laying = { placed: true, steps: view.prepare() }
+      sweep.act = () => {
+        challenge.ready()
+        meeting.built()
+      }
+      return
+    }
     fresh(next)
     state.screen = 'playing'
-    sweep = { t: SWEEP, act: () => meeting.built(), wait: 0, hold: 2 }
     layAhead()
-    if (cup) say(`Race ${cup.race + 1} of ${CUP_RACES}: ${trackName()}`, 6)
+    if (cup) say(`Race ${cup.race + 1} of ${rounds()}: ${trackName()}`, 6)
     else if (game.map === null) say(trackName(), 4)
   }
 })
 /** The cup the room is in the middle of, as this player has it, or null. */
 function sharedCup() {
   const q = meeting.cup
-  return q && { ...(SET_CUPS[q.id] ?? { name: "Host's cup" }), ...q, came: q.came[meeting.world.me], shared: true }
+  return q && { ...(SET_CUPS[q.id] ?? { name: "Host's cup" }), ...q, came: q.came[meeting.seat], shared: true }
 }
+/** A boss challenge the room is in the middle of, as the challenge screen wants it: see join() in clawplay.js. */
+const team = (game) => ({
+  course: game.boss, draw: game.draw, seat: meeting.seat, cup: Boolean(meeting.cup),
+  phase: () => meeting.phase, clock: () => meeting.boss?.t ?? 0, runs: () => meeting.boss?.runs ?? {}, table: () => meeting.table, points: () => meeting.cup?.table ?? null,
+  people: () => net.players.map((id) => meeting.seats[id]).filter((car) => car !== undefined),
+  again() {
+    toTitle('online')
+    state.screen = 'lobby'
+  },
+  leave: () => leaveRoom()
+})
 /** Whether the race in hand is one with other people. */
 const together = () => Boolean(meeting.race) && meeting.world === world
 const rooms = createRooms({ net, meeting, input, look, ui, save, turn, here: () => state.screen === 'lobby', away: () => toTitle('online'), auto: CHECKED })
@@ -543,6 +568,11 @@ function openLobby() {
 }
 /** Out of a race with others, which may still be going on, to where rooms are found. */
 function apart() {
+  if (state.challenge && challenge.shared) {
+    toTitle('online')
+    state.screen = 'lobby'
+    return
+  }
   if (!world.shared || !(['playing', 'paused', 'gameover'].includes(state.screen) || (state.screen === 'settings' && state.from === 'paused'))) return
   toTitle('online')
   state.screen = 'lobby'
@@ -562,7 +592,7 @@ function leaveRoom() {
 function goTogether(dt) {
   net.update()
   if (!net.room) return
-  meeting.update(dt, press)
+  meeting.update(dt, press, challenge.report)
   if (!together()) return
   acc = 0
   for (const e of meeting.happened()) if (state.screen === 'playing' || e[0] === 'finish') playerEvent(e)
@@ -637,7 +667,7 @@ function play(dt) {
 /** What the first button of a shared result says: the next race of a cup is the leader's to start, and who that is can change. */
 function showNext() {
   const wait = cup && !result.last && !net.isLeader
-  Object.assign(overMenu.items.find((it) => it.id === 'again'), { label: !cup || result.last ? 'Back to the room' : wait ? `${COLOURS[meeting.seats[net.leaderId]] ?? 'Host'} starts the next` : 'Next race', disabled: false, quiet: Boolean(wait) })
+  Object.assign(overMenu.items.find((it) => it.id === 'again'), { label: !cup || result.last ? 'Back to the room' : wait ? `${COLOURS[meeting.seats[net.leaderId]] ?? 'Host'} starts the next` : cup.race + 1 === CUP_RACES ? `Face ${BOSSES[cup.finale].name}` : 'Next race', disabled: false, quiet: Boolean(wait) })
 }
 /** In a race with others: once whoever decides says it is over, what the result shows. */
 function overTogether(dt) {
@@ -647,7 +677,7 @@ function overTogether(dt) {
   if (cup) {
     // As it is with this race's points in it.
     cup = sharedCup()
-    Object.assign(result, { table: cup.table, last: cup.race === CUP_RACES - 1, cupPlace: cup.table.findIndex(([id]) => id === world.me) + 1 })
+    Object.assign(result, { table: cup.table, last: cup.race === rounds() - 1, cupPlace: cup.table.findIndex(([id]) => id === world.me) + 1 })
   }
   showNext()
   const i = overMenu.items.indexOf(changeItem)
@@ -1268,7 +1298,7 @@ function drawRaceSetup() {
 /** The result: how you came, big; the times; the cup's points down the right. */
 function drawResult() {
   const { place, time, lap, old, best } = result, me = mine(), battle = Boolean(world.crown), points = (c) => Math.floor(c.points), first = standings(world)[0], many = world.cars.length > 1, x = fit.safe.left + 134, right = fit.w - fit.safe.right
-  look.side(ctx, cup && !battle ? (result.last ? cup.name : `Race ${cup.race + 1} of ${CUP_RACES}`) : trackName(), { size: 60, back: 0.86 })
+  look.side(ctx, cup && !battle ? (result.last ? cup.name : `Race ${cup.race + 1} of ${rounds()}`) : trackName(), { size: 60, back: 0.86 })
   const main = result.last ? ordinal(result.cupPlace) : many ? ordinal(place) : time.toFixed(2), won = (result.last ? result.cupPlace : place) === 1 && many
   look.write(ctx, main.toUpperCase(), x - 22, fit.safe.top + 254, { face: 'Race Black', size: 190, fixed: true, colour: won ? '#ffcf33' : '#fff', max: 560 })
   const badge = battle && place === 1 ? 'You won' : result.last && result.cupPlace === 1 && many ? 'Cup won' : best ? 'Best time' : ''
@@ -1288,25 +1318,14 @@ function drawResult() {
     look.write(ctx, label, at, y + 18, { face: 'Race Text', size: 24 * grow, fixed: true, colour: '#cfc6ea', max: 176 })
     look.write(ctx, value, at - 6, y + 20 + 36 * grow, { size: 36 * grow, fixed: true, max: 176 })
   })
-  if (result.table) {
-    const w = 460, h = 84, top = fit.safe.top + 150, at = right - w - 130
-    look.write(ctx, battle ? 'Points' : world.shared && !cup ? 'Times' : result.last ? 'Final points' : 'Cup points', at + 4 * h * 0.2126 + 40, top - 34, { size: 30, max: w })
-    result.table.forEach(([id, points], i) => {
-      const ty = top + i * (h + 12), tx = at + (3 - i) * (h + 12) * 0.2126, own = id === world.me, colour = own ? '#17132b' : '#fff'
-      look.slab(ctx, tx, ty, w, h, own ? '#ffcf33' : '#17132be8')
-      look.write(ctx, String(i + 1), tx + 40, ty + h / 2 + 2, { face: 'Race Black', size: 40, colour, max: 40 })
-      look.slab(ctx, tx + 92, ty + 24, 26, 36, PAINT[id][0])
-      look.write(ctx, nameOf(id), tx + 146, ty + h / 2 + 2, { size: 32, colour, max: 190 })
-      look.write(ctx, String(points), tx + w - 14, ty + h / 2 + 2, { face: 'Race Black', size: 38, colour, align: 'right', max: 90 })
-    })
-  }
+  if (result.table) look.board(ctx, battle ? 'Points' : world.shared && !cup ? 'Times' : result.last ? 'Final points' : 'Cup points', result.table.map(([id, points]) => ({ name: nameOf(id), paint: PAINT[id][0], value: String(points), own: id === world.me })))
   // What the rest of the cup has in store.
   if (cup && !battle && !result.last) look.races(ctx, cupRaces(cup.race + 1), fit.safe.left + 500, fit.h - fit.safe.bottom - 120, fit.w - fit.safe.left - fit.safe.right - 540, 80)
   overMenu.draw(ctx, { ui })
 }
 /** In a race with others, when it stands still or goes on without you: why. */
 function drawLine() {
-  const text = net.status === 'reconnecting' ? 'Reconnecting…' : !net.hostedByServer && net.away.includes(net.hostId) ? `Waiting for ${nameOf(meeting.seats[net.hostId])}…` : ''
+  const text = net.status === 'reconnecting' ? 'Reconnecting…' : !net.hostedByServer && net.away.includes(net.hostId) ? `Waiting for ${COLOURS[meeting.seats[net.hostId]]}…` : ''
   if (text) plate(text, fit.w / 2, fit.h - fit.safe.bottom - 70, { align: 'center' })
 }
 function drawPause() {
@@ -1316,7 +1335,7 @@ function drawPause() {
   const facts = world.crown ? [['Points', String(Math.floor(mine().points))]] : [['Last lap', secs(sim.last)], cup ? ['Points', String(cup.points[world.me])] : ['Best', world.shared ? secs(mine().best) : secs(save.data.best[bestKey()])]]
   look.slab(ctx, x + 62, y, w - 20, 74, '#f03d2e')
   look.write(ctx, trackName(), x + 104, y + 39, { size: 34, max: w - 90 })
-  look.lines(ctx, world.crown ? `First to ${BATTLE.win} points` : cup ? `Race ${cup.race + 1} of ${CUP_RACES} in ${cupName()}` : `${world.race.laps} laps`, x + 70, y + 88, w - 60, { size: 25, tall: 76 })
+  look.lines(ctx, world.crown ? `First to ${BATTLE.win} points` : cup ? `Race ${cup.race + 1} of ${rounds()} in ${cupName()}` : `${world.race.laps} laps`, x + 70, y + 88, w - 60, { size: 25, tall: 76 })
   facts.forEach(([label, value], i) => {
     look.write(ctx, label, x + 46 - i * 20, y + 210 + i * 92, { face: 'Race Text', size: 26, colour: '#e9e4f7', max: 190 })
     look.write(ctx, value, x + w - 10 - i * 20, y + 210 + i * 92, { face: 'Race Black', size: 46, align: 'right', max: 230 })
@@ -1330,7 +1349,8 @@ function draw(dt) {
   const race = (t) => (together() ? meeting.shown(() => view.draw(fit.w, fit.h, all, sim, dt, meeting.part, drawOpts())) : view.draw(fit.w, fit.h, all, sim, t, al, drawOpts()))
   switch (state.challenge ? 'challenge' : state.screen) {
     case 'challenge':
-      challenge.draw(dt)
+      // Nothing to see of a course that isn't built, and drawing it would build it all at once.
+      if (!(sweep?.act && laying)) challenge.draw(dt)
       break
     case 'title':
       titleMenu.draw(ctx, { ui })
@@ -1366,7 +1386,7 @@ function draw(dt) {
       race(dt)
       drawHud()
   }
-  if (together() && state.screen !== 'lobby') drawLine()
+  if ((together() || (state.challenge && challenge.shared)) && state.screen !== 'lobby') drawLine()
   if (sweep) look.wipe(ctx, clamp(sweep.t / (SWEEP * 2), 0, 1))
   if (sweep?.wait > 0.12 && sweep.t === SWEEP) look.wait(ctx, 'Get ready', sweep.wait)
   canvas.style.cursor = state.screen === 'playing' ? 'crosshair' : ''

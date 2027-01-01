@@ -490,6 +490,20 @@ export function createRaceDay({ ui, fit }) {
       bands(ctx)
       write(ctx, heading.toUpperCase(), left() + 134, top() + 104, { face: 'Race Black', size, fixed: true, max: fit.w * 0.62 })
     },
+    /** Who came where, down the right of a result: rows of { name, paint, value, own }, first to last. plate: the heading on a dark one of its own, where the picture behind is bright. */
+    board(ctx, heading, list, plate = false) {
+      const w = 460, h = 84, step = h + 12, y0 = top() + 150, at = right() - w - 130
+      if (plate) slab(ctx, at + 3 * step * LEAN + 21, y0 - 62, 240, 50, `${INK}e8`)
+      write(ctx, heading, at + 4 * h * LEAN + (plate ? 50 : 40), y0 - 34, { size: 30, max: plate ? 190 : w })
+      list.forEach(({ name, paint, value, own }, i) => {
+        const y = y0 + i * step, x = at + (3 - i) * step * LEAN, colour = own ? INK : '#fff'
+        slab(ctx, x, y, w, h, own ? GOLD : `${INK}e8`)
+        write(ctx, String(i + 1), x + 40, y + h / 2 + 2, { face: 'Race Black', size: 40, colour, max: 40 })
+        slab(ctx, x + 92, y + 24, 26, 36, paint)
+        write(ctx, name, x + 146, y + h / 2 + 2, { size: 32, colour, max: value.length > 7 ? 130 : 190 })
+        write(ctx, value, x + w - 14, y + h / 2 + 2, { face: 'Race Black', size: value.length > 5 ? 30 : 38, colour, align: 'right', max: value.length > 7 ? 170 : value.length > 5 ? 130 : 90 })
+      })
+    },
     /** Over the sweep while it covers the screen and something is still being built: what for, and bars that keep moving. */
     wait(ctx, words, t) {
       write(ctx, words.toUpperCase(), fit.w / 2, fit.h / 2 - 34, { face: 'Race Black', size: 64, fixed: true, align: 'center', max: fit.w - 160 })

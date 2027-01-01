@@ -112,7 +112,7 @@ test('whoever hosts chooses, everyone sees it, and it is there again next time',
   assert.equal(s.asked.at(-1)[1].hour, 'day')
   assert.equal(s.save.data.room.race.hour, 'day')
 })
-test('the host switches between a cup, a race and a battle: the rows follow, and each keeps what it was set to', () => {
+test('the host switches between a cup, a race, a battle and a boss: the rows follow, and each keeps what it was set to', () => {
   const s = sit(), rows = () => s.rooms.menu.items.map((it) => it.label)
   s.enter('p1', ['p1', 'p2'])
   s.rooms.menu.select('map')
@@ -124,7 +124,10 @@ test('the host switches between a cup, a race and a battle: the rows follow, and
   assert.equal(s.asked.at(-1)[1].map, 'ring')
   assert.equal(s.rooms.menu.selected.id, 'game')
   s.press('right')
-  assert.deepEqual(rows(), ['Game', 'Cup', 'Difficulty', 'Start cup', 'Leave'])
+  assert.deepEqual(rows(), ['Game', 'Boss', 'Difficulty', 'Start challenge', 'Leave'])
+  assert.deepEqual([s.asked.at(-1)[1].game, s.asked.at(-1)[1].boss], ['boss', 'pinewood'])
+  s.press('right')
+  assert.deepEqual(rows(), ['Game', 'Cup', 'Boss finale', 'Difficulty', 'Start cup', 'Leave'])
   s.rooms.menu.select('cup')
   s.press('left')
   const q = s.asked.at(-1)[1]
@@ -133,6 +136,22 @@ test('the host switches between a cup, a race and a battle: the rows follow, and
   s.press('right')
   assert.deepEqual(rows(), ['Game', 'Map', 'Time', 'Sky', 'Difficulty', 'Start race', 'Leave'])
   assert.equal(s.asked.at(-1)[1].map, map)
+})
+test('a cup has no boss at its end unless the host asks for one, and what was asked is there again next time', () => {
+  const s = sit({ room: { game: 'cup' } }), last = () => s.asked.at(-1)[1]
+  s.enter('p1', ['p1', 'p2'])
+  const row = () => s.rooms.menu.items.find((it) => it.id === 'finale')
+  assert.equal(row().value, 'none')
+  s.rooms.menu.select('finale')
+  s.press('right')
+  assert.deepEqual([last().game, last().finale], ['cup', 'pinewood'])
+  s.press('right')
+  assert.equal(last().finale, 'palm')
+  const again = sit({ room: s.save.data.room })
+  again.enter('p1', ['p1'])
+  assert.equal(again.asked.filter((a) => a[0] === 'setup')[0][1].finale, 'palm')
+  s.press('right')
+  assert.equal(last().finale, 'none')
 })
 test('the code shows to friends until the game starts, and never in a quick race', () => {
   for (const [kind, status, shown] of [['friends', 'room', true], ['friends', 'playing', false], ['anyone', 'room', false]]) {

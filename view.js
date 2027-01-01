@@ -109,12 +109,14 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
 
   // --- What moves ---
   const safe = safeRing()
-  const cars = PAINT.map((_, i) => {
+  const garage = PAINT.map((_, i) => {
     const c = createCar(i), ring = new THREE.Mesh(safe, ringMaterial)
     c.group.visible = ring.visible = false
     moving.add(c.group, ring)
     return { ...c, ring }
   })
+  /** Each car's own model. In a boss challenge the car you drive is the only one in its world, whatever colour it has: world.skin says which model each is. */
+  let cars = garage
   const dashes = toGeometry(solid(Array.from({ length: 9 }, (_, i) => [box(13, 1.5, 4, 58 + i * 26, SHOT_Y, 0), '#ffffff']), true))
   const aimLine = new THREE.Mesh(dashes, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75, depthWrite: false }))
   aimLine.renderOrder = 3
@@ -322,7 +324,7 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
     markCount = 0
     markGeometry.setDrawRange(0, 0)
     lastMark = []
-    for (const car of cars) car.kick = car.hit = 0
+    for (const car of garage) car.kick = car.hit = 0
     parts = []
     gusts = []
     trauma = flash = 0
@@ -368,6 +370,40 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
     // Spray or snow off the back wheels.
     if (spray && sp > 200) for (const q of [-15, 15]) puff(rx - n * q, ry + c * q, -s.vx * 0.12 - n * q * 3.5, -s.vy * 0.12 + c * q * 3.5, 0.45, 7, spray, 5, 40)
     if (s.boost > 0) puff(rx - c * 14, ry - n * 14, -s.vx * 0.25, -s.vy * 0.25, 0.34, 11, SPARK[s.boostN], 9, 5)
+  }
+
+  /**
+   * Turn a model to glass, or back. Seen through as it is, a car shows its seams and its insides; so first only how near it is gets drawn, and then just the
+   * outermost of it, tinted over the road.
+   */
+  function glaze(m, on, much = 0.5) {
+    if (on && !m.glass) {
+      const made = new Map()
+      m.glass = []
+      m.group.traverse((o) => o.isMesh && m.glass.push(o))
+      m.glass = m.glass.map((o) => {
+        if (!made.has(o.material)) {
+          const pane = o.material.clone()
+          Object.assign(pane, { transparent: true, depthWrite: false })
+          const near = new THREE.MeshBasicMaterial({ transparent: true, colorWrite: false })
+          // On the land as the car is, but with no light of its own to work out.
+          near.userData.kind = o.material.userData.kind === 'enamel' ? 'rigid' : o.material.userData.kind
+          made.set(o.material, { pane, near })
+        }
+        const { pane, near } = made.get(o.material), shape = new THREE.Mesh(o.geometry, near)
+        shape.renderOrder = 4
+        o.add(shape)
+        return { o, shape, pane, own: o.material, shadow: o.castShadow }
+      })
+    }
+    if (!m.glass) return
+    for (const q of m.glass) {
+      if (on) q.pane.opacity = much
+      if (m.glazed === on) continue
+      q.shape.visible = on
+      Object.assign(q.o, { material: on ? q.pane : q.own, castShadow: on ? false : q.shadow, renderOrder: on ? 5 : 0 })
+    }
+    m.glazed = on
   }
 
   function drawCar(k, car, x, y, h, world, dt, calm) {
@@ -556,9 +592,9 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
   /**
    * Draw the car s and its world into rect r of a w × h space. dt 0 holds everything still (paused);
    * al is how far between the last two physics steps this frame falls. calm: no shake, less zoom.
-   * hold: { x, y, z } fixes the camera, for still pictures.
+   * hold: { x, y, z } fixes the camera, for still pictures. ghosts: cars of other worlds, { id, s, height }, drawn as glass.
    */
-  function draw(w, h, r, s, dt, al, { calm = false, quality: name = 'high', hold = null, world = null } = {}) {
+  function draw(w, h, r, s, dt, al, { calm = false, quality: name = 'high', hold = null, world = null, ghosts = [] } = {}) {
     if (placeOf !== trackId) reset(s)
     rect = r
     fitTo(w, h, name)
@@ -576,15 +612,24 @@ export function createView(canvas, { quality = 'high', renderer = new THREE.WebG
     const m = calm || !(dt > 0) ? 0 : trauma * trauma * 14, ox = (Math.random() - 0.5) * m, oy = (Math.random() - 0.5) * m
 
     for (const light of U.uMuzzle.value) light.z = 0
-    for (const c of cars) c.group.visible = c.ring.visible = false
+    cars = world?.skin ? world.skin.map((k) => garage[k]) : garage
+    for (const c of garage) c.group.visible = c.ring.visible = false
     list.forEach((car, i) => {
       const [cx, cy, ch] = pose(car.s)
       const model = cars[car.id]
+      glaze(model, false)
       model.wetSand = car.inCrossing
       model.brakeLights.visible = Boolean(car.braking)
       drawCar(car.id, car, cx, cy, ch, world, dt, calm)
       if (dt > 0) trail(car.s, cx, cy, ch, i, dt, car.height)
     })
+    for (const car of ghosts) {
+      const model = cars[car.id], gap = Math.hypot(car.s.x - x, car.s.y - y)
+      // Fainter the closer it is to your own car, which it must never hide.
+      glaze(model, true, lerp(0.3, 0.62, clamp((gap - 24) / 70, 0, 1)))
+      model.brakeLights.visible = false
+      drawCar(car.id, car, car.s.x, car.s.y, car.s.h, null, dt, true)
+    }
     const me = world?.cars[mine]
     aimLine.visible = Boolean(s.aiming) && Boolean(me?.gun) && !(me.spin > 0)
     aimLine.position.set(x, 0, y)

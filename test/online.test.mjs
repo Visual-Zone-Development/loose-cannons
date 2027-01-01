@@ -9,6 +9,8 @@ import { racer, SKILL } from '../race.js'
 import { setTrack } from '../sim.js'
 import { goodTrack } from '../maker.js'
 import rules, { ONLINE, choose, worldOf } from '../server-rules.js'
+import { createRunner, LEAD, newRun, read, tell } from '../bossrun.js'
+import { runLoadout } from '../claw.js'
 import { createAhead, createDeciding } from '../online.js'
 import { CLOCKS, INPUT, IS, LEFT, MOVING, RARE, packInput, readWorld, unpackEvent, unpackInput, writeWorld } from '../wire.js'
 
@@ -287,4 +289,119 @@ test('where there is no server, one copy decides and plays its own race as it is
   for (let i = 0; i < 60 * 12; i++) d.advance(1 / 60, () => packInput(drive(d.world, d.world.cars[0])))
   assert.ok(d.world.cars[0].prog > 100)
   assert.ok(d.happened().some((e) => e[0] === 'go') && said.includes('race'))
+})
+
+/** A room of two in a boss challenge; say(id, run) is what that player's copy reports. */
+function bossRoom(setup = {}) {
+  const c = cupRoom({ game: 'boss', boss: 'palm', ...setup }), { room, state } = c
+  const ready = () => room.players.forEach((id) => c.event('ready', state.game.no, id)), run = (secs) => {
+    for (let i = 0; i < secs * ONLINE.tickRate; i++) rules.update(room, 1 / ONLINE.tickRate)
+  }
+  const at = (more = {}) => Object.assign(newRun('palm', runLoadout(0)), more), say = (id, q) => (room.inputs[id] = { no: state.game.no, run: q })
+  const won = (time) => tell(at({ time, t: time, cleared: 2 }))
+  return { ...c, ready, run, at, say, won, of: (car) => read(state.runs[car]) }
+}
+test('a boss challenge starts for everyone at once, and the computer runs the same course against the clock', () => {
+  const b = bossRoom()
+  assert.deepEqual([b.state.game.boss, b.state.game.people, b.state.game.rivals, b.state.phase], ['palm', 2, 2, 'wait'])
+  b.event('ready', b.state.game.no, 'p1')
+  b.run(1)
+  assert.equal(b.state.phase, 'wait')
+  b.ready()
+  b.run(LEAD - 0.1)
+  assert.deepEqual([0, 1, 2, 3].map((car) => b.of(car).t), [0, 0, 0, 0])
+  b.run(5)
+  assert.ok(b.of(2).x > 800 && b.of(3).x > 800)
+  assert.ok(Math.abs(b.of(2).t - (b.state.t - LEAD)) < 0.05)
+  const w = b.at({ t: 4 })
+  w.cars[0].s.x = 2000
+  b.say('p2', tell(w))
+  b.run(0.1)
+  assert.deepEqual([b.of(1).x, b.of(0).x], [2000, b.of(0).x])
+})
+test('a run never goes back a stretch, and nobody is in before the clock allows it, whatever their copy says', () => {
+  const b = bossRoom()
+  b.ready()
+  b.run(LEAD + 20)
+  for (const junk of [null, 7, [], ['x'], tell(b.at()).map(() => NaN), b.won(30), b.won(0.01)]) {
+    b.say('p1', junk)
+    b.run(0.1)
+    assert.equal(b.of(0).time, 0)
+  }
+  b.say('p1', tell(b.at({ cleared: 1 })))
+  b.run(0.1)
+  b.say('p1', tell(b.at()))
+  b.run(0.1)
+  assert.equal(b.of(0).leg, 2)
+  // Of the game before.
+  b.room.inputs.p1 = { no: b.state.game.no - 1, run: tell(b.at({ cleared: 2 })) }
+  b.run(0.1)
+  assert.equal(b.of(0).leg, 2)
+})
+test('a boss challenge is over once everyone is in, or a while after the first, and the quickest wins', () => {
+  const both = bossRoom()
+  both.ready()
+  both.run(LEAD + 60)
+  both.say('p1', both.won(58))
+  both.run(1)
+  assert.equal(both.state.phase, 'race')
+  both.say('p2', both.won(56))
+  both.run(8)
+  assert.equal(both.state.phase, 'over')
+  assert.deepEqual(both.state.table.slice(0, 2), [[1, 56], [0, 58]])
+  assert.ok(both.state.table.slice(2).every(([, time]) => time > 58), 'the computer finished its own runs')
+  both.event('next')
+  assert.deepEqual([both.state.phase, both.state.game.no, both.state.table], ['wait', 2, null])
+
+  const one = bossRoom()
+  one.ready()
+  one.run(LEAD + 60)
+  one.say('p1', one.won(58))
+  one.run(ONLINE.boss.after - 5)
+  assert.equal(one.state.phase, 'race')
+  one.run(12)
+  assert.equal(one.state.phase, 'over')
+  assert.deepEqual(one.state.table.at(-1), [1, 0])
+})
+test('the computer takes a run on from where whoever left was seen', () => {
+  const b = bossRoom({ rivals: 0 }), r = createRunner({ course: 'palm', draw: b.state.game.draw, level: 'hard', seed: 1, car: 1 })
+  b.ready()
+  b.run(LEAD + 40)
+  r.until(40)
+  b.say('p2', r.tell())
+  b.run(0.1)
+  const was = b.of(1)
+  b.room.players = ['p1']
+  b.run(20)
+  const now = b.of(1)
+  assert.ok(now.leg > was.leg || now.x !== was.x || now.left !== was.left)
+  b.run(20)
+  b.say('p1', b.won(75))
+  b.run(8)
+  assert.equal(b.state.phase, 'over')
+  assert.ok(b.state.table.every(([, time]) => time > 0))
+})
+test('a cup ends with a boss for the same points if the host asked for one, and with its third race if not', () => {
+  const c = bossRoom({ game: 'cup', cup: 'sunny', finale: 'palm' })
+  for (let i = 0; i < 3; i++) {
+    assert.ok(!c.state.game.boss)
+    c.over([0, 1, 2, 3])
+    c.event('next')
+  }
+  assert.deepEqual([c.state.game.boss, c.state.cup.race, c.state.cup.table?.length], ['palm', 3, 4])
+  assert.deepEqual(c.state.cup.points, [30, 21, 12, 6])
+  c.ready()
+  c.run(LEAD + 60)
+  c.say('p1', c.won(58))
+  c.say('p2', c.won(56))
+  c.run(8)
+  assert.equal(c.state.phase, 'over')
+  assert.deepEqual(c.state.cup.points.slice(0, 2), [37, 31])
+  c.event('next')
+  assert.deepEqual([c.state.cup.race, c.state.game.boss ?? null], [0, null])
+  assert.equal(choose({ game: 'cup' }).finale, 'none')
+  assert.equal(choose({ game: 'cup', finale: 'constructor' }).finale, 'none')
+  assert.equal(choose({ game: 'boss', boss: '__proto__' }).boss, 'pinewood')
+  const none = cupRoom({ cup: 'sunny', finale: 'none' })
+  assert.equal(none.state.cup.rounds, 3)
 })

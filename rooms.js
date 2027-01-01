@@ -3,6 +3,7 @@
 import { createMenu } from './menu.js'
 import { picture } from './menus.js'
 import { ARENAS } from './arenas.js'
+import { BOSSES } from './bossrun.js'
 import { LEVELS } from './race.js'
 import { choose } from './server-rules.js'
 import { SKIES, mended, mendedBattle, nextPictures, pictureOf } from './single.js'
@@ -15,11 +16,14 @@ export const COLOURS = ['Red', 'Blue', 'Yellow', 'Purple']
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', LONG = 4
 const CUP_PICTURES = { sunny: 'picnic-mark', sunset: 'lantern-mark', surprise: 'timber-air', chaos: 'chaos' }
 
+/** What a room can play, and what each is called where the room says it starts. */
+const GAMES = { cup: 'Cup', race: 'Race', battle: 'Battle', boss: 'Boss Challenge' }, CALLED = { cup: 'cup', race: 'race', battle: 'battle', boss: 'challenge' }
 /** What the leader last chose, put right: which game, and for each kind what it was last set to. In 0.42.0 it was a single race or battle. */
 export function mendedRoom(q, level) {
   const old = q?.map && !q.race ? q : null, battle = ARENAS.some((a) => a.id === old?.map)
   return {
-    game: ['cup', 'race', 'battle'].includes(q?.game) ? q.game : battle ? 'battle' : 'race', cup: q?.cup === 'mine' || Object.hasOwn(CUPS, String(q?.cup)) ? q.cup : 'sunny',
+    boss: Object.hasOwn(BOSSES, String(q?.boss)) ? q.boss : Object.keys(BOSSES)[0], finale: Object.hasOwn(BOSSES, String(q?.finale)) ? q.finale : 'none',
+    game: Object.hasOwn(GAMES, String(q?.game)) ? q.game : battle ? 'battle' : 'race', cup: q?.cup === 'mine' || Object.hasOwn(CUPS, String(q?.cup)) ? q.cup : 'sunny',
     level: Object.hasOwn(LEVELS, String(q?.level)) ? q.level : level, race: mended(q?.race ?? old), battle: mendedBattle(q?.battle ?? old)
   }
 }
@@ -56,20 +60,21 @@ export function createRooms({ net, meeting, input, look, ui, save, turn, here, a
   code.place({ look: look.letters(() => ({ title: 'Enter the code', foot: word() })) })
 
   const row = (id, label, options) => ({ id, label, type: 'choice', value: options[0].value, options, onChange: (v) => change(id, v) })
-  const GAMES = { cup: 'Cup', race: 'Race', battle: 'Battle' }, named = (all) => Object.entries(all).map(([value, { name }]) => ({ value, label: name })), listed = (all) => all.map((q) => ({ value: q.id, label: q.name }))
+  const named = (all) => Object.entries(all).map(([value, { name }]) => ({ value, label: name })), listed = (all) => all.map((q) => ({ value: q.id, label: q.name }))
   const own = { value: 'mine', label: '' }, gameRow = row('game', 'Game', Object.entries(GAMES).map(([value, label]) => ({ value, label }))), levelRow = row('level', 'Difficulty', named(LEVELS))
   const hourRow = row('hour', 'Time', named(HOURS)), skyRow = row('sky', 'Sky', listed(SKIES))
   /** The rows of each kind of game. */
   const ROWS = {
-    cup: [gameRow, row('cup', 'Cup', [...['sunny', 'sunset', 'surprise', 'chaos'].map((value) => ({ value, label: CUPS[value].name })), own]), levelRow],
+    cup: [gameRow, row('cup', 'Cup', [...['sunny', 'sunset', 'surprise', 'chaos'].map((value) => ({ value, label: CUPS[value].name })), own]), row('finale', 'Boss finale', [{ value: 'none', label: 'None' }, ...named(BOSSES)]), levelRow],
     race: [gameRow, row('map', 'Map', listed(MAPS)), hourRow, skyRow, levelRow],
-    battle: [gameRow, row('map', 'Arena', listed(ARENAS)), hourRow, skyRow, levelRow]
+    battle: [gameRow, row('map', 'Arena', listed(ARENAS)), hourRow, skyRow, levelRow],
+    boss: [gameRow, row('boss', 'Boss', named(BOSSES)), levelRow]
   }
   const start = { id: 'start', label: 'Start race' }
   const room = createMenu([...ROWS.race, start, back('Leave')], { style: 'console' })
   room.place({ look: look.live(() => ({ title: title(), picture: shot(setup()), drivers: drivers(), code: net.kind === 'friends' && net.status === 'room' ? net.room : null })) })
   const title = () => (net.kind !== 'friends' ? 'Quick race' : net.isLeader ? 'Your room' : `${COLOURS[Math.max(0, net.players.indexOf(net.leaderId))]}'s room`)
-  const shot = (q) => (q.game !== 'cup' ? pictureOf(q) : q.cup === 'mine' ? pictureOf(q.races[0]) : CUP_PICTURES[q.cup])
+  const shot = (q) => (q.game === 'boss' ? BOSSES[q.boss].picture : q.game !== 'cup' ? pictureOf(q) : q.cup === 'mine' ? pictureOf(q.races[0]) : CUP_PICTURES[q.cup])
 
   const word = () => (busy || net.status === 'connecting' ? 'Connecting…' : note)
   /** What is raced next. A copy that doesn't choose shows the server's, put right if there is anything odd in it. */
@@ -86,7 +91,7 @@ export function createRooms({ net, meeting, input, look, ui, save, turn, here, a
     save.save()
     tell()
     showRoom()
-    if (pick.game !== 'cup') for (const name of nextPictures(setup())) picture(name)
+    if (pick.game === 'race' || pick.game === 'battle') for (const name of nextPictures(setup())) picture(name)
   }
   /** Who drives what: the people in the order they came, and the computer. */
   const drivers = () => COLOURS.map((name, i) => {
@@ -100,7 +105,7 @@ export function createRooms({ net, meeting, input, look, ui, save, turn, here, a
     // Whoever takes over goes on from what the one before had chosen.
     if (net.isLeader && !pick) {
       const q = choose(meeting.setup)
-      pick = mendedRoom({ ...mendedRoom(save.data.room, q.level), game: q.game, level: q.level, ...(q.game === 'cup' ? { cup: q.cup } : { [q.game]: q }) })
+      pick = mendedRoom({ ...mendedRoom(save.data.room, q.level), game: q.game, level: q.level, ...(q.game === 'cup' ? { cup: q.cup, finale: q.finale } : q.game === 'boss' ? { boss: q.boss } : { [q.game]: q }) })
     }
     const q = setup(), mine = net.isLeader && ready(), rows = ROWS[q.game], on = room.selected.id
     own.label = net.isLeader ? 'Your cup' : "Host's cup"
@@ -110,7 +115,7 @@ export function createRooms({ net, meeting, input, look, ui, save, turn, here, a
     }
     for (const it of rows) Object.assign(it, { value: q[it.id], disabled: !net.isLeader, plain: !net.isLeader })
     start.quiet = !mine
-    start.label = mine ? `Start ${q.game}` : net.status === 'reconnecting' ? 'Reconnecting…' : net.status === 'playing' && !ready() ? 'Starting…' : net.isLeader ? 'Waiting for players…' : `${COLOURS[Math.max(0, net.players.indexOf(net.leaderId))]} starts the ${q.game}`
+    start.label = mine ? `Start ${CALLED[q.game]}` : net.status === 'reconnecting' ? 'Reconnecting…' : net.status === 'playing' && !ready() ? 'Starting…' : net.isLeader ? 'Waiting for players…' : `${COLOURS[Math.max(0, net.players.indexOf(net.leaderId))]} starts the ${CALLED[q.game]}`
     if (room.selected.disabled) room.select('start')
   }
 

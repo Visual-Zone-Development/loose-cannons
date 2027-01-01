@@ -1,12 +1,18 @@
 # Loose Cannons
 
-A top-down combat racer for Steam Deck through PushPlay. Start with **Boss Challenge** for a solo time trial, race up to three opponents in **Cup Series** or **Single Race**, or fight for the crown in **Crown Battle**. **Online** supports races, cups and battles. See [DESIGN.md](DESIGN.md) for the rules.
+A top-down combat racer for Steam Deck through PushPlay. Start with **Boss Challenge** to race up to three rivals through two boss fights, race up to three opponents in **Cup Series** or **Single Race**, or fight for the crown in **Crown Battle**. **Online** supports races, cups, battles and Boss Challenge. See [DESIGN.md](DESIGN.md) for the rules.
 
 In armed races you start with Twin and one extra weapon. You unlock another as you start laps two and three. Every driver gets the same order, chosen once per race. Use **Q/E** or **X** on controller to switch. Scatter rewards close passes, Harpoon hits hard down long straights and Vulcan fires in quick bursts. All four share a clip and firing cooldown. Crown Battle keeps Twin only.
 
 ## Boss Challenge
 
 Choose **Boss Challenge** and pick **Icebreaker** at Pinewood Pass or **King Claw** at Palm Bay. The weapon draw holds all three guns on screen for 3.5 seconds. Full runs then start with three lights. Begin accelerating just before GO and hold through the start for a boost. The clock stays frozen through the countdown. Practice retries skip the lights. Your time locks as you cross the finish and your car coasts past the line. Pause and choose **Practice or full run** on either course to jump straight into a fight. Switch weapons with **Q/E** or the top face button (**Y** on Xbox). Use **R** or release **Select** to retry with the same loadout.
+
+### Rivals
+
+Up to three computer rivals run the same course at the same time. On the road they are see-through cars you can't touch; in a fight a small card shows how far each one is. Set **Rivals** and **Difficulty** on the boss's screen. Practice has none.
+
+To play it with friends, open **Online → With friends**, host a room and set **Game** to **Boss Challenge**. A cup in a room can also end with a boss: set **Boss finale**, which starts on **None**.
 
 ### Pinewood Pass
 
@@ -50,7 +56,7 @@ Shoot the attacker or its incoming rounds, or dodge out of the marked lane. Wrec
 The pursuit rules live in `pursuit.js` and the models and effects in `pursuitview.js`.
 
 - `sim.js`: the handling numbers, the track underfoot and the physics step. `combat.js`: puts a race or a battle together and steps it.
-  `race.js`: a race's rules and the rivals. `ways.js`: forks in the road. `tracks.js`: the set maps, the cups and the list of good tracks. `guns.js`: lap weapons, health and the shortcut's gate. `maker.js`: new tracks for the cup. `storm.js`: the storms' rules, and day and night. `single.js`: races of the player's own. `battle.js`, `arenas.js` and `arenascene.js`: Keep the crown, the arenas and what stands in them. `hills.js`: the height of the land. `course.js`: the shortcut and its gates. `server-rules.js`: races with other people, for whoever decides; `online.js`: such a race on a player's copy; `wire.js`: what goes over the line; `meet.js`: being in a room; `line.js`: open rooms and private ones; `rooms.js`: the screens up to the race (`net.js` is PushPlay's). `scene.js`, `models.js`, `landmarks.js` (the set maps' landmarks and roadside things), `land.js` (draws hills and weather), `view.js`: the 3D
+  `bossrun.js`: runs side by side, what is told of them, and ghosts. `bossbot.js`: the computer's driver in Boss Challenge. `race.js`: a race's rules and the rivals. `ways.js`: forks in the road. `tracks.js`: the set maps, the cups and the list of good tracks. `guns.js`: lap weapons, health and the shortcut's gate. `maker.js`: new tracks for the cup. `storm.js`: the storms' rules, and day and night. `single.js`: races of the player's own. `battle.js`, `arenas.js` and `arenascene.js`: Keep the crown, the arenas and what stands in them. `hills.js`: the height of the land. `course.js`: the shortcut and its gates. `server-rules.js`: races with other people, for whoever decides; `online.js`: such a race on a player's copy; `wire.js`: what goes over the line; `meet.js`: being in a room; `line.js`: open rooms and private ones; `rooms.js`: the screens up to the race (`net.js` is PushPlay's). `scene.js`, `models.js`, `landmarks.js` (the set maps' landmarks and roadside things), `land.js` (draws hills and weather), `view.js`: the 3D
   drawing.
   `controls.js`: controller, keyboard and mouse. `game.js`: the screens. `menus.js`: how the menus look, with their pictures in `pictures/` (`test/take-pictures.cjs` takes them again).
   `body.js`: every car's health, and what it shrugs off. `events.js`: the Chaos cup's disasters, drawn by `eventview.js`. `gunmarks.js`: the ring of shots round the car, its health bar and the badges over it. `sound.js`: every sound, from recordings in `sounds/` and notes made in code. `music.js`: which tune plays when, from `music/`.

@@ -1,6 +1,11 @@
-// A local time trial. Only the draw counter persists across runs.
+// Boss Challenge: a run of your own, and the others' beside it. Alone they are the computer's, driven here; with other people (`join`) they come over the
+// line, as ghosts on the road and as cards in a fight: see bossrun.js. Only the draw counter persists across runs.
 import { throatMultiplier, finThreshold, cutBonus, inRing, frostTypes, lakes, lakeSize, throat } from './pinepass.js'
-import { DT, clamp } from './sim.js'
+import { DT, clamp, noIn } from './sim.js'
+import { BEAT as beat, LEAD, LOCKS as lockAt, REVEAL as revealTime, createGhosts, driving, newRun, ranked, read, runnersFor, stage, tell } from './bossrun.js'
+import { LEVELS } from './race.js'
+import { PAINT } from './models.js'
+import { COLOURS } from './rooms.js'
 import { createMenu } from './menu.js'
 import { readKeys, readPad, controlLine } from './controls.js'
 import { drawHealth } from './gunmarks.js'
@@ -33,9 +38,9 @@ const time = (t) => {
   const hundredths = Math.round(t * 100)
   return Math.floor(hundredths / 6000) + ':' + ((hundredths % 6000) / 100).toFixed(2).padStart(5, '0')
 }
-const beat = 0.65
-const lockAt = [0, 0.85, 1.42]
-const revealTime = lockAt.at(-1) + 3.5
+const ordinal = (n) => n + (['', 'st', 'nd', 'rd'][n] ?? 'th')
+/** Steps at a time the computer's drivers go on in once you are in: nobody waits for them. */
+const RUSH = 100
 const label = { run: 'Full run', swarm: 'Swarm practice', boss: 'Boss practice' }
 const tips = {
   run: 'Shoot bullseyes and drive through the posts to earn rapid fire for the next fight.',
@@ -85,12 +90,24 @@ export function createChallengeScreen({
     weapon = 0,
     hits = [],
     chip = 0
+  /** With other people: what join() was given. seat: which car is yours. runners: alone, the computer's runs by car. runs: where every car's run stands. */
+  let team = null,
+    seat = 0,
+    runners = new Map(),
+    runs = {},
+    beside = {},
+    said = null,
+    sayIn = 0
+  const ghosts = createGhosts()
+  const others = () => Object.keys(runs).map(Number).filter((car) => car !== seat)
+  const nameOf = (car) => (car === seat ? 'You' : COLOURS[car])
   function show(next) {
     page = next
     onPage?.(page)
   }
   function modeLabel() {
     if (w.mode === 'preview') return 'Choose your boss'
+    if (team) return team.cup ? 'Boss finale' : 'Boss Challenge'
     return w.ice && w.mode === 'swarm' ? 'Alpha hunt' : label[w.mode]
   }
   function equip(index) {
@@ -111,27 +128,54 @@ export function createChallengeScreen({
               options: w.challenge.loadout.map(({ label }, value) => ({ label, value })),
               onChange: equip
             }
-          : { id, label }
+          : id === 'rivals' || id === 'level'
+            ? {
+                id,
+                label: id === 'rivals' ? 'Rivals' : 'Difficulty',
+                type: 'choice',
+                value: save.data[id],
+                options: id === 'rivals' ? [0, 1, 2, 3].map((value) => ({ value, label: value ? String(value) : 'None' })) : Object.entries(LEVELS).map(([value, { name }]) => ({ value, label: name })),
+                onChange(value) {
+                  save.data[id] = value
+                  save.save()
+                }
+              }
+            : { id, label }
       ),
       { style: 'console', quitToLibrary: false }
     )
     menu.place({ look: look.rows({ x: 78, from: () => fit.h * 0.45, wide: 493, foot: 90 }) })
   }
-  function reset(mode, retrying = false, draw = 0) {
-    w = newChallenge(mode, retrying ? w.challenge.loadout : runLoadout(draw), course)
+  function reset(mode, retrying = false, draw = 0, laid = true) {
+    const guns = retrying ? w.challenge.loadout : runLoadout(draw)
+    w = mode === 'run' ? newRun(course, guns, seat) : newChallenge(mode, guns, course)
+    // Your car is the only one in its world, in your own colour all the same; the others' come after it.
+    w.skin = [seat, ...[0, 1, 2, 3].filter((k) => k !== seat)]
+    runners = new Map()
+    runs = {}
+    beside = {}
+    said = null
+    sayIn = 0
+    ghosts.clear()
     if (!retrying) weapon = 0
     w.challenge.gun = w.challenge.loadout[weapon]
     chip = w.ice ? frostTypes.serpent.hp : types.king.hp
     hits = []
     rewards = []
-    view.reset(w.cars[0].s)
+    if (laid) view.reset(w.cars[0].s)
     const s = w.cars[0].s
     cam = { x: s.x + 240, y: 0, z: mode === 'run' ? 1 : 0.87 }
     elapsed = acc = delay = until = 0
     notice = ''
   }
+  /** Out of any room: the red car again, and the clock your own. */
+  function alone() {
+    team = null
+    seat = 0
+  }
   function pick() {
     if (!w) course = 'pinewood'
+    alone()
     // Selecting a course never consumes a weapon draw.
     reset('run')
     w.mode = 'preview'
@@ -160,6 +204,7 @@ export function createChallengeScreen({
   }
   function open(where = course) {
     course = where
+    alone()
     reset('boss')
     show('choose')
     w.mode = 'preview'
@@ -171,12 +216,15 @@ export function createChallengeScreen({
       ['run', label.run],
       ['swarm', w.ice ? 'Alpha hunt practice' : label.swarm],
       ['boss', label.boss],
+      ['rivals'],
+      ['level'],
       ['pick', 'Switch boss'],
       ['back', 'Back to title']
     ])
   }
   function start(mode, retrying = false, where = course) {
     course = where
+    alone()
     const count = save.data.clawRun
     const draw = Number.isSafeInteger(count) && count >= 0 ? count : 0
     reset(mode, retrying, draw)
@@ -184,13 +232,51 @@ export function createChallengeScreen({
       save.data.clawRun = draw + 1
       save.save()
     }
-    revealing = !retrying
+    const many = mode === 'run' && [1, 2, 3].includes(save.data.rivals) ? save.data.rivals : 0
+    runners = new Map(
+      runnersFor(
+        [1, 2, 3].slice(0, many),
+        { course, draw: retrying ? lastDraw : draw, level: save.data.level, seed: 1 + Math.floor(Math.random() * 1e9) }
+      )
+    )
+    if (!retrying) lastDraw = draw
+    begin(!retrying)
+    survey()
+  }
+  let lastDraw = 0
+  /** On the line: the guns are shown, unless they have been, and then the lights go on. */
+  function begin(reveal) {
+    revealing = reveal
     show('drive')
-    countdown = mode === 'run' ? 3 * beat : 0
+    countdown = w.mode === 'run' ? 3 * beat : 0
     delay = revealing ? revealTime : countdown ? 0 : 0.55
     held = perfect = false
     lastLight = 0
     frozen = input.pointer.down
+  }
+  /**
+   * A run with other people. to: { course, draw, seat, cup: whether it ends one, phase(): 'wait', 'race' or 'over', clock(): seconds since everyone was let
+   * go, runs(): { car: where its run stands }, table(): how it ended, [[car, time]…], points(): the same of a cup, or null, again(), leave() }.
+   * The road is not built yet: call ready() when it is.
+   */
+  function join(to) {
+    team = to
+    seat = to.seat
+    course = to.course
+    reset('run', false, to.draw, false)
+    begin(true)
+    survey()
+  }
+  /** Where every run stands now, your own with them. */
+  function survey() {
+    const all = team ? team.runs() : Object.fromEntries([...runners].map(([car, r]) => [car, r.tell()]))
+    runs = {}
+    for (const [car, q] of Object.entries(all)) if (read(q)) runs[car] = read(q)
+    runs[seat] = read(tell(w))
+  }
+  /** What the others are told of your run, twenty times a second. */
+  function report() {
+    return team && team.phase() === 'race' ? (said ??= tell(w)) : null
   }
   function pause() {
     if (page === 'pick') {
@@ -204,6 +290,8 @@ export function createChallengeScreen({
     }
     if (page !== 'drive' || w.time) return
     show('pause')
+    // Nobody starts a run again, or stops the clock, for everyone.
+    if (team) return buttons([['resume', 'Resume'], ['weapon'], ['leave', 'Leave']])
     buttons([
       ['resume', 'Resume'],
       ['weapon'],
@@ -214,9 +302,43 @@ export function createChallengeScreen({
     ])
   }
   function retry() {
-    if (w.mode !== 'preview') start(w.mode, true)
+    if (!team && w.mode !== 'preview') start(w.mode, true)
+  }
+  /** One frame of a run with other people: the clock is everyone's. */
+  function together(dt) {
+    const phase = team.phase()
+    if (page === 'result') {
+      const id = turn(menu, dt)
+      if (id === 'again' || id === 'back') team.again()
+      else if (id === 'leave') team.leave()
+      return
+    }
+    const idle = page === 'pause'
+    if (idle) {
+      const id = turn(menu, dt)
+      if (id === 'leave') return team.leave()
+      if (id === 'resume' || id === 'back') {
+        show('drive')
+        frozen = input.pointer.down
+      }
+    }
+    survey()
+    if (phase === 'wait') return
+    if (phase === 'over' && (!w.time || elapsed > 1.35)) {
+      show('result')
+      return buttons([['again', 'Back to the room'], ['leave', 'Leave']])
+    }
+    if ((sayIn -= dt) <= 0) {
+      said = null
+      sayIn = 0.05
+    }
+    // A copy that stood still, or is too slow, has to make up what it missed: with nobody at the wheel, as it was.
+    const gone = team.clock() - (LEAD - Math.max(0, delay) - countdown + w.t)
+    drive(dt, idle, gone > 0.35 ? gone : 0)
   }
   function update(dt) {
+    beside = ghosts.update(page === 'pause' && !team ? 0 : dt, Object.fromEntries(others().map((car) => [car, runs[car]])), w?.time ? null : w?.t)
+    if (team) return together(dt)
     if (page === 'pick') {
       if (input.pressed('menu')) return pause()
       const id = turn(menu, dt)
@@ -227,6 +349,10 @@ export function createChallengeScreen({
     if (page === 'choose') w.enemies[0].age += dt * 0.48
     if ((page === 'drive' || page === 'result') && input.pads.some((q) => q.connected && q.released('select'))) return retry()
     if (page !== 'drive') {
+      if (page === 'result' && runners.size) {
+        finishOthers()
+        survey()
+      }
       const id = turn(menu, dt)
       if (!id) return
       if ((id === 'back' && page === 'pause') || id === 'resume') {
@@ -243,12 +369,29 @@ export function createChallengeScreen({
       else if (Object.hasOwn(label, id)) start(id)
       return
     }
+    drive(dt)
+    if (!team && page === 'drive') {
+      for (const r of runners.values()) if (!w.time) r.until(w.t)
+      if (w.time) finishOthers()
+      survey()
+    }
+  }
+  /** You are in: the computer's drivers finish their own runs, quicker than they look. */
+  function finishOthers() {
+    for (const r of runners.values()) r.go(RUSH)
+  }
+  /** One frame at the wheel. idle: with others, while your own menu is open. missed: seconds to make up first. */
+  function drive(dt, idle = false, missed = 0) {
     const p = input.pointer,
       b = pauseButton()
     const blocked = p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h
-    if (input.pressed('menu') || (blocked && p.pressed)) return pause()
+    if (!idle && (input.pressed('menu') || (blocked && p.pressed))) {
+      pause()
+      if (!team || page !== 'pause') return
+      idle = true
+    }
     if (!p.down) frozen = false
-    if (!w.time) {
+    if (!w.time && !idle) {
       if (input.mode === 'gamepad') {
         if (input.pads.some((p) => p.connected && p.pressed('y'))) equip(weapon + 1)
       } else if (input.pressed('lb')) equip(weapon - 1)
@@ -256,7 +399,7 @@ export function createChallengeScreen({
     }
     if (delay > 0) {
       const before = revealTime - delay
-      delay -= dt
+      delay -= dt + missed
       if (revealing && lockAt.some((at) => before < at && revealTime - delay >= at)) {
         sounds.event(['loaded', w.cars[0]])
         buzz(0.1, 0.15, 55)
@@ -276,13 +419,13 @@ export function createChallengeScreen({
       }
       const style = save.data.style
       const controls = input.mode === 'gamepad' ? readPad(style) : readKeys(style, [0, 0], true)
-      const throttle = style === 'go' ? controls.mx > 0.35 : controls.thr > 0.35
+      const throttle = !idle && (style === 'go' ? controls.mx > 0.35 : controls.thr > 0.35)
       if (!throttle) perfect = false
       else if (!held) perfect = countdown <= 0.24
       held = throttle
       const s = w.cars[0].s
       s.gridRev = 0.18 + (1 - countdown / (3 * beat)) * 0.42 + (held ? 0.26 : 0)
-      countdown = Math.max(0, countdown - dt)
+      countdown = Math.max(0, countdown - dt - missed)
       if (countdown < 1e-8) {
         countdown = 0
         s.gridRev = 0
@@ -305,7 +448,7 @@ export function createChallengeScreen({
         cam.x += (s.x - 144 - cam.x) * blend
         cam.y += (s.y * 0.6 - cam.y) * blend
       }
-      if (elapsed > 1.35) {
+      if (!team && elapsed > 1.35) {
         show('result')
         buttons([
           [w.mode, 'New run • Redraw'],
@@ -319,7 +462,11 @@ export function createChallengeScreen({
     const s = w.cars[0].s,
       style = save.data.style
     const [x, y] = view.toTrack(p.x, p.y)
-    const I = input.mode === 'gamepad' ? readPad(style) : readKeys(style, [x - s.x, y - s.y], blocked || frozen)
+    const I = idle ? noIn() : input.mode === 'gamepad' ? readPad(style) : readKeys(style, [x - s.x, y - s.y], blocked || frozen)
+    for (let n = Math.min(72000, Math.round(missed / DT)); n > 0 && !w.time; n--) {
+      tickChallenge(w, noIn(), style)
+      w.ev.length = 0
+    }
     acc += dt
     while (acc >= DT) {
       tickChallenge(w, I, style)
@@ -476,6 +623,7 @@ export function createChallengeScreen({
           ctx.fillRect(X(x) - 2, Y(-210), 4, 420 * scale)
         }
     }
+    if (!arena) for (const [car, { s, leg }] of Object.entries(beside)) if (leg % 2 === 0 && s.x > start && s.x < end) dot(s, 5, PAINT[car][0])
     for (const q of w.enemies) dot(q, q.boss || q.kind === 'leader' ? 9 : 5, q.kind === 'leader' ? gold : '#ff394c')
     ctx.translate(X(s.x), Y(s.y))
     ctx.rotate(s.h)
@@ -499,6 +647,46 @@ export function createChallengeScreen({
       ctx.fillRect(left + 12, top + high - 9, wide - 24, 4)
       ctx.fillStyle = green
       ctx.fillRect(left + 12, top + high - 9, (wide - 24) * Math.min(1, s.x / FINISH), 4)
+    }
+  }
+  /** Over each of the others' cars on the road: whose it is. */
+  function nameTags() {
+    for (const [car, { s, leg }] of Object.entries(beside)) {
+      if (leg % 2 || w.area) continue
+      const at = view.towards(s.x, s.y, 62)
+      if (at.far || at.x < 40 || at.x > fit.w - 40 || at.y < fit.safe.top + 110 || at.y > fit.h - 60) continue
+      const name = COLOURS[car].toUpperCase()
+      slab(ctx, at.x - 37, at.y - 11, 70, 22, ink + 'd8')
+      slab(ctx, at.x - 37, at.y + 11, 70, 3, PAINT[car][0])
+      text(name, at.x - 1, at.y + 1, 14, white, 'center', 60)
+    }
+  }
+  /**
+   * How the others are doing, small, down the right: everyone in a fight of your own or once you are in, and on the road whoever is in one of theirs, since
+   * their car isn't there to be seen.
+   */
+  function cards() {
+    const wide = 178,
+      high = 34,
+      x = fit.w - fit.safe.right - wide - 26
+    let y = fit.safe.top + 92
+    for (const car of ranked(runs)) {
+      const q = runs[car]
+      if (car === seat || !(w.area || w.time || q.leg % 2)) continue
+      const fighting = !driving(q) && !q.time
+      const from = [0, COVE - 680, COVE + 680, LAGOON - 680, LAGOON + 680, FINISH][q.leg] ?? 0
+      const to = [COVE - 680, 0, LAGOON - 680, 0, FINISH][q.leg] ?? 1
+      const much = q.time ? 1 : fighting ? q.left : clamp((q.x - from) / (to - from), 0, 1)
+      slab(ctx, x, y, wide, high, ink + 'e6')
+      slab(ctx, x - 6, y, 6, high, PAINT[car][0])
+      text(ordinal(ranked(runs).indexOf(car) + 1), x + 14, y + 13, 15, gold, 'left', 30)
+      text(COLOURS[car], x + 54, y + 13, 15, white, 'left', 56)
+      text(q.time ? time(q.time) : stage(q, course), x + wide - 2, y + 13, 14, q.time ? green : '#d9d0ee', 'right', 60)
+      ctx.fillStyle = '#544568'
+      ctx.fillRect(x + 14, y + 24, wide - 24, 5)
+      ctx.fillStyle = fighting ? '#ff4351' : green
+      ctx.fillRect(x + 14, y + 24, (wide - 24) * much, 5)
+      y += high + 6
     }
   }
   function aimMarker(q) {
@@ -760,6 +948,12 @@ export function createChallengeScreen({
       mid = width / 2,
       top = safe.top + 24
     const key = input.mode === 'gamepad' ? input.label('y') : 'Q / E'
+    if (team?.phase() === 'wait') {
+      slab(ctx, mid - 190, h - 76 - safe.bottom, 380, 49, ink + 'ea')
+      text('Waiting for the others…', mid, h - 50 - safe.bottom, 21, gold, 'center', 340)
+      ui.pauseButton(ctx, pauseButton())
+      return
+    }
     if (revealing) {
       drawReveal(revealTime - delay, key)
       ui.pauseButton(ctx, pauseButton())
@@ -767,6 +961,7 @@ export function createChallengeScreen({
     }
     const car = w.cars[0],
       at = view.carAt(0)
+    nameTags()
     minimap(car)
     drawHealth(ctx, car, at)
     rewards.forEach((reward, i) => perk(at, reward, i))
@@ -776,12 +971,18 @@ export function createChallengeScreen({
     text(modeLabel().toUpperCase(), safe.left + 50, top + 20, 16, gold)
     text(time(w.time ?? w.t), safe.left + 43, top + 53, 33)
     const boss = w.enemies[0]
-    slab(ctx, safe.left + 24, top + 78, 142, 29, gold)
-    text(input.mode === 'gamepad' ? 'Select to retry' : 'R to retry', safe.left + 40, top + 93, 15, ink)
-    if (w.cutTime && !w.time) {
-      slab(ctx, safe.left + 24, top + 107, 142, 27, ink)
-      text('ICE CUTS  −' + w.cutTime + 's', safe.left + 38, top + 121, 15, green)
+    // Down the left under the clock: how you are placed, how to start again where you can, and what the ice has given.
+    const field = ranked(runs)
+    let under = top + 78
+    const tile = (words, colour, back) => {
+      slab(ctx, safe.left + 24, under, 142, 29, back)
+      text(words, safe.left + 40, under + 15, 15, colour, 'left', 116)
+      under += 29
     }
+    if (field.length > 1) tile((ordinal(field.indexOf(seat) + 1) + ' of ' + field.length).toUpperCase(), ink, gold)
+    if (!team) tile(input.mode === 'gamepad' ? 'Select to retry' : 'R to retry', ...(field.length > 1 ? [white, ink] : [ink, gold]))
+    if (w.cutTime && !w.time) tile('ICE CUTS  −' + w.cutTime + 's', green, ink)
+    if (field.length > 1) cards()
     const gx = safe.left + 24,
       gy = h - safe.bottom - 78
     slab(ctx, gx, gy, 226, 52, ink)
@@ -978,7 +1179,10 @@ export function createChallengeScreen({
           : w.ice
             ? 'Wrecked • Restarting Icebreaker'
             : 'Wrecked • Restarting King Claw'
-    else if (w.time) tip = w.mode === 'run' ? '' : 'Clear!  ' + time(w.time)
+    else if (w.time && team) {
+      const left = team.people().filter((car) => car !== seat && runs[car] && !runs[car].time)
+      tip = left.length ? 'Waiting for ' + left.map(nameOf).join(' and ') : ''
+    } else if (w.time) tip = w.mode === 'run' ? '' : 'Clear!  ' + time(w.time)
     else if (countdown > 0) tip = 'Accelerate just before GO for a boost'
     else if (delay > 0) tip = 'Get ready!'
     else if (w.ice && boss?.boss) {
@@ -1019,6 +1223,17 @@ export function createChallengeScreen({
       text(tip, mid, h - 50 - safe.bottom, 21, gold, 'center', wide - 34)
     }
   }
+  /** Who came where: by points at the end of a cup, otherwise by time. Whoever is still out there shows how far they are. */
+  function board(points) {
+    const table = team?.table()
+    const rows = points ? points.map(([car, n]) => [car, String(n)]) : table ? table.map(([car, t]) => [car, t ? time(t) : '–']) : ranked(runs).map((car) => [car, runs[car].time ? time(runs[car].time) : stage(runs[car], course)])
+    look.board(
+      ctx,
+      points ? 'Final points' : 'Times',
+      rows.map(([car, value]) => ({ name: nameOf(car), paint: PAINT[car][0], value, own: car === seat })),
+      true
+    )
+  }
   function draw(dt) {
     const { w: width, h, safe } = fit
     if (page === 'pick') return menu.draw(ctx, { ui })
@@ -1026,7 +1241,9 @@ export function createChallengeScreen({
       world: w,
       quality: quality(),
       calm: settings.data.reducedShake,
-      hold: cam
+      hold: cam,
+      // On the road the others' cars are there, as glass; in a fight, yours or theirs, they are not.
+      ghosts: w.area ? [] : Object.entries(beside).filter(([, q]) => q.leg % 2 === 0).map(([car, q]) => ({ ...q, id: w.skin.indexOf(Number(car)), gun: { n: 14 } }))
     })
     if (page === 'drive') return hud()
     const x = safe.left + 64
@@ -1058,8 +1275,11 @@ export function createChallengeScreen({
         { size: 23, tall: 60 }
       )
     } else {
-      text(page === 'pause' ? 'PAUSED' : 'CLEARED!', x, top + 97, 58)
-      text(time(w.time ?? w.t), x, top + 162, 55, gold)
+      const points = page === 'result' && team?.points(),
+        place = points ? points.findIndex(([car]) => car === seat) + 1 : 0
+      text(page === 'pause' ? 'PAUSED' : place ? (place === 1 ? 'CUP WON!' : ordinal(place).toUpperCase() + ' IN THE CUP') : w.time ? 'CLEARED!' : 'TIME UP', x, top + 97, 58)
+      text(time(w.time ?? w.t), x, top + 162, 55, w.time || page === 'pause' ? gold : white)
+      if (page === 'result' && Object.keys(runs).length > 1) board(points)
       if (w.wrecks) text('WRECKS  ' + w.wrecks, x + 290, top + 162, 17, white)
       const times = Object.entries(w.splits).map(
         ([name, t]) => (w.ice && name === 'swarm' ? 'HUNT' : name.toUpperCase()) + ' ' + t.toFixed(2) + 's'
@@ -1067,7 +1287,7 @@ export function createChallengeScreen({
       text(menu.selected.id === 'weapon' ? w.challenge.gun.detail : times.join('   /   ') || modeLabel(), x, top + 229, 20, green, 'left', 510)
     }
     menu.draw(ctx, { ui })
-    const controls = w.mode === 'preview' ? controlLine(save.data.style, true) : 'R or Select to retry with the same weapons'
+    const controls = w.mode === 'preview' || team ? controlLine(save.data.style, true) : 'R or Select to retry with the same weapons'
     slab(ctx, x - 12, h - safe.bottom - 62, Math.min(width - 2 * x, controls.length * 11 + 36), 44, ink + 'df')
     text(controls, x, h - safe.bottom - 40, 18, white, 'left', width - 2 * x)
   }
@@ -1077,6 +1297,17 @@ export function createChallengeScreen({
     start,
     pause,
     retry,
+    join,
+    /** The road stands: the camera and the picture can go to it. */
+    ready: () => view.reset(w.cars[0].s),
+    report,
+    /** Whether this run is one with other people. */
+    get shared() {
+      return Boolean(team)
+    },
+    get runs() {
+      return runs
+    },
     update,
     draw,
     get page() {

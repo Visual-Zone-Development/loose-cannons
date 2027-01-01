@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { FINISH } from '../claw.js'
+import { LEAD, newRun, tell } from '../bossrun.js'
 
 // The input runtime installs browser listeners when controls.js loads.
 const listeners = {}
@@ -233,4 +234,60 @@ test('Only accelerating in the launch window gives a boost. No movement before g
     throttle(false)
   }
   assert.equal(events.filter((k) => k === 'boost').length, 1)
+})
+
+test('A full run has as many rivals as you chose, each on a run of its own, and practice has none', () => {
+  for (const [rivals, cars] of [[3, 4], [1, 2], [0, 1]]) {
+    const { screen, advance } = trial({ data: { style: 'go', rivals }, save() {} })
+    screen.start('run', false, 'palm')
+    screen.retry()
+    advance(60 * 8)
+    assert.equal(Object.keys(screen.runs).length, cars)
+    for (const [car, q] of Object.entries(screen.runs)) if (+car) assert.ok(q.x > 600 && Math.abs(q.t - screen.world.t) < 0.1)
+    screen.start('boss', false, 'palm')
+    advance(30)
+    assert.ok(Object.keys(screen.runs).length <= 1)
+  }
+})
+test('A pause stops the rivals of a run alone, but never the clock of one with other people', () => {
+  const solo = trial({ data: { style: 'go', rivals: 3 }, save() {} })
+  solo.screen.start('run', false, 'palm')
+  solo.screen.retry()
+  solo.advance(60 * 5)
+  const at = solo.screen.runs[1].x
+  solo.screen.pause()
+  solo.advance(120)
+  assert.equal(solo.screen.runs[1].x, at)
+
+  const { screen, advance } = trial(), other = tell(newRun('palm', { crowd: 'vulcan', boss: 'harpoon' }, 0))
+  let clock = 0, phase = 'wait', left = 0
+  screen.join({ course: 'palm', draw: 3, seat: 1, cup: false, phase: () => phase, clock: () => clock, runs: () => ({ 0: other }), table: () => [[0, 60], [1, 0]], points: () => null, again() {}, leave: () => left++ })
+  screen.ready()
+  const go = (secs, key) => {
+    for (let i = 0; i < secs * 60; i++) {
+      if (phase === 'race') clock += 1 / 60
+      advance(1, key)
+    }
+  }
+  go(2)
+  assert.equal(screen.world.t, 0)
+  phase = 'race'
+  go(LEAD + 1)
+  assert.ok(Math.abs(screen.world.t - 1) < 0.2, `${screen.world.t}`)
+  assert.deepEqual([screen.shared, screen.world.skin[0], Object.keys(screen.runs).length], [true, 1, 2])
+  screen.pause()
+  assert.equal(screen.page, 'pause')
+  assert.ok(!screen.menu.items.some((it) => ['retry', 'new', 'choose'].includes(it.id)))
+  go(2)
+  assert.ok(Math.abs(screen.world.t - 3) < 0.2)
+  // A window that was hidden makes up what it missed.
+  clock += 4
+  go(1)
+  assert.ok(Math.abs(screen.world.t - 8) < 0.4, `${screen.world.t}`)
+  phase = 'over'
+  go(0.1)
+  assert.equal(screen.page, 'result')
+  assert.deepEqual(screen.menu.items.map((it) => it.id), ['again', 'leave'])
+  go(1 / 60, 'leave')
+  assert.equal(left, 1)
 })

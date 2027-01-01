@@ -125,3 +125,24 @@ test('the library pictures still find everything they take from the game', async
   assert.equal(BEND.cars.length, 4)
   for (const name of ['cover', 'hero']) assert.match(readFileSync(new URL(`../art/${name}.js`, import.meta.url), 'utf8'), /\.\.\.BEND/)
 })
+
+test('the others in a boss challenge are glass in their own colours, in the way of nothing, and your car is as solid as ever', async () => {
+  const { createRunner, createGhosts, newRun, read } = await import('../bossrun.js'), { runLoadout } = await import('../claw.js')
+  let scene
+  const renderer = new Proxy({ shadowMap: {}, capabilities: { getMaxAnisotropy: () => 1 }, render: (s) => (scene = s) }, { get: (o, k) => o[k] ?? (() => {}) })
+  const view = createView({}, { renderer }), w = newRun('palm', runLoadout(0)), r = createRunner({ course: 'palm', level: 'hard', seed: 1, car: 1 })
+  w.skin = [2, 1, 0, 3]
+  const ghosts = Object.values(createGhosts().update(1 / 60, { 1: read(r.tell()) }, 0)).map((q) => ({ ...q, id: 1, gun: { n: 14 } }))
+  const draw = (more) => {
+    view.draw(1280, 800, { x: 0, y: 0, w: 1280, h: 800 }, w.cars[0].s, DT, 1, { world: w, ...more })
+    const cars = []
+    scene.traverseVisible((m) => m.name === 'car' && cars.push(m))
+    return cars.map((c) => {
+      let glass = false
+      c.traverseVisible((m) => (glass ||= Boolean(m.material?.transparent && m.renderOrder === 5)))
+      return glass
+    })
+  }
+  assert.deepEqual(draw({ ghosts }).sort(), [false, true])
+  assert.deepEqual(draw({}), [false])
+})

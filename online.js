@@ -129,7 +129,8 @@ export function createDeciding(net) {
       acc = Math.min(acc + dt, 0.1)
       while (acc >= long) {
         const from = room.data.w?.cars.map(({ s }) => [s.x, s.y, s.h])
-        net.inputs[net.me] = { t: room.data.tick ?? 0, q: press() }
+        const q = press()
+        net.inputs[net.me] = typeof q === 'string' ? { t: room.data.tick ?? 0, q } : q ?? {}
         rules.update(room, long)
         // Two steps at once: drawn as one, from where it began.
         room.data.w?.cars.forEach(({ s }, i) => {

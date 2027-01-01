@@ -1,7 +1,7 @@
 // Being in a room with other people: joins the kit's connection (net.js) to the race (online.js). No screens here.
 import { createAhead, createDeciding } from './online.js'
 
-/** net: from net.js. begun: called with the world of each new game, to build its road; call built() when it stands. */
+/** net: from net.js. begun: called with the world of each new game, to build its road; call built() when it stands. In a boss challenge there is no world to share, only the game: every copy makes its own (bossrun.js). */
 export function createMeeting(net, { begun = () => {} } = {}) {
   let deciding = null, ahead = null, no = 0, told = false
   const heard = []
@@ -39,16 +39,25 @@ export function createMeeting(net, { begun = () => {} } = {}) {
     /** Which car each person drives: { id: car }. */
     get seats() { return state().seats ?? {} },
     get seat() { return state().seats?.[net.me] ?? null },
-    /** Every frame, after net.update(). press: what the player does now (wire.js's packInput). */
-    update(dt, press) {
+    /** In a boss challenge: { game, runs by car, t: seconds since the start }; else null. */
+    get boss() {
+      const { game, runs, t } = state()
+      return game?.boss ? { game, runs: runs ?? {}, t: t ?? 0 } : null
+    },
+    /** Every frame, after net.update(). press: what the player does now (wire.js's packInput); run: in a boss challenge, where their own run stands. */
+    update(dt, press, run = () => null) {
       const st = state()
       if (!net.room || !st.game || !(net.me in (st.seats ?? {}))) return
       if (st.game.no !== no) {
         no = st.game.no
         told = false
         heard.length = 0
-        ahead = deciding ? null : createAhead(st.game, st.seats[net.me])
+        ahead = deciding || st.game.boss ? null : createAhead(st.game, st.seats[net.me])
         begun(this.world, st.game)
+      }
+      if (st.game.boss) {
+        const q = run(), says = q ? { no, run: q } : {}
+        return deciding ? void deciding.advance(dt, () => says) : net.setInput(says)
       }
       if (deciding) deciding.advance(dt, press)
       else {

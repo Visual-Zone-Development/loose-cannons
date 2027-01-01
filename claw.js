@@ -459,6 +459,13 @@ function callBackup(w, king) {
   }
 }
 
+/** Put a run's own course in hand. Only a server, with other games going on beside it, needs to ask again once the run is made. */
+export function enterRun(w) {
+  setTrack(w.track)
+  setLocate(alongX)
+  setDetour(null)
+}
+const alongX = (s) => [Math.round(s.x / 10), 0]
 const palmRoute = { middle, widthAt, edge, targets: TARGETS, pads: PADS, rocks: REEFS, sections: SECTIONS }
 export function newChallenge(mode = 'run', loadout = runLoadout(0), course = 'palm') {
   const ice = course === 'pinewood'
@@ -476,9 +483,7 @@ export function newChallenge(mode = 'run', loadout = runLoadout(0), course = 'pa
         S: Array.from({ length: FINISH / 10 + 100 }, (_, i) => [10 * i, route.middle(i * 10)])
       }
     })
-  setTrack(track)
-  setLocate((s) => [Math.round(s.x / 10), 0])
-  setDetour(null)
+  enterRun({ track })
   const s = newSim(),
     car = { id: 0, s, health: BODY.health, spin: 0, safe: 0, turn: 0, calm: 9, height: 0, air: 0, gap: 0 }
   giveGun(car)
@@ -522,6 +527,29 @@ export function newChallenge(mode = 'run', loadout = runLoadout(0), course = 'pa
   return w
 }
 
+/**
+ * A run taken up where somebody left it: at: { x, y, h, leg, left, part, t } as bossrun.js reads it from their last word. What they had earned on the
+ * stretch in hand is not known, so its flags start again from where the car is.
+ */
+export function resumeChallenge(at, loadout, course) {
+  const w = newChallenge('run', loadout, course), s = w.cars[0].s
+  w.t = at.t
+  w.cleared = Math.min(2, at.leg >> 1)
+  for (let i = 0; i < w.cleared; i++) w.splits[i ? 'boss' : 'swarm'] = 0
+  Object.assign(s, { x: at.x, px: at.x, y: at.y, py: at.y, h: at.h, ph: at.h })
+  for (const g of w.targets) if (g.leg < w.cleared || g.x < at.x) g.done = true
+  if (!(at.leg & 1) || at.leg > 3) return w
+  enterArea(w)
+  if (w.cleared || w.ice) {
+    const q = w.enemies[0]
+    q.hp = Math.max(1, q.hp * at.left)
+  } else {
+    w.wave = clamp(at.part - 1, 0, 2)
+    w.kills = w.wave * 4
+    spawn(w)
+  }
+  return w
+}
 function enterArea(w) {
   w.area = AREAS[w.cleared]
   w.cars[0].health = BODY.health
